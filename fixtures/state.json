@@ -1,0 +1,207 @@
+{
+  "defaults": {
+    "project": {
+      "rel": "", "parent": null, "parentName": null, "org": "", "group": null, "stack": "node", "primary": "frontend", "framework": null,
+      "tags": [], "pm": "npm", "pkgName": null, "composeFiles": [], "isGit": true, "remote": null, "remoteRepo": null, "worktreePaths": [],
+      "commands": [], "hidden": false, "pinned": false, "hasReadme": true, "hasClaude": true, "set": "", "setName": "", "icon": null,
+      "iconCustom": false, "tech": "other", "orgIcon": null, "orgIconCustom": false,
+      "git": {
+        "branch": "main", "upstream": "origin/main", "ahead": 0, "behind": 0, "dirty": 0, "untracked": 0, "staged": 0, "detached": false,
+        "last": { "hash": "a1b2c3d", "subject": "Tidy up the build", "rel": "2 days ago", "author": "Demo", "ts": "@-2d" }, "stashes": 0
+      }
+    },
+    "session": {
+      "managed": false, "project": null, "cwd": "/home/demo", "created": "@-9h", "attached": false, "activity": "@-4m", "ports": [], "cpu": 0,
+      "mem": 412000000, "pids": 4, "claudeVersion": "9.9.9", "toolShells": 0, "cmd": null, "label": "", "current": "claude",
+      "startedAt": "@-9h", "exitCode": null, "running": true, "rename": null, "claude": null
+    },
+    "claude": {
+      "state": "idle", "since": "@-4m", "needsYou": false, "unseen": false, "doneAt": 0, "seenAt": 0, "account": "personal", "sessionId": "",
+      "title": null, "model": "claude-opus-5-5", "effort": "high", "bgTasks": [], "lastTool": null, "lastPrompt": "", "lastMessage": null,
+      "lastEventAt": "@-4m", "hooked": true, "label": null, "firstPrompt": "", "projects": [], "touched": 0, "cwd": "/home/demo",
+      "transcriptPath": "", "limitText": null, "version": "9.9.9", "specialist": null, "side": null, "mode": "chat", "ask": null,
+      "live": { "state": "idle", "stale": false, "error": null, "version": "9.9.9", "rate": null },
+      "usage": { "cost": 1.84, "in": 5200, "out": 18400, "cr": 912000, "cw": 64000, "requests": 38, "model": "claude-opus-5-5", "first": "@-9h", "last": "@-4m", "ctx": 84000 },
+      "ctx": { "used": 84000, "window": 200000, "modelWindow": 200000, "compactAt": 167000 },
+      "wantVersion": "9.9.9", "inbox": 0, "cache": { "cold": true }, "branch": "main", "worktree": null,
+      "waitingOn": { "agents": [], "shells": [], "queued": 0, "busy": false, "source": "live" }
+    }
+  },
+  "projects": [
+    { "id": "atlas--atlas-api", "name": "atlas-api", "dirName": "atlas-api", "path": "/home/demo/dev/atlas/atlas-api", "org": "atlas", "primary": "backend", "framework": "nest", "tech": "nest" },
+    { "id": "atlas--atlas-shop", "name": "atlas-shop", "dirName": "atlas-shop", "path": "/home/demo/dev/atlas/atlas-shop", "org": "atlas", "framework": "next", "tech": "next", "worktreePaths": ["/home/demo/dev/atlas/atlas-shop-wt-search"] },
+    { "id": "northwind--northwind-app", "name": "northwind-app", "dirName": "northwind-app", "path": "/home/demo/dev/northwind/northwind-app", "org": "northwind", "primary": "mobile", "framework": "expo", "tech": "expo" },
+    { "id": "northwind--northwind-docs", "name": "northwind-docs", "dirName": "northwind-docs", "path": "/home/demo/dev/northwind/northwind-docs", "org": "northwind", "framework": "vite", "tech": "vite" },
+    { "id": "tide-table", "name": "tide-table", "dirName": "tide-table", "path": "/home/demo/dev/tide-table", "stack": "python", "primary": "backend", "framework": "flask", "tech": "flask" }
+  ],
+  "sessions": [
+    {
+      "name": "bd_atlas--atlas-shop__web", "managed": true, "project": "atlas--atlas-shop", "cwd": "/home/demo/dev/atlas/atlas-shop", "label": "web", "current": "node",
+      "cmd": "npm run dev", "ports": [{ "port": 3000, "addr": "127.0.0.1", "ephemeral": false }], "claudeVersion": null
+    },
+    {
+      "name": "claude-atlas-api", "project": "atlas--atlas-api", "cwd": "/home/demo/dev/atlas/atlas-api",
+      "claude": {
+        "state": "permission", "since": "@-2m", "needsYou": true, "title": "Add an index for order search", "branch": "feat/order-index", "lastTool": "Run the pending migration",
+        "ctx": { "used": 61000, "window": 200000, "modelWindow": 200000, "compactAt": 167000 },
+        "ask": {
+          "rid": "req-permission-1", "kind": "permission", "tool": "Bash", "what": "Run the pending migration",
+          "input": { "command": "npm run migration:run -- --transaction each && npm run migration:show | tail -n 5", "description": "Run the pending migration" },
+          "at": "@-2m"
+        }
+      }
+    },
+    {
+      "name": "claude-atlas-api-2", "project": "atlas--atlas-api", "cwd": "/home/demo/dev/atlas/atlas-api",
+      "claude": {
+        "state": "permission", "since": "@-4m", "needsYou": true, "title": "Plan the order export", "lastTool": "ExitPlanMode",
+        "ctx": { "used": 47000, "window": 200000, "modelWindow": 200000, "compactAt": 167000 },
+        "ask": {
+          "rid": "req-plan-1", "kind": "question", "tool": "ExitPlanMode", "what": "ExitPlanMode",
+          "input": { "plan": "# Export the orders\n\n1. Add `GET /orders/export` with a date range\n2. Write the rows as they are read, so a large export does not fill the memory\n3. Name the file after the range\n\n**Not in this step:** a button in the shop." },
+          "at": "@-4m"
+        }
+      }
+    },
+    {
+      "name": "claude-atlas-shop", "project": "atlas--atlas-shop", "cwd": "/home/demo/dev/atlas/atlas-shop",
+      "claude": {
+        "state": "needs-you", "since": "@-6m", "needsYou": true, "unseen": true, "doneAt": "@-6m", "seenAt": "@-20m", "title": "Rebuild the checkout",
+        "ctx": { "used": 142000, "window": 200000, "modelWindow": 200000, "compactAt": 167000 }
+      }
+    },
+    {
+      "name": "claude-atlas-shop-2", "project": "atlas--atlas-shop", "cwd": "/home/demo/dev/atlas/atlas-shop",
+      "claude": {
+        "state": "error", "since": "@-14m", "needsYou": true, "unseen": true, "doneAt": "@-14m", "title": "Compare the image formats", "account": "work", "model": "claude-sonnet-5",
+        "ctx": { "used": 38000, "window": 200000, "modelWindow": 200000, "compactAt": 167000 }
+      }
+    },
+    {
+      "name": "claude-atlas-shop-wt-search", "project": "atlas--atlas-shop", "cwd": "/home/demo/dev/atlas/atlas-shop-wt-search",
+      "claude": {
+        "state": "working", "since": "@-1m", "title": "Search with filters", "branch": "feat/search",
+        "worktree": { "path": "/home/demo/dev/atlas/atlas-shop-wt-search", "name": "search" },
+        "live": { "state": "working", "stale": false, "error": null, "version": "9.9.9", "rate": null },
+        "ctx": { "used": 97000, "window": 200000, "modelWindow": 200000, "compactAt": 167000 }
+      }
+    },
+    {
+      "name": "claude-chat-260105-0915", "project": "northwind--northwind-docs", "cwd": "/home/demo/dev/northwind/northwind-docs",
+      "claude": {
+        "state": "permission", "since": "@-9m", "needsYou": true, "title": "Plan the new docs site", "account": "work",
+        "ctx": { "used": 24000, "window": 200000, "modelWindow": 200000, "compactAt": 167000 },
+        "ask": {
+          "rid": "req-question-1", "kind": "question", "tool": "AskUserQuestion", "what": "AskUserQuestion",
+          "at": "@-9m",
+          "questions": [
+            {
+              "question": "Which sections should the docs start with?", "header": "Sections", "multiSelect": true,
+              "options": [
+                { "label": "Getting started", "description": "Install, first project, first deploy" },
+                { "label": "API reference", "description": "Generated from the code" },
+                { "label": "Recipes", "description": "Short answers to common tasks" }
+              ]
+            },
+            {
+              "question": "How should the search work?", "header": "Search", "multiSelect": false,
+              "options": [
+                { "label": "In the browser", "description": "A small index, no server" },
+                { "label": "On the server", "description": "Better ranking, one more thing to run" }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "claude-chat-260106-1120", "cwd": "/home/demo/dev",
+      "claude": { "state": "idle", "since": "@-3h", "ctx": null, "usage": null, "branch": null }
+    },
+    {
+      "name": "claude-northwind-app", "project": "northwind--northwind-app", "cwd": "/home/demo/dev/northwind/northwind-app",
+      "claude": {
+        "state": "background", "since": "@-11m", "title": "Offline mode for trips",
+        "bgTasks": [{ "status": "running", "id": "task-offline-1", "type": "local_agent", "description": "Check the sync queue" }],
+        "waitingOn": {
+          "agents": [{ "id": "task-offline-1", "description": "Check the sync queue", "kind": "local_agent", "startedAt": "@-11m", "progress": "Reading the queue" }],
+          "shells": [], "queued": 0, "busy": false, "source": "live"
+        }
+      }
+    },
+    {
+      "name": "claude-northwind-app-2", "project": "northwind--northwind-app", "cwd": "/home/demo/dev/northwind/northwind-app",
+      "claude": { "state": "needs-you", "since": "@-32m", "needsYou": true, "unseen": true, "doneAt": "@-32m", "interrupted": true, "title": "Upgrade the map library" }
+    },
+    {
+      "name": "claude-northwind-docs", "project": "northwind--northwind-docs", "cwd": "/home/demo/dev/northwind/northwind-docs",
+      "claude": {
+        "state": "limit", "since": "@-48m", "needsYou": true, "unseen": true, "doneAt": "@-48m", "title": "Write the release notes", "account": "work",
+        "lastMessage": "Usage limit reached, resets in 2 hours", "limitText": "Usage limit reached, resets in 2 hours"
+      }
+    },
+    {
+      "name": "claude-tide-table", "project": "tide-table", "cwd": "/home/demo/dev/tide-table",
+      "claude": {
+        "state": "needs-you", "since": "@-2d", "doneAt": "@-2d", "seenAt": "@-1d", "title": "Export every station", "settled": { "at": "@-1d", "until": null },
+        "ctx": { "used": 158000, "window": 200000, "modelWindow": 200000, "compactAt": 167000 }
+      }
+    },
+    { "name": "scratch", "cwd": "/home/demo/dev", "current": "bash", "claudeVersion": null }
+  ],
+  "state": {
+    "wip": { "roots": [], "groups": [] },
+    "runtime": { "ts": "@-0s", "recent": [], "external": [], "containers": [], "dockerError": null, "otherPorts": [], "exposures": [], "ports": [], "sides": [], "manual": [], "idle": [] },
+    "settings": {
+      "devRoot": "/home/demo/dev", "accountLabels": { "personal": "Personal", "work": "Work", "codex": "Codex" },
+      "accounts": [{ "id": "work", "dir": "/home/demo/.claude-work" }, { "id": "codex", "dir": "/home/demo/.codex-codex", "provider": "codex" }],
+      "folderAccounts": [{ "path": "~/dev/northwind", "account": "work", "accounts": ["work", "personal"] }, { "path": "/home/demo/dev/tide-table", "account": "personal" }], "orgColors": {}, "orgAccounts": {}, "serverName": "Demo", "plans": false, "prefs": {}, "windowStart": {}, "notify": {}, "hiddenNav": [], "muted": [], "projects": {}
+    },
+    "host": {
+      "version": "4.7.5", "update": null, "test": true, "nextWake": 0, "powerOff": null, "tsIp": null, "tsName": null,
+      "tailscale": { "online": false, "backend": "", "health": [], "peers": [] }, "chatRoll": null, "publicHost": "localhost", "hostname": "demo", "home": "/home/demo",
+      "devRoot": "/home/demo/dev", "devRootIssue": null, "firstRun": null, "user": "demo", "lastResume": null, "startedAt": "@-3d", "build": 1, "pushSubs": 0,
+      "probe": { "mode": "node", "reason": null, "gpu": null, "lastError": null }, "stateErrors": [],
+      "claudeVer": { "current": "9.9.9", "using": "9.9.9", "bin": "claude", "fallback": false, "error": null, "pin": null, "checking": false, "checkedAt": "@-1h" },
+      "accounts": ["personal", "work", "codex"]
+    },
+    "claude": {
+      "restorable": [],
+      "usage": {
+        "days": [], "since": "", "personal": { "today": 12.4, "yesterday": 30.1, "week": 96.5, "series": [], "hours": [] },
+        "work": { "today": 4.2, "yesterday": 8.8, "week": 31.7, "series": [], "hours": [] }, "total": { "today": 16.6, "yesterday": 38.9, "week": 128.2 }
+      },
+      "limits": {
+        "personal": {
+          "plan": "max", "tier": "20x", "session": { "pct": 42, "resetsAt": "@+130m", "severity": null, "active": true },
+          "weekly": { "pct": 63, "resetsAt": "@+76h", "severity": null, "active": true }, "scoped": [{ "pct": 18, "resetsAt": "@+76h", "severity": null, "active": true, "name": "Opus" }],
+          "extra": null, "breakdown": null, "fetchedAt": "@-2m", "triedAt": "@-2m", "error": null, "stale": false
+        },
+        "work": {
+          "plan": "pro", "tier": null, "session": { "pct": 100, "resetsAt": "@+130m", "severity": "critical", "active": true },
+          "weekly": { "pct": 81, "resetsAt": "@+28h", "severity": "warning", "active": true }, "scoped": [],
+          "extra": { "enabled": false, "used": null, "limit": null, "pct": null, "currency": null }, "breakdown": null, "fetchedAt": "@-2m", "triedAt": "@-2m", "error": null, "stale": false
+        }
+      },
+      "windowStart": {}, "installed": "9.9.9", "update": null, "planAuto": {}, "auth": {},
+      "schedule": [
+        { "id": "job-1", "session": "claude-northwind-app", "at": "@-10m", "prompts": ["Then update the changelog"], "idx": 0, "createdAt": "@-10m", "state": "waiting", "sentAt": 0, "whenFree": true }
+      ]
+    },
+    "health": {}, "crashes": [],
+    "secrets": [
+      { "id": "secret-1", "kind": "secret", "session": "claude-northwind-app-2", "name": "MAPS_DEMO_KEY", "file": "/home/demo/dev/northwind/northwind-app/demo.settings", "note": "The new map library needs a key", "command": null, "cwd": null, "at": "@-3m", "expiresAt": "@+3h" }
+    ],
+    "problems": [
+      { "id": "problem-1", "kind": "problem", "session": "claude-tide-table", "text": "Two stations have no readings for March", "cwd": "/home/demo/dev/tide-table", "at": "@-1d", "seen": false }
+    ],
+    "setupScan": null
+  },
+  "stats": {
+    "cpu": { "pct": 23.4, "cores": [31, 12, 44, 8, 22, 19, 36, 15], "count": 8, "model": "Demo CPU", "temp": 54.5 }, "temps": {},
+    "mem": { "total": 34359738368, "available": 20615843021, "used": 13743895347, "swapTotal": 0, "swapUsed": 0, "cached": 8589934592 },
+    "gpu": { "name": "Demo GPU", "util": 12, "memUsed": 2048, "memTotal": 16384, "temp": 47, "power": 38.5 }, "battery": null,
+    "disks": [{ "mount": "/", "size": 1000204886016, "used": 410083999744, "avail": 590120886272, "fs": "ext4" }],
+    "load": [1.2, 1.4, 1.1], "uptime": 263000.5, "net": { "rxRate": 125000.5, "txRate": 48000, "ifaces": {} }, "hostname": "demo", "hogs": []
+  }
+}

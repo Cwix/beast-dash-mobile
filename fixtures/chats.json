@@ -1,0 +1,115 @@
+{
+  "claude-atlas-api": [
+    { "role": "user", "id": "api-turn-1", "ts": "@-6m", "text": "Searching orders by customer is slow. Find out why and fix it." },
+    {
+      "role": "assistant", "id": "api-turn-2", "ts": "@-6m", "model": "claude-opus-5-5",
+      "steps": [
+        { "k": "tool", "id": "tool-api-grep", "name": "Grep", "what": "Grep findByCustomer", "done": true, "pattern": "findByCustomer", "path": "src", "count": 4 },
+        { "k": "tool", "id": "tool-api-read", "name": "Read", "what": "Read orders.repository.ts", "done": true, "file": "/home/demo/dev/atlas/atlas-api/src/orders/orders.repository.ts", "lines": 118 },
+        { "k": "text", "text": "The query filters on `customer_id` and sorts by `created_at`, and there is no index for that pair. I added a migration for it." },
+        { "k": "tool", "id": "tool-api-write", "name": "Write", "what": "Write 0042-order-customer-index.ts", "done": true, "file": "/home/demo/dev/atlas/atlas-api/src/migrations/0042-order-customer-index.ts", "add": 14, "del": 0, "created": true },
+        { "k": "tool", "id": "tool-api-migrate", "name": "Bash", "what": "Run the pending migration", "done": false, "desc": "Run the pending migration", "cmd": "npm run migration:run -- --transaction each && npm run migration:show | tail -n 5" }
+      ]
+    }
+  ],
+  "claude-atlas-api-2": [
+    { "role": "user", "id": "plan-turn-1", "ts": "@-8m", "text": "Plan an export of the orders. Do not write code yet." },
+    {
+      "role": "assistant", "id": "plan-turn-2", "ts": "@-8m", "model": "claude-opus-5-5",
+      "steps": [
+        { "k": "tool", "id": "tool-plan-read", "name": "Read", "what": "Read orders.controller.ts", "done": true, "file": "/home/demo/dev/atlas/atlas-api/src/orders/orders.controller.ts", "lines": 86 },
+        { "k": "tool", "id": "tool-plan-exit", "name": "ExitPlanMode", "what": "ExitPlanMode", "done": false }
+      ]
+    }
+  ],
+  "claude-atlas-shop-2": [
+    { "role": "user", "id": "md-turn-1", "ts": "@-31m", "text": "Compare the image formats for the product pages.\n\nKeep it short, I only need a table and an example." },
+    {
+      "role": "assistant", "id": "md-turn-2", "ts": "@-31m", "model": "claude-sonnet-5", "dur": 74000,
+      "steps": [
+        { "k": "tool", "id": "tool-md-list", "name": "Bash", "what": "List the product images", "done": true, "desc": "List the product images", "cmd": "ls -la public/products | head -n 20" },
+        { "k": "tool", "id": "tool-md-read", "name": "Read", "what": "Read ProductImage.tsx", "done": true, "file": "/home/demo/dev/atlas/atlas-shop/src/components/ProductImage.tsx", "lines": 42 },
+        { "k": "tool", "id": "tool-md-search", "name": "WebSearch", "what": "Search avif browser support", "done": true, "query": "avif browser support" },
+        { "k": "tool", "id": "tool-md-fetch", "name": "WebFetch", "what": "Fetch example.com", "done": true, "url": "https://example.com/avif" },
+        {
+          "k": "text",
+          "text": "## Image formats\n\n**AVIF** is the smallest, *WebP* is the safe choice and `PNG` stays for logos.\n\n| Format | Average size | Encoding | Use it for |\n| --- | ---: | :---: | --- |\n| AVIF | 38 KB | slow | product photos |\n| WebP | 61 KB | fast | fallback |\n| PNG | 412 KB | fast | logos, sharp edges |\n\n### What to change\n\n1. Serve AVIF first\n2. Fall back to WebP\n   - only for old browsers\n   - with the same `sizes`\n3. Keep the width and height on every image\n\n- [x] Sizes measured\n- [ ] Old images converted\n\n> A page with twenty photos goes from 8 MB to under 1 MB.\n\nThe details are in the [format guide](https://example.com/formats) and at https://example.com/avif."
+        },
+        {
+          "k": "text",
+          "text": "```tsx\nexport function ProductImage({ src, alt }: { src: string; alt: string }) {\n  const base = src.replace(/\\.png$/, '');\n  return (\n    <picture>\n      <source srcSet={`${base}.avif`} type=\"image/avif\" />\n      <source srcSet={`${base}.webp`} type=\"image/webp\" />\n      <img src={src} alt={alt} width={480} height={360} loading=\"lazy\" />\n    </picture>\n  );\n}\n```\n\nAnd the script that converts the old ones:\n\n```bash\nfor f in public/products/*.png; do\n  npx avif --input \"$f\" --quality 60\ndone\n```"
+        }
+      ]
+    },
+    { "role": "user", "id": "md-turn-3", "ts": "@-22m", "text": "Good. Convert the spring cover and show me the result.", "queued": true },
+    {
+      "role": "assistant", "id": "md-turn-4", "ts": "@-22m", "model": "claude-sonnet-5", "dur": 48000,
+      "steps": [
+        { "k": "tool", "id": "tool-md-edit-1", "name": "Edit", "what": "Edit ProductImage.tsx", "done": true, "file": "/home/demo/dev/atlas/atlas-shop/src/components/ProductImage.tsx", "add": 6, "del": 1 },
+        { "k": "tool", "id": "tool-md-edit-2", "name": "Edit", "what": "Edit next.config.js", "done": true, "file": "/home/demo/dev/atlas/atlas-shop/next.config.js", "add": 3, "del": 3 },
+        { "k": "tool", "id": "tool-md-todos", "name": "TodoWrite", "what": "TodoWrite", "done": true, "todos": [{ "c": "Convert the cover", "s": "completed" }, { "c": "Convert the rest", "s": "pending" }] },
+        { "k": "text", "text": "Here is the new cover:\n\n![Spring cover](/home/demo/Downloads/spring-cover.png)\n\nIt is 21 KB, the old one was 340 KB." }
+      ]
+    },
+    { "role": "shell", "id": "md-turn-5", "ts": "@-18m", "text": "git status --short", "out": " M next.config.js\n M src/components/ProductImage.tsx" },
+    { "role": "user", "id": "md-turn-6", "ts": "@-16m", "text": "Now run the whole build." },
+    {
+      "role": "assistant", "id": "md-turn-7", "ts": "@-16m", "model": "claude-sonnet-5", "stopped": 118000,
+      "steps": [
+        { "k": "tool", "id": "tool-md-build", "name": "Bash", "what": "Build the shop", "done": true, "error": true, "desc": "Build the shop", "cmd": "npm run build" },
+        { "k": "text", "text": "API Error: the connection was closed before the answer was complete.", "failed": true }
+      ]
+    }
+  ],
+  "claude-atlas-shop-wt-search": [
+    { "role": "user", "id": "search-turn-1", "ts": "@-12m", "text": "Add a search page to the shop." },
+    {
+      "role": "assistant", "id": "search-turn-2", "ts": "@-12m", "model": "claude-opus-5-5", "dur": 211000,
+      "steps": [
+        { "k": "tool", "id": "tool-search-write", "name": "Write", "what": "Write page.tsx", "done": true, "file": "/home/demo/dev/atlas/atlas-shop-wt-search/src/app/search/page.tsx", "add": 64, "del": 0, "created": true },
+        { "k": "text", "text": "The search page is there. It reads the query from the address, so a link to a search works." }
+      ]
+    },
+    { "role": "user", "id": "search-turn-3", "ts": "@-1m", "text": "Now the filters: price, colour and size. Keep them in the address as well." }
+  ],
+  "claude-chat-260105-0915": [
+    { "role": "user", "id": "docs-turn-1", "ts": "@-12m", "text": "I want a docs site for the app. Ask me what you need before you start." },
+    {
+      "role": "assistant", "id": "docs-turn-2", "ts": "@-12m", "model": "claude-opus-5-5",
+      "steps": [
+        { "k": "text", "text": "Two things decide the shape of the site, so I would like to settle them first." },
+        { "k": "tool", "id": "tool-docs-ask", "name": "AskUserQuestion", "what": "AskUserQuestion", "done": false, "qs": ["Which sections should the docs start with?", "How should the search work?"] }
+      ]
+    }
+  ],
+  "claude-chat-260106-1120": [],
+  "claude-northwind-app": [
+    { "role": "user", "id": "trips-turn-1", "ts": "@-26m", "text": "Trips have to open without a connection." },
+    {
+      "role": "assistant", "id": "trips-turn-2", "ts": "@-26m", "model": "claude-opus-5-5", "dur": 890000,
+      "steps": [
+        { "k": "tool", "id": "tool-trips-agent", "name": "Agent", "what": "Agent: Check the sync queue", "done": true, "bg": true, "desc": "Check the sync queue", "sub": "general-purpose" },
+        { "k": "text", "text": "Trips are saved on the phone now. An agent is checking the sync queue in the background, I will continue when it is done." }
+      ]
+    }
+  ],
+  "claude-northwind-app-2": [
+    { "role": "user", "id": "map-turn-1", "ts": "@-40m", "text": "Upgrade the map library to the new major version." },
+    {
+      "role": "assistant", "id": "map-turn-2", "ts": "@-40m", "model": "claude-opus-5-5", "stopped": 480000,
+      "steps": [
+        { "k": "tool", "id": "tool-map-install", "name": "Bash", "what": "Install the new version", "done": true, "desc": "Install the new version", "cmd": "npm install maps@latest" },
+        { "k": "text", "text": "The new version is installed. The markers moved to a separate package, so" }
+      ]
+    },
+    { "role": "event", "id": "map-turn-3", "ts": "@-32m", "text": "Interrupted by you", "status": "interrupted" }
+  ],
+  "claude-northwind-docs": [
+    { "role": "event", "id": "notes-turn-1", "ts": "@-2h", "text": "Conversation compacted (auto)", "status": "compacted" },
+    { "role": "user", "id": "notes-turn-2", "ts": "@-50m", "text": "Write the release notes for the last ten changes." },
+    {
+      "role": "assistant", "id": "notes-turn-3", "ts": "@-50m", "model": "claude-opus-5-5", "dur": 9000,
+      "steps": [{ "k": "text", "text": "Usage limit reached, resets in 2 hours", "failed": true }]
+    }
+  ]
+}

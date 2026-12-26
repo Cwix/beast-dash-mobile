@@ -1,0 +1,10 @@
+[
+  { "k": "text", "text": "I will keep every filter in the address, so a link opens the same list. First a look at how the page reads its query now." },
+  { "k": "tool", "id": "tool-live-read", "name": "Read", "what": "Read page.tsx", "file": "/home/demo/dev/atlas/atlas-shop-wt-search/src/app/search/page.tsx", "lines": 64 },
+  {
+    "k": "text",
+    "text": "The page takes only `q`. I will read the filters in one place:\n\n```ts\nexport function readFilters(params: URLSearchParams) {\n  return {\n    query: params.get('q') ?? '',\n    price: params.get('price') ?? 'any',\n    colours: params.getAll('colour'),\n    sizes: params.getAll('size'),\n  };\n}\n```\n\n| Filter | In the address | More than one |\n| --- | --- | --- |\n| Price | `price=20-50` | no |\n| Colour | `colour=blue` | yes |\n| Size | `size=m` | yes |"
+  },
+  { "k": "tool", "id": "tool-live-edit", "name": "Edit", "what": "Edit page.tsx", "file": "/home/demo/dev/atlas/atlas-shop-wt-search/src/app/search/page.tsx", "add": 31, "del": 4 },
+  { "k": "text", "text": "The filters work:\n\n- **price** is a range\n- **colour** and **size** can have more than one value\n- changing a filter keeps the rest — also `ž`, `é` and 🙂 in the query\n\nThe back button returns to the previous filters." }
+]

@@ -1,0 +1,29 @@
+{
+  "tool-api-migrate": { "name": "Bash", "done": false, "error": false, "cmd": "npm run migration:run -- --transaction each && npm run migration:show | tail -n 5", "desc": "Run the pending migration", "out": "" },
+  "tool-md-list": {
+    "name": "Bash", "done": true, "error": false, "cmd": "ls -la public/products | head -n 20", "desc": "List the product images",
+    "out": "total 1244\n-rw-r--r-- 1 demo demo 412811 lamp.png\n-rw-r--r-- 1 demo demo 398120 chair.png\n-rw-r--r-- 1 demo demo 401007 table.png"
+  },
+  "tool-md-edit-1": {
+    "name": "Edit", "done": true, "error": false, "file": "/home/demo/dev/atlas/atlas-shop/src/components/ProductImage.tsx",
+    "hunks": [
+      {
+        "o": 3, "n": 3,
+        "lines": ["   return (", "-    <img src={src} alt={alt} />", "+    <picture>", "+      <source srcSet={`${base}.avif`} type=\"image/avif\" />", "+      <source srcSet={`${base}.webp`} type=\"image/webp\" />", "+      <img src={src} alt={alt} width={480} height={360} />", "+    </picture>", "   );"]
+      }
+    ],
+    "more": false
+  },
+  "tool-md-build": { "name": "Bash", "done": true, "error": true, "cmd": "npm run build", "desc": "Build the shop", "out": "Error: Type 'undefined' is not assignable to type 'string'.\n  at src/components/ProductImage.tsx:4:9" },
+  "tool-docs-ask": {
+    "name": "AskUserQuestion", "done": false, "error": false,
+    "qa": [
+      { "q": "Which sections should the docs start with?", "a": "", "opts": ["Getting started", "API reference", "Recipes"] },
+      { "q": "How should the search work?", "a": "", "opts": ["In the browser", "On the server"] }
+    ]
+  },
+  "tool-trips-agent": {
+    "name": "Agent", "done": true, "error": false, "desc": "Check the sync queue", "sub": "general-purpose", "prompt": "Read the sync queue and find out what happens when a trip changes on two phones.",
+    "out": "Running in the background — its answer arrives later as a \"finished\" line in the chat."
+  }
+}
