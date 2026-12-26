@@ -1,0 +1,12 @@
+{
+  "environment": "bare",
+  "cxxNamespace": ["app", "bdplatform"],
+  "apple": {
+    "moduleName": "BDPlatform"
+  },
+  "android": {
+    "namespace": ["app", "bdplatform"],
+    "cxxLibName": "BDPlatform"
+  },
+  "ignorePaths": ["**/node_modules", "**/.build", "**/.swiftpm"]
+}
