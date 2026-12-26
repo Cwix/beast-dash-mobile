@@ -10,13 +10,40 @@
 		B8A55E013070000000000002 /* NitroUIFramework.c in Sources */ = {isa = PBXBuildFile; fileRef = B8A55E023070000000000002 /* NitroUIFramework.c */; settings = {COMPILER_FLAGS = "-w -fno-modules -DSTATIC_HERMES -DNDEBUG -fno-strict-aliasing -fno-strict-overflow -I\"$(NITRO_PROJECT_ROOT)/.nitro/native/nitro-hermes/Generated/include\" -I\"$(NITRO_PROJECT_ROOT)/.nitro/native/nitro-hermes/hermes/include\" -I\"$(NITRO_PROJECT_ROOT)/.nitro/native/nitro-ui-runtime/Sources/NitroUIRuntimeCxx/include\""; }; };
 		B8A55E013070000000000001 /* NitroUIImages.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B8A55E023070000000000001 /* NitroUIImages.xcassets */; };
 		B85AAA02305B23CA002C8DF6 /* NitroUIApp in Frameworks */ = {isa = PBXBuildFile; productRef = B85AAA01305B23CA002C8DF6 /* NitroUIApp */; };
+		BDA000013100000000000001 /* BeastPush.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = BDA000013100000000000002 /* BeastPush.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		BDA000013100000000000003 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = B85AA9E0305B1D50002C8DF6 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = BDA000013100000000000010;
+			remoteInfo = BeastPush;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		BDA000013100000000000004 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				BDA000013100000000000001 /* BeastPush.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		B8A55E023070000000000002 /* NitroUIFramework.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = NitroUIFramework.c; sourceTree = DERIVED_FILE_DIR; };
 		B8A55E023070000000000001 /* NitroUIImages.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = NitroUIImages.xcassets; sourceTree = DERIVED_FILE_DIR; };
 		AABBCCDD0000000000000001 = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = "../.nitro/NitroUI.xcconfig"; sourceTree = "<group>"; };
 		B85AA9E8305B1D50002C8DF6 /* NitroUI.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "NitroUI.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		BDA000013100000000000002 /* BeastPush.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = BeastPush.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		BDA000013100000000000005 /* BeastTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = BeastTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -27,6 +54,13 @@
 			);
 			target = B85AA9E7305B1D50002C8DF6 /* NitroUI */;
 		};
+		BDA000013100000000000006 /* Exceptions for "Push" folder in "BeastPush" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = BDA000013100000000000010 /* BeastPush */;
+		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -36,6 +70,24 @@
 				B85AA9FA305B1D52002C8DF6 /* Exceptions for "NitroUI" folder in "NitroUI" target */,
 			);
 			path = "NitroUI";
+			sourceTree = "<group>";
+		};
+		BDA000013100000000000007 /* Push */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				BDA000013100000000000006 /* Exceptions for "Push" folder in "BeastPush" target */,
+			);
+			path = Push;
+			sourceTree = "<group>";
+		};
+		BDA000013100000000000008 /* Shared */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		BDA000013100000000000009 /* Tests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Tests;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -56,6 +108,9 @@
 				B8A55E023070000000000002 /* NitroUIFramework.c */,
 				B8A55E023070000000000001 /* NitroUIImages.xcassets */,
 				B85AA9EA305B1D50002C8DF6 /* NitroUI */,
+				BDA000013100000000000007 /* Push */,
+				BDA000013100000000000008 /* Shared */,
+				BDA000013100000000000009 /* Tests */,
 				B85AA9E9305B1D50002C8DF6 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -64,6 +119,8 @@
 			isa = PBXGroup;
 			children = (
 				B85AA9E8305B1D50002C8DF6 /* NitroUI.app */,
+				BDA000013100000000000002 /* BeastPush.appex */,
+				BDA000013100000000000005 /* BeastTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -79,8 +136,13 @@
 				B85AA9E4305B1D50002C8DF6 /* Sources */,
 				B85AA9E5305B1D50002C8DF6 /* Frameworks */,
 				B85AA9E6305B1D50002C8DF6 /* Resources */,
+				BDA000013100000000000004 /* Embed Foundation Extensions */,
+				BDA00001310000000000000A /* Add dev server keys */,
 			);
 			buildRules = (
+			);
+			dependencies = (
+				BDA00001310000000000000B /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				B85AA9EA305B1D50002C8DF6 /* NitroUI */,
@@ -92,6 +154,40 @@
 			productName = "NitroUI";
 			productReference = B85AA9E8305B1D50002C8DF6 /* NitroUI.app */;
 			productType = "com.apple.product-type.application";
+		};
+		BDA000013100000000000010 /* BeastPush */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = BDA000013100000000000011 /* Build configuration list for PBXNativeTarget "BeastPush" */;
+			buildPhases = (
+				BDA000013100000000000012 /* Sources */,
+			);
+			buildRules = (
+			);
+			fileSystemSynchronizedGroups = (
+				BDA000013100000000000007 /* Push */,
+				BDA000013100000000000008 /* Shared */,
+			);
+			name = BeastPush;
+			productName = BeastPush;
+			productReference = BDA000013100000000000002 /* BeastPush.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		BDA000013100000000000020 /* BeastTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = BDA000013100000000000021 /* Build configuration list for PBXNativeTarget "BeastTests" */;
+			buildPhases = (
+				BDA000013100000000000022 /* Sources */,
+			);
+			buildRules = (
+			);
+			fileSystemSynchronizedGroups = (
+				BDA000013100000000000008 /* Shared */,
+				BDA000013100000000000009 /* Tests */,
+			);
+			name = BeastTests;
+			productName = BeastTests;
+			productReference = BDA000013100000000000005 /* BeastTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
 		};
 /* End PBXNativeTarget section */
 
@@ -105,6 +201,12 @@
 				TargetAttributes = {
 					B85AA9E7305B1D50002C8DF6 = {
 						CreatedOnToolsVersion = 27.0;
+					};
+					BDA000013100000000000010 = {
+						CreatedOnToolsVersion = 27.3;
+					};
+					BDA000013100000000000020 = {
+						CreatedOnToolsVersion = 27.3;
 					};
 				};
 			};
@@ -126,6 +228,8 @@
 			projectRoot = "";
 			targets = (
 				B85AA9E7305B1D50002C8DF6 /* NitroUI */,
+				BDA000013100000000000010 /* BeastPush */,
+				BDA000013100000000000020 /* BeastTests */,
 			);
 		};
 /* End PBXProject section */
@@ -161,6 +265,26 @@
 			shellPath = /bin/sh;
 			shellScript = "\"$NITRO_BUN_BINARY\" \"$NITRO_CLI_PATH\" bundle --root \"$NITRO_PROJECT_ROOT\" --xcode\n";
 		};
+		BDA00001310000000000000A /* Add dev server keys */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)",
+			);
+			name = "Add dev server keys";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "[ \"$CONFIGURATION\" = Debug ] || exit 0\nset -e\nPLIST=\"$TARGET_BUILD_DIR/$INFOPLIST_PATH\"\nplutil -replace NSAppTransportSecurity -json '{\"NSAllowsLocalNetworking\":true}' \"$PLIST\"\nplutil -replace NSBonjourServices -json '[\"_nitroui._tcp\"]' \"$PLIST\"\nplutil -replace NSLocalNetworkUsageDescription -string 'Find NitroUI dev servers on your network.' \"$PLIST\"\n";
+		};
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -170,7 +294,25 @@
 				B8A55E013070000000000002 /* NitroUIFramework.c in Sources */,
 			);
 		};
+		BDA000013100000000000012 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
+		BDA000013100000000000022 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		BDA00001310000000000000B /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = BDA000013100000000000010 /* BeastPush */;
+			targetProxy = BDA000013100000000000003 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		B85AA9FC305B1D52002C8DF6 /* Debug configuration for PBXNativeTarget "NitroUI" */ = {
@@ -178,6 +320,7 @@
 			baseConfigurationReference = AABBCCDD0000000000000001;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = NitroUI/NitroUI.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				PRODUCT_BUNDLE_IDENTIFIER = com.milanblaz.beastdash;
 				MARKETING_VERSION = 1.0.0;
@@ -185,7 +328,6 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "NitroUI/Info.plist";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -200,7 +342,7 @@
 				SWIFT_OBJC_INTEROP_MODE = objcxx;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 6.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Debug;
 		};
@@ -209,6 +351,7 @@
 			baseConfigurationReference = AABBCCDD0000000000000001;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = NitroUI/NitroUI.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				PRODUCT_BUNDLE_IDENTIFIER = com.milanblaz.beastdash;
 				MARKETING_VERSION = 1.0.0;
@@ -216,7 +359,6 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "NitroUI/Info.plist";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -231,7 +373,7 @@
 				SWIFT_OBJC_INTEROP_MODE = objcxx;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 6.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Release;
 		};
@@ -356,6 +498,80 @@
 			};
 			name = Release;
 		};
+		BDA000013100000000000013 /* Debug configuration for PBXNativeTarget "BeastPush" */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = AABBCCDD0000000000000001;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Push/BeastPush.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Push/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.milanblaz.beastdash.push;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		BDA000013100000000000014 /* Release configuration for PBXNativeTarget "BeastPush" */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = AABBCCDD0000000000000001;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Push/BeastPush.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Push/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.milanblaz.beastdash.push;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+		BDA000013100000000000023 /* Debug configuration for PBXNativeTarget "BeastTests" */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = AABBCCDD0000000000000001;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.milanblaz.beastdash.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		BDA000013100000000000024 /* Release configuration for PBXNativeTarget "BeastTests" */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = AABBCCDD0000000000000001;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.milanblaz.beastdash.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -372,6 +588,22 @@
 			buildConfigurations = (
 				B85AA9FC305B1D52002C8DF6 /* Debug configuration for PBXNativeTarget "NitroUI" */,
 				B85AA9FD305B1D52002C8DF6 /* Release configuration for PBXNativeTarget "NitroUI" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		BDA000013100000000000011 /* Build configuration list for PBXNativeTarget "BeastPush" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				BDA000013100000000000013 /* Debug configuration for PBXNativeTarget "BeastPush" */,
+				BDA000013100000000000014 /* Release configuration for PBXNativeTarget "BeastPush" */,
+			);
+			defaultConfigurationName = Release;
+		};
+		BDA000013100000000000021 /* Build configuration list for PBXNativeTarget "BeastTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				BDA000013100000000000023 /* Debug configuration for PBXNativeTarget "BeastTests" */,
+				BDA000013100000000000024 /* Release configuration for PBXNativeTarget "BeastTests" */,
 			);
 			defaultConfigurationName = Release;
 		};

@@ -6,17 +6,8 @@
 	<true/>
 	<key>CFBundleDisplayName</key>
 	<string>Beast</string>
-	<key>NSAppTransportSecurity</key>
-	<dict>
-		<key>NSAllowsLocalNetworking</key>
-		<true/>
-	</dict>
-	<key>NSBonjourServices</key>
-	<array>
-		<string>_nitroui._tcp</string>
-	</array>
-	<key>NSLocalNetworkUsageDescription</key>
-	<string>Find NitroUI dev servers on your network.</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

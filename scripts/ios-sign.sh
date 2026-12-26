@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+WORK="$ROOT/build/signed"
+ARCHIVE="$WORK/Beast.xcarchive"
+APP="$ARCHIVE/Products/Applications/NitroUI.app"
+APP_ID=com.milanblaz.beastdash
+export PATH="/usr/bin:$PATH:$HOME/.bun/bin"
+. "$ROOT/scripts/local.conf"
+[ -n "${TEAM_ID:-}" ] || { echo "TEAM_ID is not set in scripts/local.conf" >&2; exit 1; }
+
+value() {
+  /usr/libexec/PlistBuddy -c "Print :$2" "$1"
+}
+
+check() {
+  local bundle entitlements
+  codesign --verify --deep --strict "$APP"
+  for bundle in "$APP" "$APP/PlugIns/BeastPush.appex"; do
+    entitlements="$WORK/$(basename "$bundle").plist"
+    codesign -d --entitlements - --xml "$bundle" 2>/dev/null > "$entitlements"
+    value "$entitlements" aps-environment > /dev/null
+    [ "$(value "$entitlements" keychain-access-groups:0)" = "$TEAM_ID.$APP_ID" ]
+    [ "$(value "$bundle/Info.plist" CFBundleShortVersionString)" = 1.0.0 ]
+    [ "$(value "$bundle/Info.plist" CFBundleVersion)" = "$BUILD" ]
+    echo "Signed: $(value "$bundle/Info.plist" CFBundleIdentifier) 1.0.0 ($BUILD), push $(value "$entitlements" aps-environment), shared keychain group"
+  done
+  for key in NSAppTransportSecurity NSBonjourServices NSLocalNetworkUsageDescription; do
+    if value "$APP/Info.plist" "$key" > /dev/null 2>&1; then
+      echo "$key is in the release Info.plist" >&2
+      exit 1
+    fi
+  done
+}
+
+case "${1:-}" in
+  archive)
+    BUILD="$(date +%s)"
+    rm -rf "$WORK"
+    mkdir -p "$WORK"
+    xcodebuild archive -quiet \
+      -project "$ROOT/ios/NitroUI.xcodeproj" \
+      -scheme NitroUI \
+      -destination 'generic/platform=iOS' \
+      -archivePath "$ARCHIVE" \
+      -allowProvisioningUpdates \
+      DEVELOPMENT_TEAM="$TEAM_ID" \
+      CURRENT_PROJECT_VERSION="$BUILD"
+    check
+    ;;
+  upload)
+    [ -d "$ARCHIVE" ] || { echo "No archive: run scripts/ios.sh archive first" >&2; exit 1; }
+    cat > "$WORK/ExportOptions.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>method</key>
+	<string>app-store-connect</string>
+	<key>destination</key>
+	<string>upload</string>
+	<key>teamID</key>
+	<string>$TEAM_ID</string>
+	<key>signingStyle</key>
+	<string>automatic</string>
+	<key>manageAppVersionAndBuildNumber</key>
+	<false/>
+</dict>
+</plist>
+PLIST
+    xcodebuild -exportArchive \
+      -archivePath "$ARCHIVE" \
+      -exportPath "$WORK/export" \
+      -exportOptionsPlist "$WORK/ExportOptions.plist" \
+      -allowProvisioningUpdates
+    echo "Uploaded build $(value "$APP/Info.plist" CFBundleVersion)"
+    ;;
+  *)
+    echo "Usage: scripts/ios-sign.sh archive|upload" >&2
+    exit 1
+    ;;
+esac

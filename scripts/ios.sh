@@ -5,14 +5,10 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 [ -n "${BD_LOCKED:-}" ] || exec env BD_LOCKED=1 flock -o /tmp/beast-mobile-ios.lock "$ROOT/scripts/ios.sh" "$@"
 
 case "${1:-}" in
-  harness|release) ;;
+  harness|release|test|archive|upload) ;;
   shot) [ -n "${2:-}" ] || { echo "Usage: scripts/ios.sh shot <name>" >&2; exit 1; } ;;
-  archive|upload)
-    echo "scripts/ios.sh $1 is not set up yet: it needs signing" >&2
-    exit 1
-    ;;
   *)
-    echo "Usage: scripts/ios.sh harness|release|shot <name>|archive|upload" >&2
+    echo "Usage: scripts/ios.sh harness|release|test|shot <name>|archive|upload" >&2
     exit 1
     ;;
 esac
@@ -46,7 +42,69 @@ sync() {
   remote "cd $DIR && bun install --frozen-lockfile"
 }
 
+# The login keychain is locked over ssh, so signing runs as a launch agent in the logged-in session.
+sign() {
+  [ -n "${TEAM_ID:-}" ] || { echo "TEAM_ID is not set in scripts/local.conf" >&2; exit 1; }
+  echo "TEAM_ID=$TEAM_ID" | remote "umask 077 && cat > $DIR/scripts/local.conf && mkdir -p $DIR/build"
+  remote "bash -s -- $DIR $1" <<'JOB'
+set -euo pipefail
+cd "$HOME/$1"
+LABEL="com.milanblaz.$1.sign"
+DOMAIN="gui/$(id -u)"
+OUT="$PWD/build/sign"
+rm -f "$OUT.log" "$OUT.exit"
+touch "$OUT.log"
+launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
+cat > "$OUT.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>$LABEL</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/bin/bash</string>
+		<string>-c</string>
+		<string>scripts/ios-sign.sh $2; echo \$? &gt; build/sign.exit</string>
+	</array>
+	<key>WorkingDirectory</key>
+	<string>$PWD</string>
+	<key>StandardOutPath</key>
+	<string>$OUT.log</string>
+	<key>StandardErrorPath</key>
+	<string>$OUT.log</string>
+	<key>RunAtLoad</key>
+	<true/>
+</dict>
+</plist>
+PLIST
+launchctl bootstrap "$DOMAIN" "$OUT.plist"
+for _ in $(seq 1 600); do
+  [ ! -s "$OUT.exit" ] || break
+  sleep 3
+done
+. scripts/local.conf
+sed "s/$TEAM_ID/TEAM_ID/g" "$OUT.log"
+launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
+[ -s "$OUT.exit" ] || { echo "No result after 30 minutes" >&2; exit 1; }
+exit "$(cat "$OUT.exit")"
+JOB
+}
+
 case "$1" in
+  archive)
+    sync
+    sign archive
+    ;;
+  upload)
+    sign upload
+    ;;
+  test)
+    sync
+    simulator
+    remote "cd $DIR && xcodebuild test -quiet -project ios/NitroUI.xcodeproj -scheme NitroUI -destination id=$UDID"
+    ;;
   harness)
     sync
     simulator

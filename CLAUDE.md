@@ -22,8 +22,9 @@ Do not change them: they cannot move after the first upload.
 ## Commands
 
 - `bun run check`: typecheck and `bun test tests` (with the boundary test). No device.
-- `scripts/android.sh harness|release|shot <name>`: on the emulator. `release` also checks 16 KB page alignment.
-- `scripts/ios.sh harness|release|shot <name>`: copies the folder to the Mac over ssh and runs on the simulator "Beast Mobile". `archive` and `upload` are not set up yet.
+- `scripts/android.sh harness|release|shot <name>`: on the emulator. `release` also checks 16 KB page alignment. It signs with the upload key from `~/.config/beast-dash-mobile/signing.properties`; without that file the APK is unsigned and does not install.
+- `scripts/ios.sh harness|release|test|shot <name>`: copies the folder to the Mac over ssh and runs on the simulator "Beast Mobile". `test` runs the Swift tests in `ios/Tests`.
+- `scripts/ios.sh archive`: a signed archive of the app and the push extension, made in the Mac's logged-in session, with its signature and Info.plist checked. `upload` sends that archive to TestFlight; run it only when the owner said so.
 - `bun run gate`: `check`, both harness runs, both release builds.
 
-`scripts/local.conf` holds `MAC=user@host` and is ignored by git. Host names, tailnet names and team ids never go into a committed file. Signing keys and `signing.properties` stay outside the repo.
+`scripts/local.conf` holds `MAC=user@host` and `TEAM_ID=<Apple team>` and is ignored by git. Host names, tailnet names and team ids never go into a committed file. Signing keys and `signing.properties` stay outside the repo.
