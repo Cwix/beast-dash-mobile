@@ -56,6 +56,7 @@ const deviceWith = (saved: Server | null, requests: string[]): Device => {
       enable: async () => off,
       disable: async () => off,
       forget: async () => off,
+      restore: () => {},
       status: () => off,
       subscribe: () => () => {},
     },

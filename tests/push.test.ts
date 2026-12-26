@@ -354,6 +354,29 @@ describe('registration', () => {
     expect(calls.filter(call => call.endsWith('register'))).toEqual(['register', 'unregister', 'register']);
   });
 
+  test('a move that was cancelled registers with the old server again', async () => {
+    const { push, calls } = rig();
+    push.setReady(true);
+    push.showChat('claude-a');
+    await settle();
+    void push.forget();
+    push.restore();
+    await settle();
+    expect(calls.filter(call => call.endsWith('register'))).toEqual(['register', 'unregister', 'register']);
+    expect(push.status().state).toBe('on');
+  });
+
+  test('a move that was cancelled leaves push off when it was off', async () => {
+    const { push, calls } = rig();
+    push.setReady(true);
+    await push.disable();
+    await push.forget();
+    push.restore();
+    push.showChat('claude-a');
+    await settle();
+    expect(calls).not.toContain('register');
+  });
+
   test('a registration that answers after off does not turn it on again', async () => {
     const { push, world, calls } = rig();
     let answer = (_: PushStatus) => {};

@@ -100,6 +100,7 @@ describe('moving to another server', () => {
       from,
       wanted,
       pushOff: pushOff ?? (async () => steps.push('push off')),
+      pushBack: () => void steps.push('push back'),
       ports: {
         secrets: { read: async () => from, write: async server => void steps.push(`write ${server?.token}`) },
         after(ms, fn) {
@@ -132,7 +133,8 @@ describe('moving to another server', () => {
     });
     expect(late.secrets.write(to)).rejects.toThrow('Cancelled');
     await Bun.sleep(0);
-    expect([...early.steps, ...late.steps]).toEqual([]);
+    expect(early.steps).toEqual([]);
+    expect(late.steps).toEqual(['push back']);
   });
 
   test('an old server that fails or does not answer does not hold the phone', async () => {

@@ -24,6 +24,7 @@ export interface MoveOptions {
   ports: Pick<Ports, 'secrets' | 'after'>;
   from: Server;
   pushOff(): Promise<unknown>;
+  pushBack(): void;
   wanted(): boolean;
 }
 
@@ -86,7 +87,7 @@ export function createPairLinks(): PairLinks {
   };
 }
 
-export function moveSecrets({ ports, from, pushOff, wanted }: MoveOptions): Ports['secrets'] {
+export function moveSecrets({ ports, from, pushOff, pushBack, wanted }: MoveOptions): Ports['secrets'] {
   const check = () => {
     if (!wanted()) throw new Error('Cancelled');
   };
@@ -94,16 +95,20 @@ export function moveSecrets({ ports, from, pushOff, wanted }: MoveOptions): Port
     read: () => ports.secrets.read(),
     async write(next) {
       check();
-      if (next?.url !== from.url) {
-        let cancel = () => {};
-        const late = new Promise<void>(resolve => {
-          cancel = ports.after(PUSH_OFF_MS, resolve);
-        });
-        await Promise.race([Promise.resolve().then(pushOff).catch(() => {}), late]);
-        cancel();
+      if (next?.url === from.url) return ports.secrets.write(next);
+      let cancel = () => {};
+      const late = new Promise<void>(resolve => {
+        cancel = ports.after(PUSH_OFF_MS, resolve);
+      });
+      await Promise.race([Promise.resolve().then(pushOff).catch(() => {}), late]);
+      cancel();
+      try {
         check();
+        await ports.secrets.write(next);
+      } catch (error) {
+        pushBack();
+        throw error;
       }
-      await ports.secrets.write(next);
     },
   };
 }

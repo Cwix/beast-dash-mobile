@@ -42,6 +42,7 @@ export interface PushController {
   enable(): Promise<PushStatus>;
   disable(): Promise<PushStatus>;
   forget(): Promise<PushStatus>;
+  restore(): void;
   status(): PushStatus;
   subscribe(fn: () => void): () => void;
 }
@@ -104,6 +105,7 @@ export function createPush({ native, kv, phase, now, open }: PushOptions): PushC
   let offDone = 0;
   let ready = false;
   let shown: string | null = null;
+  let forgotten: string | null = null;
 
   const setStatus = (next: PushStatus) => {
     current = next;
@@ -218,8 +220,15 @@ export function createPush({ native, kv, phase, now, open }: PushOptions): PushC
       return unregister();
     },
     forget() {
+      forgotten = kv.get(WANTED);
       kv.remove(WANTED);
       return unregister();
+    },
+    restore() {
+      if (forgotten === null) return;
+      kv.set(WANTED, forgotten);
+      if (forgotten === '1') void register(false);
+      forgotten = null;
     },
     status: () => current,
     subscribe(fn) {

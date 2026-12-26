@@ -109,7 +109,7 @@ async function start(saved: Server | null, initialURLs: string[] = []) {
     async http(request) {
       requests.push(request)
       if (request.url.endsWith('/api/version')) {
-        if (request.url.startsWith(HOME.url) && box.saved?.token === 'revoked') return reply(401, { pair: true })
+        if (JSON.stringify(request.headers ?? {}).includes('revoked')) return reply(401, { pair: true })
         return reply(200, { v: '9', api: 99, apiMin: 1 })
       }
       if (request.url.endsWith('/api/pair')) return reply(...(await answer.pair()))
@@ -136,6 +136,7 @@ async function start(saved: Server | null, initialURLs: string[] = []) {
         pushed.push(`forget with ${box.saved?.token}`)
         return off
       },
+      restore: () => void pushed.push(`restore with ${box.saved?.token}`),
     },
     usePush: () => {},
   } as unknown as Device
@@ -272,6 +273,24 @@ describe('a phone that is not paired', () => {
     expect(p.fields()).toEqual([NEW, 'ABCD-2345'])
     expect(p.has('Try again')).toBe(true)
     expect(p.box.saved?.url).toBe(HOME.url)
+  })
+
+  test('a phone the server removed leaves nothing of it when it pairs with another one', async () => {
+    const p = await start({ ...HOME, token: 'revoked' }, [linkTo(NEW)])
+    expect(p.kv.get('outbox.work')).toBe(DRAFT)
+    await gap()
+    await p.tap('Connect')
+    expect(p.box.saved).toMatchObject({ url: NEW, token: 'new' })
+    expect(p.screens()).toEqual(['Chats'])
+    expect(p.kv.has('outbox.work')).toBe(false)
+  })
+
+  test('a phone the server removed keeps its drafts when it pairs with it again', async () => {
+    const p = await start({ ...HOME, token: 'revoked' }, [linkTo(HOME.url)])
+    await gap()
+    await p.tap('Connect')
+    expect(p.box.saved).toMatchObject({ url: HOME.url, token: 'new' })
+    expect(p.kv.get('outbox.work')).toBe(DRAFT)
   })
 })
 

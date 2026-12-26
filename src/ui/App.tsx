@@ -58,6 +58,7 @@ const demoPush: PushController = {
   enable: async () => pushOff,
   disable: async () => pushOff,
   forget: async () => pushOff,
+  restore: () => {},
   status: () => pushOff,
   subscribe: () => () => {},
 }
@@ -250,7 +251,7 @@ function PairRoute({ store, server, device, onLeaveDemo, links, link, onPaired }
   const [agreed, setAgreed] = useState(false)
   const [moving] = useState<Ports>(() => ({
     ...store.ports,
-    secrets: moveSecrets({ ports: store.ports, from: server, pushOff: device.push.forget, wanted: () => links.current()?.id === link.id }),
+    secrets: moveSecrets({ ports: store.ports, from: server, pushOff: device.push.forget, pushBack: device.push.restore, wanted: () => links.current()?.id === link.id }),
   }))
   if (!agreed) {
     return <PairQuestion address={link.address} current={server.url} demo={!!onLeaveDemo} onYes={onLeaveDemo ?? (() => setAgreed(true))} onNo={navigation.goBack} />
@@ -338,6 +339,14 @@ function Root({ device, links, navigation, onDisconnected, onDemo, onLeaveDemo }
 
   if (server === undefined) return <View style={{ background: color.bg }} layout={{ flex: 1 }} />
 
+  const replaced = () => {
+    links.clear()
+    store.end()
+    store.connection.stop()
+    store.kv.wipe()
+    onDisconnected()
+  }
+
   if (server === null || unpaired) {
     return (
       <Connect
@@ -350,6 +359,10 @@ function Root({ device, links, navigation, onDisconnected, onDemo, onLeaveDemo }
         onEdit={links.edited}
         onRetry={store.connection.retry}
         onPaired={(next) => {
+          if (server && next.url !== server.url) {
+            replaced()
+            return
+          }
           links.clear()
           use(next)
           setUnpaired(false)
@@ -373,17 +386,14 @@ function Root({ device, links, navigation, onDisconnected, onDemo, onLeaveDemo }
     onDisconnected()
   }
   const move = (next: Server) => {
-    links.clear()
-    if (next.url === server.url) {
-      setMounted(false)
-      use(next)
-      store.connection.retry()
+    if (next.url !== server.url) {
+      replaced()
       return
     }
-    store.end()
-    store.connection.stop()
-    store.kv.wipe()
-    onDisconnected()
+    links.clear()
+    setMounted(false)
+    use(next)
+    store.connection.retry()
   }
 
   return (
