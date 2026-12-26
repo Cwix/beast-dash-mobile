@@ -19,9 +19,9 @@ Result per platform: `ok`, `FAIL <note>` or `n/a`. Nothing stays empty.
 
 | # | Actions | Switch | Expected | Where | Android | iOS |
 |---|---|---|---|---|---|---|
-| 1 | Fresh install, open ("Connect to Beast Dash"). In "Address" enter a wrong address (`abc def`), then an unreachable one, then `http://` in a release build, and tap "Connect". | none | A clear message for each: not a web address, can't reach, must start with https. | E S | | |
-| 2 | Enter the address with `EXPD2345`, then `FULL2345` in "Pairing code". | none | "Wrong or expired code", then "Too many paired devices". The address stays filled. | E S | | |
-| 3 | Enter `BEAST234`. | none | "Connecting…", then the "Chats" list opens with "Live". | E S | | |
+| 1 | Fresh install, open ("Connect to Beast Dash"). In "Address" enter a wrong address (`abc def`), then an unreachable one, then `http://` in a release build, and tap "Connect". | none | A clear message for each: not a web address, can't reach, must start with https. | E S | FAIL `abc def` says "Can't reach", not "not a web address"; unreachable ok; https part not run | not run |
+| 2 | Enter the address with `EXPD2345`, then `FULL2345` in "Pairing code". | none | "Wrong or expired code", then "Too many paired devices". The address stays filled. | E S | ok | not run |
+| 3 | Enter `BEAST234`. | none | "Connecting…", then the "Chats" list opens with "Live". | E S | ok | ok |
 | 4 | `A restart` / `I restart`. | none | No second pairing, the list comes back. | E S | | |
 | 5 | Open with the server asking for a newer app; then the same with an older server. | `fx 'api?api=5&apiMin=2'`, then `fx 'api?api=0'` (check `MIN_SERVER_API` first), restart the app each time | "Update the app" with "Try again" and "Open in browser", nothing is sent; then "Update the server". `fx posts` stays empty. | E S | | |
 
@@ -67,15 +67,15 @@ Result per platform: `ok`, `FAIL <note>` or `n/a`. Nothing stays empty.
 | 26 | Send with the answer lost; then lost and not taken. | `fx lost`, then `fx 'lost?taken=0'` | First: "Not confirmed" and then "sent" from the transcript, one write in `fx posts`. Second: stays "Not confirmed" until "Send again". Never repeated by itself. | E S | | |
 | 27 | Send, and at once `A force-stop` / `I kill`. Start again. | `fx 'slow?ms=5000'` | The message and draft survive; no second write by itself. | E S | | |
 | 28 | Send with a server error. | `fx 'fail?status=409'`, then `fx fail` | Marked "not sent" or the error shows in red above the box, the text is back in the box, nothing lost. | E S | | |
-| 29 | While a chat works: tap "Send"; long press "Send" to queue two; "Send now", "Edit", "Remove" on queued rows; tap "Stop". | none | Each does what it says, one write each, "Stop" is separate from "Send". | E S | | |
-| 30 | With a draft, take the token away. | `fx unpair` | Connect screen, address kept. After `BEAST234` the draft is still there. | E S | | |
+| 29 | While a chat works: tap "Send"; long press "Send" to queue two; "Send now", "Edit", "Remove" on queued rows; tap "Stop". | none | Each does what it says, one write each, "Stop" is separate from "Send". | E S | "Stop" ok, one write; queue rows not run | "Stop" ok, one write; queue rows not run |
+| 30 | With a draft, take the token away. | `fx unpair` | Connect screen, address kept. After `BEAST234` the draft is still there. | E S | address kept, pairs again; draft not run | address kept, pairs again; draft not run |
 
 ## F. Requests and questions
 
 | # | Actions | Switch | Expected | Where | Android | iOS |
 |---|---|---|---|---|---|---|
-| 31 | `atlas-api`: read the request, tap "Allow". Restart the server, type in "Message with Deny (optional)" and tap "Deny". | none | Whole command readable; one `/api/hl-answer` with the right `rid` each time. | E S | | |
-| 32 | `Plan the new docs site`: pick several, one choice, "Your own answer", tap "Send answers". Also "Skip". | none | All answers in one write, matching what was picked. | E S | | |
+| 31 | `atlas-api`: read the request, tap "Allow". Restart the server, type in "Message with Deny (optional)" and tap "Deny". | none | Whole command readable; one `/api/hl-answer` with the right `rid` each time. | E S | ok | FAIL the keyboard hides the message field and "Deny" until you scroll; both writes right |
+| 32 | `Plan the new docs site`: pick several, one choice, "Your own answer", tap "Send answers". Also "Skip". | none | All answers in one write, matching what was picked. | E S | picks and "Send answers" ok, one write; own answer and "Skip" not run | picks and "Send answers" ok, one write; own answer and "Skip" not run |
 | 33 | Keep the request on screen, answer it from the "laptop", then tap the old button. Repeat with the write failing as answered. | `A laptop allow` / `I laptop allow`; `fx 'fail?status=409&error=no%20such%20request'` | The card changes at once, a late tap does nothing; 409 shows "Already answered". | E S | | |
 | 34 | `atlas-api` with its request on screen: (a) cut the connection and wait until it is live again; (b) replace the request with a finger over Allow, then tap; (c) stop the chat's runner, then bring it back; (d) remove the chat. Restart the server after (d). | (a) `fx hang`; (b) `fx ask`; (c) `fx gone`, then `fx 'gone?back=1'`; (d) `fx 'gone?forgotten=1'` | (a) "Allow" and "Deny" are off until the link is "Live" again. (b) The new command replaces the old card; a tap meant for the old one never allows the new one, so `fx posts` has no `/api/hl-answer` with the new `rid` until it is tapped on purpose. (c) "Allow" and "Deny" are off while it is gone, and the same request is back after it. (d) The chat leaves the list, no crash and no endless spinner. | E S | | |
 
