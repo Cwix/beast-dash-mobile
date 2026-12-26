@@ -1,0 +1,103 @@
+import { describe, expect, mock, test } from 'bun:test'
+import type { ClaudeInfo, Link, Project, Session } from '../src/core/contract'
+
+mock.module('nitro-ui-core', () => ({ Platform: { OS: 'ios' } }))
+mock.module('app-bdchrome', () => ({ Accessible: null, Spinner: null, BDChrome: { osVersion: () => 26, fontScale: () => 1, reduceTransparency: () => false } }))
+mock.module('app-bdtext', () => ({ RichText: null }))
+mock.module('nitro-ui-glass', () => ({ isLiquidGlassSupported: false, LiquidGlassContainerView: null, LiquidGlassView: null }))
+mock.module('nitro-links', () => ({ Linking: null }))
+mock.module('nitro-ui-renderer', () => ({
+  AnimationCurve: {},
+  GestureRecognizerState: {},
+  Image: null,
+  List: null,
+  ListDataSource: null,
+  LongPressGestureRecognizer: null,
+  ScrollView: null,
+  ScrollViewContent: null,
+  TapGestureRecognizer: null,
+  Text: null,
+  TextInput: null,
+  useKeyboardInset: null,
+  useSafeAreaInsets: null,
+  View: null,
+}))
+
+const { chatItems, sameItem } = await import('../src/ui/Chats')
+
+const NOW = 1_000_000_000
+
+const projects: Project[] = [
+  { id: 'w', name: 'todo-api', path: '/w', org: 'Workshop', primary: 'backend' },
+  { id: 'h', name: 'recipe-box', path: '/h', org: 'Home', framework: 'next' },
+]
+
+const chat = (name: string, project: string | null, claude: Partial<ClaudeInfo> = {}): Session => ({
+  name,
+  project,
+  claude: { state: 'idle', since: NOW - 60_000, ...claude },
+})
+
+const sessions = [
+  chat('loose', null),
+  chat('ask', 'w', { state: 'permission', ask: { rid: 'r', kind: 'permission', tool: 'Bash', input: { command: 'npm test\nnpm run lint' }, at: 1 } }),
+  chat('idle', 'w', { lastPrompt: 'Tone it down' }),
+  chat('done', 'h', { state: 'needs-you', lastMessage: 'All done.' }),
+]
+
+const build = (over: { sessions?: Session[]; link?: Link; savedAt?: number | null; loaded?: boolean } = {}) =>
+  chatItems({ sessions, projects, loaded: true, link: 'live', savedAt: null, now: NOW, open: () => {}, retry: () => {}, browser: () => {}, ...over })
+
+const rowOf = (items: ReturnType<typeof build>, key: string) => {
+  const found = items.find((item) => item.type === 'chat' && item.key === key)
+  if (found?.type !== 'chat') throw new Error(key)
+  return found.data
+}
+
+describe('chat list items', () => {
+  test('a title, then one labelled panel per org with the rest under Other', () => {
+    expect(build().map((item) => item.key)).toEqual(['title', 'org:Home', 'done', 'org:Workshop', 'ask', 'idle', 'org:', 'loose'])
+    expect(build().flatMap((item) => (item.type === 'org' ? [item.data.name] : []))).toEqual(['Home', 'Workshop', 'Other'])
+    expect(['done', 'ask', 'idle', 'loose'].map((key) => [rowOf(build(), key).first, rowOf(build(), key).last])).toEqual([[true, true], [true, false], [false, true], [true, true]])
+  })
+
+  test('the preview is the ask, else your last prompt, else the last message, on one line', () => {
+    expect(rowOf(build(), 'ask').preview).toBe('Bash: npm test npm run lint')
+    expect(rowOf(build(), 'idle').preview).toBe('You: Tone it down')
+    expect(rowOf(build(), 'done').preview).toBe('All done.')
+    expect(rowOf(build(), 'loose').preview).toBe('')
+  })
+
+  test('only a chat with a permission or a question needs you', () => {
+    expect(['ask', 'idle', 'done'].map((key) => rowOf(build(), key).need)).toEqual([true, false, false])
+  })
+
+  test('a list that is not live says so on every row and counts the age from the save', () => {
+    expect(rowOf(build({ link: 'offline', savedAt: NOW }), 'ask').live).toBe(false)
+    expect(rowOf(build({ link: 'offline', savedAt: NOW - 30_000 }), 'idle').age).toBe('30s')
+  })
+
+  test('a change in one chat changes only its row', () => {
+    const before = build()
+    const after = build({ sessions: sessions.map((session) => (session.name === 'idle' ? chat('idle', 'w', { state: 'working', lastPrompt: 'Tone it down' }) : session)) })
+    expect(after.filter((item, i) => !sameItem(before[i]!, item)).map((item) => item.key)).toEqual(['idle'])
+  })
+
+  test('a chat that joins a group moves the panel corner off the old last row', () => {
+    const before = build()
+    const after = build({ sessions: [...sessions, chat('more', 'w')] })
+    expect(sameItem(before[5]!, after[5]!)).toBe(false)
+  })
+
+  test('an outdated link has a banner with the browser, an unpaired one only retries', () => {
+    const outdated = build({ link: 'app-too-old' })[0]!
+    const unpaired = build({ link: 'unpaired' })[0]!
+    expect(outdated.type === 'banner' && [outdated.data.words, typeof outdated.data.browser]).toEqual(['Update the app', 'function'])
+    expect(unpaired.type === 'banner' && [unpaired.data.words, unpaired.data.browser]).toEqual(['Not paired', undefined])
+    expect(build({ link: 'offline' })[0]!.type).toBe('title')
+  })
+
+  test('an empty list knows whether the server has answered', () => {
+    expect(build({ sessions: [], loaded: false })).toEqual([{ type: 'title', key: 'title', data: {} }, { type: 'empty', key: 'empty', data: { loaded: false } }])
+  })
+})

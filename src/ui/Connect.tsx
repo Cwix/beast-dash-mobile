@@ -1,11 +1,12 @@
 import { useRef, useState } from 'react'
+import { Accessible } from 'app-bdchrome'
 import { Platform } from 'nitro-ui-core'
-import { Keyboard, TextInput, View } from 'nitro-ui-renderer'
+import { Image, Keyboard, ScrollView, ScrollViewContent, Text, useKeyboardInset, useSafeAreaInsets, View } from 'nitro-ui-renderer'
+import mark from '../assets/mark.png'
 import { pair } from '../core/client'
 import type { Ports, Server } from '../core/contract'
-import { KeyboardInset } from './KeyboardInset'
-import { Button, Label, Press } from './rows/parts'
-import { color, radius, size, space, TOUCH } from './theme'
+import { Field, PillButton } from './kit'
+import { color, space, type } from './theme'
 
 export function Connect({ ports, unpaired, known = '', onPaired, onRetry, onDemo }: {
   ports: Ports
@@ -15,10 +16,15 @@ export function Connect({ ports, unpaired, known = '', onPaired, onRetry, onDemo
   onRetry: () => void
   onDemo?: () => void
 }) {
+  const safe = useSafeAreaInsets()
+  const inset = useKeyboardInset()
   const address = useRef(known)
   const code = useRef('')
+  const [filled, setFilled] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  const check = () => setFilled(address.current.trim() !== '' && code.current.trim() !== '')
 
   const connect = () => {
     if (busy) return
@@ -33,40 +39,52 @@ export function Connect({ ports, unpaired, known = '', onPaired, onRetry, onDemo
   }
 
   return (
-    <KeyboardInset>
-      <View layout={{ flex: 1, justifyContent: 'center', padding: space.lg, gap: space.md }}>
-        <Label fontSize={size.xl} tint={color.text} weight="semibold">Connect to Beast Dash</Label>
-        <Label fontSize={size.md} tint={color.muted}>
-          {unpaired ? 'This phone is no longer paired. Get a new code from the dashboard.' : 'Enter the address of your dashboard and a pairing code.'}
-        </Label>
-        <TextInput
-          placeholder="Address"
-          defaultValue={known}
-          onTextChanged={(change) => {
-            address.current = change.text
-          }}
-          style={{ background: color.fill, cornerRadius: radius.md }}
-          layout={{ height: TOUCH, paddingHorizontal: space.md }}
-        />
-        <TextInput
-          placeholder="Pairing code"
-          onTextChanged={(change) => {
-            code.current = change.text
-          }}
-          style={{ background: color.fill, cornerRadius: radius.md }}
-          layout={{ height: TOUCH, paddingHorizontal: space.md }}
-        />
-        {error !== null && <Label fontSize={size.md} tint={color.red}>{error}</Label>}
-        <Press
-          onTap={connect}
-          style={{ background: color.accent, cornerRadius: radius.md, opacity: busy ? 0.4 : 1 }}
-          layout={{ minHeight: TOUCH, justifyContent: 'center', alignItems: 'center' }}
-        >
-          <Label fontSize={size.md} tint={color.bg} weight="semibold">{busy ? 'Connecting…' : 'Connect'}</Label>
-        </Press>
-        {unpaired && <Button title="Try again" onTap={onRetry} />}
-        {onDemo && !busy && <Button title="Try the demo" tint={color.dim} onTap={onDemo} />}
-      </View>
-    </KeyboardInset>
+    <View style={{ background: color.bg }} layout={{ flex: 1, paddingBottom: safe.bottom + inset }}>
+      <View isUserInteractionEnabled={false} style={{ background: { type: 'linear-gradient', colors: [color.glow, color.bg] } }} layout={{ position: 'absolute', top: 0, left: 0, right: 0, height: 300 }} />
+      <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never">
+        <ScrollViewContent layout={{ paddingTop: 120, paddingBottom: space.xl, paddingLeft: safe.left + space.xl, paddingRight: safe.right + space.xl }}>
+          <View layout={{ alignSelf: 'flex-start' }}>
+            <Accessible label="Beast Dash" role="image">
+              <Image image={mark} resizeMode="cover" style={{ cornerRadius: 18 }} layout={{ width: 72, height: 72 }} />
+            </Accessible>
+          </View>
+          <Accessible label="Connect to Beast Dash" role="header">
+            <Text {...type.display} color={color.text} layout={{ marginTop: 28, maxWidth: type.display.fontSize * 7 }}>Connect to Beast Dash</Text>
+          </Accessible>
+          <Text {...type.body} color={unpaired ? color.amber : color.muted} layout={{ marginTop: 10, marginBottom: 28 }}>
+            {unpaired ? 'This phone is no longer paired. Get a new code from the dashboard.' : 'Enter the address of your dashboard and a pairing code.'}
+          </Text>
+          <View layout={{ gap: 10 }}>
+            <Field
+              variant="connect"
+              icon="globe"
+              placeholder="Address"
+              defaultValue={known}
+              disabled={busy}
+              onTextChanged={(text) => {
+                address.current = text
+                check()
+              }}
+            />
+            <Field
+              variant="connect"
+              icon="key"
+              placeholder="Pairing code"
+              disabled={busy}
+              onTextChanged={(text) => {
+                code.current = text
+                check()
+              }}
+            />
+            {error !== null && <Text {...type.callout} color={color.red} layout={{ paddingHorizontal: space.xs }}>{error}</Text>}
+          </View>
+          <View layout={{ marginTop: 18, gap: 10 }}>
+            <PillButton title="Connect" kind="primary" size={56} busy={busy && 'Connecting…'} disabled={!filled} onPress={connect} />
+            {unpaired && <PillButton title="Try again" kind="ghost" onPress={onRetry} />}
+            {onDemo && !busy && <PillButton title="Try the demo" kind="ghost" onPress={onDemo} />}
+          </View>
+        </ScrollViewContent>
+      </ScrollView>
+    </View>
   )
 }
