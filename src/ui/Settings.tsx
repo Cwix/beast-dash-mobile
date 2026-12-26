@@ -1,11 +1,14 @@
 import { useState, useSyncExternalStore } from 'react'
-import { Text, View } from 'nitro-ui-renderer'
+import { Accessible } from 'app-bdchrome'
+import { RichText } from 'app-bdtext'
+import { useNavigation } from 'nitro-ui-navigation'
+import { ScrollView, ScrollViewContent, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import type { Connection, Server } from '../core/contract'
 import { dashboardUrl } from '../core/newchat'
 import type { PushController } from '../core/push'
-import { Tap } from './Attachments'
+import { Group, GroupRow, IconButton, LinkState, PillButton, TOP_INSET, TopItems } from './kit'
 import { openLink } from './rows/actions'
-import { color } from './theme'
+import { color, radius, space, type } from './theme'
 
 const PRIVACY_URL: string = ''
 
@@ -17,7 +20,11 @@ export function Settings({ server, connection, appVersion, push, disconnect, onL
   disconnect: () => Promise<void>
   onLeaveDemo?: () => void
 }) {
+  const navigation = useNavigation()
+  const safe = useSafeAreaInsets()
   const state = useSyncExternalStore(connection.subscribe, connection.state)
+  const link = useSyncExternalStore(connection.subscribe, connection.link)
+  const savedAt = useSyncExternalStore(connection.subscribe, connection.savedAt)
   const notifications = useSyncExternalStore(push.subscribe, push.status)
   const on = notifications.state === 'on'
   const [asking, setAsking] = useState(false)
@@ -38,33 +45,55 @@ export function Settings({ server, connection, appVersion, push, disconnect, onL
   }
 
   return (
-    <View style={{ background: color.bg }} layout={{ flex: 1, padding: 12, gap: 8 }}>
-      <Text color={color.text} fontSize={18} numberOfLines={1}>{state?.settings.serverName || server.name}</Text>
-      <Text color={color.dim} fontSize={13}>
-        {[`App ${appVersion}`, state?.host.version && `Server ${state.host.version}`].filter(Boolean).join(' · ')}
-      </Text>
-      {onLeaveDemo ? (
-        <Tap label="Leave demo" onPress={onLeaveDemo} />
-      ) : (
-        <Tap label={on ? 'Turn notifications off' : 'Turn notifications on'} onPress={run(() => (on ? push.disable() : push.enable()))} />
-      )}
-      {(notifications.state === 'denied' || notifications.state === 'unavailable' || notifications.state === 'failed') && (
-        <Text color={color.dim} fontSize={13}>{notifications.message}</Text>
-      )}
-      {!onLeaveDemo && <Tap label="Open the web dashboard" onPress={() => openLink(dashboardUrl(server))} />}
-      {PRIVACY_URL !== '' && <Tap label="Privacy policy" onPress={() => openLink(PRIVACY_URL)} />}
-      {asking ? (
-        <View layout={{ gap: 8 }}>
-          <Text color={color.text} fontSize={14}>
-            Disconnect this phone? Saved chats, drafts and unconfirmed messages are deleted, so unsent text is lost.
-          </Text>
-          <Tap label={busy ? 'Disconnecting…' : 'Delete and disconnect'} color={color.red} onPress={run(disconnect)} />
-          <Tap label="Cancel" color={color.dim} onPress={() => setAsking(false)} />
-        </View>
-      ) : (
-        !onLeaveDemo && <Tap label="Disconnect" color={color.red} onPress={() => setAsking(true)} />
-      )}
-      {error !== null && <Text color={color.red} fontSize={13}>{error}</Text>}
+    <View style={{ background: color.bg }} layout={{ flex: 1 }}>
+      <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never">
+        <ScrollViewContent layout={{ paddingTop: safe.top + TOP_INSET, paddingHorizontal: space.md, paddingBottom: space.xl }}>
+          <Accessible label="Settings" role="header">
+            <Text {...type.display} color={color.text} layout={{ paddingHorizontal: space.xs, paddingBottom: space.lg }}>Settings</Text>
+          </Accessible>
+          <View layout={{ gap: space.md }}>
+            <View style={{ background: color.surface, borderColor: color.line, cornerRadius: radius.card }} layout={{ borderWidth: 1, padding: space.lg, gap: space.xs }}>
+              <Text {...type.headline} color={color.text} numberOfLines={1}>{state?.settings.serverName || server.name}</Text>
+              <RichText runs={[{ text: server.url, code: true }]} size={type.mono.fontSize} lineHeight={type.mono.lineHeight} color={color.muted} />
+              <Text {...type.sub} color={color.dim}>
+                {[`App ${appVersion}`, state?.host.version && `Server ${state.host.version}`].filter(Boolean).join(' · ')}
+              </Text>
+              <LinkState link={link} savedAt={savedAt} />
+            </View>
+            <Group>
+              {onLeaveDemo ? (
+                <GroupRow label="Leave demo" icon="x" onPress={onLeaveDemo} />
+              ) : (
+                <GroupRow label={on ? 'Turn notifications off' : 'Turn notifications on'} icon={on ? 'bell-off' : 'bell'} onPress={run(() => (on ? push.disable() : push.enable()))} />
+              )}
+              {!onLeaveDemo && <GroupRow label="Open the web dashboard" icon="ext" onPress={() => openLink(dashboardUrl(server))} />}
+              {PRIVACY_URL !== '' && <GroupRow label="Privacy policy" icon="lock" onPress={() => openLink(PRIVACY_URL)} />}
+            </Group>
+            {(notifications.state === 'denied' || notifications.state === 'unavailable' || notifications.state === 'failed') && (
+              <Text {...type.sub} color={color.amber} layout={{ paddingHorizontal: space.xs }}>{notifications.message}</Text>
+            )}
+            {asking ? (
+              <View layout={{ gap: 10 }}>
+                <Text {...type.callout} color={color.text} layout={{ paddingHorizontal: space.xs }}>
+                  Disconnect this phone? Saved chats, drafts and unconfirmed messages are deleted, so unsent text is lost.
+                </Text>
+                <PillButton title="Cancel" kind="secondary" onPress={() => setAsking(false)} />
+                <PillButton title="Delete and disconnect" kind="danger" busy={busy && 'Disconnecting…'} onPress={run(disconnect)} />
+              </View>
+            ) : (
+              !onLeaveDemo && (
+                <Group>
+                  <GroupRow label="Disconnect" icon="power" danger onPress={() => setAsking(true)} />
+                </Group>
+              )
+            )}
+            {error !== null && <Text {...type.sub} color={color.red} layout={{ paddingHorizontal: space.xs }}>{error}</Text>}
+          </View>
+        </ScrollViewContent>
+      </ScrollView>
+      <TopItems screen="other">
+        <IconButton icon="back" label="Back" onPress={() => navigation.goBack()} />
+      </TopItems>
     </View>
   )
 }
