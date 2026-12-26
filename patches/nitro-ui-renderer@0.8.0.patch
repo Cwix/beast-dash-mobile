@@ -1,8 +1,23 @@
 diff --git a/Sources/NitroUIRenderer/Components/List/HybridListView.swift b/Sources/NitroUIRenderer/Components/List/HybridListView.swift
-index 19b9057..d7af43c 100644
+index 19b90573e1550e3231561bb855a984d56e3be5b2..2bdecbf03ec7831d48964df601e61b3951d78476 100644
 --- a/Sources/NitroUIRenderer/Components/List/HybridListView.swift
 +++ b/Sources/NitroUIRenderer/Components/List/HybridListView.swift
-@@ -179,14 +179,22 @@ final class HybridListView: HybridListViewSpec {
+@@ -126,11 +126,14 @@ final class HybridListView: HybridListViewSpec {
+     onApplied: any Callback<(), Void>
+   ) throws {
+     let snapshot = try NativeListSnapshot(items: items)
++    view.showsPicture = false
+     pendingUpdate = .snapshot(snapshot, animated: animated, renderer: renderer, onApplied: onApplied)
+     try scheduleApply()
+   }
+ 
+   func clearDataSource() throws {
++    // React removes a screen before its closing animation runs, so the rows stay as a picture.
++    view.showsPicture = true
+     view.collectionView.disconnectRenderer()
+     pendingUpdate = .clear
+     try scheduleApply()
+@@ -179,14 +182,22 @@ final class HybridListView: HybridListViewSpec {
        return
      }
      isApplyScheduled = false
@@ -33,7 +48,7 @@ index 19b9057..d7af43c 100644
    }
  }
 diff --git a/Sources/NitroUIRenderer/Components/List/NativeListCell.swift b/Sources/NitroUIRenderer/Components/List/NativeListCell.swift
-index 7a200d3..278024f 100644
+index 7a200d3d72630a7b0c61063fe0391c5630e8ee88..278024fffa32c0c9f3553ba4f4179d59cf0d19ca 100644
 --- a/Sources/NitroUIRenderer/Components/List/NativeListCell.swift
 +++ b/Sources/NitroUIRenderer/Components/List/NativeListCell.swift
 @@ -48,6 +48,9 @@ final class NativeListCell: UICollectionViewCell {
@@ -47,7 +62,7 @@ index 7a200d3..278024f 100644
    }
  
 diff --git a/Sources/NitroUIRenderer/Components/List/NativeListCollectionView.swift b/Sources/NitroUIRenderer/Components/List/NativeListCollectionView.swift
-index 56befd2..2c03ea6 100644
+index 56befd26528125bcd768be5b33a0b4f7cb5e2ec8..2c03ea622747eb60ae6fb116d4696185a4f74154 100644
 --- a/Sources/NitroUIRenderer/Components/List/NativeListCollectionView.swift
 +++ b/Sources/NitroUIRenderer/Components/List/NativeListCollectionView.swift
 @@ -6,6 +6,10 @@ internal import UIKit
@@ -397,7 +412,7 @@ index 56befd2..2c03ea6 100644
  
 diff --git a/Sources/NitroUIRenderer/Components/List/NativeListLayout.swift b/Sources/NitroUIRenderer/Components/List/NativeListLayout.swift
 new file mode 100644
-index 0000000..958f737
+index 0000000000000000000000000000000000000000..958f73759c0d5f2c98715aedc35685ff1cffccaa
 --- /dev/null
 +++ b/Sources/NitroUIRenderer/Components/List/NativeListLayout.swift
 @@ -0,0 +1,161 @@
@@ -562,8 +577,34 @@ index 0000000..958f737
 +    }
 +  }
 +}
+diff --git a/Sources/NitroUIRenderer/Components/List/NativeListView.swift b/Sources/NitroUIRenderer/Components/List/NativeListView.swift
+index 319f86ae33bfeeb8761694c72f39cda1e48763de..68837989292f85608499e1be28c887431b86fa90 100644
+--- a/Sources/NitroUIRenderer/Components/List/NativeListView.swift
++++ b/Sources/NitroUIRenderer/Components/List/NativeListView.swift
+@@ -3,6 +3,21 @@ internal import UIKit
+ final class NativeListView: UIView {
+   let collectionView = NativeListCollectionView()
+   var onLayoutNeeded: (() -> Void)?
++  private var picture: UIView?
++
++  /// Shows the rows as last drawn instead of the live list.
++  var showsPicture = false {
++    didSet {
++      guard showsPicture != oldValue else { return }
++      picture?.removeFromSuperview()
++      picture = nil
++      collectionView.isHidden = false
++      guard showsPicture, window != nil, let picture = snapshotView(afterScreenUpdates: false) else { return }
++      addSubview(picture)
++      collectionView.isHidden = true
++      self.picture = picture
++    }
++  }
+ 
+   init() {
+     super.init(frame: .zero)
 diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridListView.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridListView.kt
-index 9450810..8d8b9c2 100644
+index 945081000bda76cb86de3c93b04c544d1a8550e6..8d8b9c2e81f1f50492c74ed082beeda33fcdac67 100644
 --- a/android/src/main/java/com/margelo/nitro/renderer/HybridListView.kt
 +++ b/android/src/main/java/com/margelo/nitro/renderer/HybridListView.kt
 @@ -1,6 +1,7 @@
@@ -678,7 +719,7 @@ index 9450810..8d8b9c2 100644
        content.layout(0, 0, width, height)
        // Take in what the layout moved before aligning the anchor, which scrolls from there.
 diff --git a/android/src/main/java/com/margelo/nitro/renderer/ViewState.kt b/android/src/main/java/com/margelo/nitro/renderer/ViewState.kt
-index 79f24a6..4b0b30d 100644
+index 79f24a60875f16866ec5b1f31258f5099ae91804..4b0b30d7f31b3d572a27193c3ef383162925cb30 100644
 --- a/android/src/main/java/com/margelo/nitro/renderer/ViewState.kt
 +++ b/android/src/main/java/com/margelo/nitro/renderer/ViewState.kt
 @@ -359,6 +359,8 @@ class ViewState(
