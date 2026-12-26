@@ -74,6 +74,22 @@ describe('ports', () => {
     expect(ports.newId() === ports.newId()).toBe(false)
   })
 
+  it('sends a write once when its answer is lost on a used connection', async () => {
+    for (let i = 0; i < 3; i++) {
+      const id = ports.newId()
+      await (await press('/_lost?taken=0')).text()
+      const lost = ports.http({
+        method: 'POST',
+        url: `${URL}/api/schedule-remove`,
+        headers: { authorization: `Bearer ${server.token}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ id }),
+      })
+      await expect(lost).rejects.toThrow()
+      const { posts } = await (await press('/_posts')).json() as { posts: { body: { id?: string } }[] }
+      expect(posts.filter(post => post.body.id === id).length).toBe(1)
+    }
+  })
+
   it('hands over small stream chunks as they arrive', async () => {
     const abort = new AbortController()
     const response = await ports.http({

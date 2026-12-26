@@ -1,3 +1,39 @@
+diff --git a/android/src/main/java/com/margelo/nitro/networking/FetchRequest.kt b/android/src/main/java/com/margelo/nitro/networking/FetchRequest.kt
+index 1111111111111111111111111111111111111111..2222222222222222222222222222222222222222 100644
+--- a/android/src/main/java/com/margelo/nitro/networking/FetchRequest.kt
++++ b/android/src/main/java/com/margelo/nitro/networking/FetchRequest.kt
+@@ -15,6 +15,8 @@
+ import kotlinx.coroutines.asExecutor
+ import org.chromium.net.CronetEngine
+ import org.chromium.net.CronetException
++import org.chromium.net.UploadDataProvider
++import org.chromium.net.UploadDataSink
+ import org.chromium.net.UrlRequest
+ import org.chromium.net.UrlResponseInfo
+ import org.chromium.net.apihelpers.RedirectHandlers
+@@ -106,7 +108,7 @@
+     }
+     if (data.upload != null) {
+       val provider = UploadDataProviders.create(data.upload)
+-      builder.setUploadDataProvider(provider, CronetTransport.directExecutor)
++      builder.setUploadDataProvider(SentOnce(provider), CronetTransport.directExecutor)
+     }
+     val native = builder.build()
+     request = native
+@@ -348,6 +350,13 @@
+ /** Removed from requests that a redirect sends to another origin. */
+ private val credentialHeaders = setOf("authorization", "cookie")
+ 
++private class SentOnce(private val body: UploadDataProvider) : UploadDataProvider() {
++  override fun getLength() = body.length
++  override fun read(sink: UploadDataSink, buffer: ByteBuffer) = body.read(sink, buffer)
++  override fun rewind(sink: UploadDataSink) = sink.onRewindError(IOException("The connection closed before the server answered"))
++  override fun close() = body.close()
++}
++
+ private data class RequestData(
+   val method: RequestMethod,
+   val headers: Map<String, String>,
 diff --git a/android/src/main/java/com/margelo/nitro/networking/ResponseBytes.kt b/android/src/main/java/com/margelo/nitro/networking/ResponseBytes.kt
 index ee2d0df6af8f16356c5ce639aea78f35b7e39258..78c2fb448c86aa4f5261eb758e55b91073c87e97 100644
 --- a/android/src/main/java/com/margelo/nitro/networking/ResponseBytes.kt
