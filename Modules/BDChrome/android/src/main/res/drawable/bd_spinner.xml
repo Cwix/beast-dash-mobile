@@ -1,0 +1,26 @@
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+  xmlns:aapt="http://schemas.android.com/aapt">
+  <aapt:attr name="android:drawable">
+    <vector android:width="24dp"
+      android:height="24dp"
+      android:viewportWidth="24"
+      android:viewportHeight="24">
+      <group android:name="arc"
+        android:pivotX="12"
+        android:pivotY="12">
+        <path android:fillColor="#ffffffff"
+          android:pathData="M12,12L-4,-4L28,-4Z" />
+      </group>
+    </vector>
+  </aapt:attr>
+  <target android:name="arc">
+    <aapt:attr name="android:animation">
+      <objectAnimator android:propertyName="rotation"
+        android:valueFrom="0"
+        android:valueTo="360"
+        android:duration="900"
+        android:repeatCount="infinite"
+        android:interpolator="@android:anim/linear_interpolator" />
+    </aapt:attr>
+  </target>
+</animated-vector>

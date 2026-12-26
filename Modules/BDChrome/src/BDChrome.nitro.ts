@@ -1,0 +1,15 @@
+import { Android, iOS, type HybridObject } from 'nitro-core'
+import type { HapticKind } from './HapticKind'
+
+export * from '#nitro/BDChrome'
+
+@iOS({ language: 'swift', implementation: { className: 'HybridBDChrome' } })
+@Android({ language: 'kotlin', implementation: { className: 'HybridBDChrome' } })
+export declare class BDChrome extends HybridObject {
+  static haptic(kind: HapticKind): void
+  static osVersion(): number
+  static reduceMotion(): boolean
+  static reduceTransparency(): boolean
+  static fontScale(): number
+  static setSwipeBack(enabled: boolean): void
+}

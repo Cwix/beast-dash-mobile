@@ -1,0 +1,22 @@
+{
+  "environment": "bare",
+  "cxxNamespace": [
+    "app",
+    "bdchrome"
+  ],
+  "apple": {
+    "moduleName": "BDChrome"
+  },
+  "android": {
+    "namespace": [
+      "app",
+      "bdchrome"
+    ],
+    "cxxLibName": "BDChrome"
+  },
+  "ignorePaths": [
+    "**/node_modules",
+    "**/.build",
+    "**/.swiftpm"
+  ]
+}
