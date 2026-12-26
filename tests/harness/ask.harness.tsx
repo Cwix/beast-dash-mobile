@@ -1,5 +1,7 @@
+import { createRef } from 'react'
 import { describe, expect, fn, it, render } from 'nitro-ui-harness'
-import { asksOf } from '../../src/core/ask'
+import { View, type ViewRef } from 'nitro-ui-renderer'
+import { ASK_GAP_MS, asksOf } from '../../src/core/ask'
 import type { PendingAsk, PendingRequest } from '../../src/core/contract'
 import { Ask, type AskActions } from '../../src/ui/rows/Ask'
 import type { RowActions } from '../../src/ui/rows/actions'
@@ -30,6 +32,7 @@ const pending: PendingRequest[] = [
     ],
   },
   { rid: 'p1', kind: 'question', tool: 'ExitPlanMode', input: { plan: '# Plan\n\n1. One\n2. Two' }, at: AT + 4 },
+  { rid: 'p2', kind: 'question', tool: 'ExitPlanMode', input: { plan: Array.from({ length: 40 }, (_, i) => `- Step ${i}`).join('\n') }, at: AT + 4 },
 ]
 const cards = asksOf(
   S, pending,
@@ -52,6 +55,23 @@ describe('Ask', () => {
       expect(answer).not.toHaveBeenCalled()
     })
   }
+
+  it('keeps its height when the buttons turn on', async () => {
+    const { answer, asks } = fakes()
+    const ref = createRef<ViewRef>()
+    for (const ask of cards) {
+      const { unmount } = await render(
+        <View layout={{ flex: 1 }}>
+          <View ref={ref}><Ask data={{ ask, enabled: true }} asks={asks} actions={actions} /></View>
+        </View>,
+      )
+      const before = ref.current!.getFrame().height
+      await new Promise(resolve => setTimeout(resolve, ASK_GAP_MS + 100))
+      expect(ref.current!.getFrame().height).toBeCloseTo(before, 0)
+      await unmount()
+    }
+    expect(answer).not.toHaveBeenCalled()
+  }, 15000)
 
   it('reads the draft of the new request when the card changes in place', async () => {
     const { answer, asks } = fakes()

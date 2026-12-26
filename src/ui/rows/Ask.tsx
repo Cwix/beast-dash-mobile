@@ -1,12 +1,18 @@
-import { useState, type ReactNode } from 'react'
-import { ScrollView, ScrollViewContent, TextInput, View } from 'nitro-ui-renderer'
-import { answersInstantly, answersOf, answersReady, piecesOf, togglePick, type AskDraft, type Pick } from '../../core/ask'
-import type { AnswerResult, Answers, AskRow, Decision, PermissionAsk, PlanAsk, Question, QuestionAsk } from '../../core/contract'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Accessible, BDChrome } from 'app-bdchrome'
+import { RichText } from 'app-bdtext'
+import { ScrollView, ScrollViewContent, Text, View } from 'nitro-ui-renderer'
+import { answersInstantly, answersOf, answersReady, ASK_GAP_MS, piecesOf, togglePick, type AskDraft, type Pick } from '../../core/ask'
+import type { AnswerResult, Answers, AskRow, Decision, PendingAsk, PermissionAsk, PlanAsk, Question, QuestionAsk } from '../../core/contract'
 import { blocksOf } from '../../core/markdown'
+import { ageText } from '../Chats'
+import type { IconName } from '../icons'
+import { Field, Icon, PillButton, SectionLabel } from '../kit'
 import type { RowActions } from './actions'
 import { BlockView } from './Blocks'
-import { Label, Panel, Press, Rich } from './parts'
-import { color, radius, size, space, TOUCH } from './tokens'
+import { Press } from './parts'
+import { color, radius, space, type, weight } from './tokens'
+import { useOpen } from './useOpen'
 
 export type AskActions = {
   draft(rid: string): AskDraft
@@ -16,124 +22,190 @@ export type AskActions = {
 }
 
 type Reply = (decision: Decision, answers?: Answers, message?: string) => void
-type CardProps = { draft: AskDraft; change: (draft: AskDraft) => void; reply: Reply; off: boolean }
+type Phase = 'open' | Decision | 'answered' | 'closed'
+type CardProps = { draft: AskDraft; change: (draft: AskDraft) => void; reply: Reply; off: boolean; phase: Phase }
 
-const LONG_LINES = 14
-const LONG_TEXT = 700
+const LONG_LINES = 11
+const LONG_TEXT = 400
 const LONG_HEIGHT = 260
+const PLAN_LINES = 12
+const BUTTON = 52
+const SENDING = 'Sending…'
 
-const titles = { permission: 'Permission', question: 'Question', plan: 'Plan ready', secret: 'Secret needed', problem: 'Problem' }
-const tints = { permission: color.amber, question: color.accent, plan: color.accent, secret: color.amber, problem: color.red }
+const looks: Record<PendingAsk['kind'], { title: string; tint: string; icon: IconName }> = {
+  permission: { title: 'Permission', tint: color.orange, icon: 'shield' },
+  question: { title: 'Question', tint: color.amber, icon: 'chat' },
+  plan: { title: 'Plan ready', tint: color.amber, icon: 'plan' },
+  secret: { title: 'Secret needed', tint: color.purple, icon: 'lock' },
+  problem: { title: 'Problem', tint: color.red, icon: 'alert' },
+}
 
-function Action({ title, primary, off, onTap }: { title: string; primary?: boolean; off?: boolean; onTap: () => void }) {
+const warned = new Set<string>()
+
+function Header({ ask }: { ask: PendingAsk }) {
+  const { title, tint, icon } = looks[ask.kind]
+  const [age, setAge] = useState(() => ageText(ask.at, Date.now()))
+  useEffect(() => {
+    const timer = setInterval(() => setAge(ageText(ask.at, Date.now())), 1000)
+    return () => clearInterval(timer)
+  }, [ask.at])
   return (
-    <Press
-      onTap={off ? undefined : onTap}
-      style={{ background: primary ? color.text : color.panel2, cornerRadius: radius.md, opacity: off ? 0.4 : 1 }}
-      layout={{ flex: 1, minHeight: TOUCH, paddingHorizontal: space.md, justifyContent: 'center', alignItems: 'center' }}
-    >
-      <Label fontSize={size.md} tint={primary ? color.bg : color.text} weight="semibold">{title}</Label>
-    </Press>
+    <Accessible label={[title, age].filter(Boolean).join(', ')} role="header">
+      <View layout={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+        <Icon name={icon} size={16} color={tint} />
+        <Text {...type.sub} fontWeight={weight('bold')} color={tint} layout={{ flex: 1 }}>{title}</Text>
+        <RichText runs={[{ text: age, code: true }]} size={type.monoSm.fontSize} lineHeight={type.monoSm.lineHeight} color={color.dim} isUserInteractionEnabled={false} />
+      </View>
+    </Accessible>
   )
 }
 
-const Actions = ({ children }: { children: ReactNode }) => <View layout={{ flexDirection: 'row', gap: space.sm }}>{children}</View>
-
-function Field({ placeholder, value, onText }: { placeholder: string; value: string; onText: (text: string) => void }) {
+function Buttons({ phase, children }: { phase: Phase; children: ReactNode }) {
   return (
-    <TextInput
-      multiline
-      placeholder={placeholder}
-      defaultValue={value}
-      onTextChanged={change => onText(change.text)}
-      style={{ background: color.fill, cornerRadius: radius.md }}
-      layout={{ height: 64, paddingHorizontal: space.md, paddingVertical: space.sm }}
-    />
+    <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: BUTTON }}>
+      {phase === 'answered' ? (
+        <Accessible label="Answered" role="text">
+          <View layout={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+            <Icon name="check" size={16} color={color.green} />
+            <Text {...type.callout} fontWeight={weight('semibold')} color={color.muted}>Answered</Text>
+          </View>
+        </Accessible>
+      ) : children}
+    </View>
   )
 }
 
 function Command({ text }: { text: string }) {
   const lines = text.split('\n').length
   const pieces = (
-    <View layout={{ paddingHorizontal: space.md, paddingVertical: space.sm }}>
-      {piecesOf(text).map((piece, i) => <Rich key={i} runs={[{ text: piece, code: true }]} fontSize={size.sm} />)}
+    <View layout={{ padding: space.md }}>
+      {piecesOf(text).map((piece, i) => (
+        <RichText key={i} runs={[{ text: piece, code: true }]} size={type.mono.fontSize} lineHeight={type.mono.lineHeight} color={color.text} selectable={false} />
+      ))}
     </View>
   )
-  if (lines <= LONG_LINES && text.length <= LONG_TEXT) return <Panel>{pieces}</Panel>
+  const long = lines > LONG_LINES || text.length > LONG_TEXT
   return (
     <View layout={{ gap: space.xs }}>
-      <Panel>
-        <ScrollView isNestedScrollingEnabled layout={{ flex: 0, height: LONG_HEIGHT }}>
-          <ScrollViewContent>{pieces}</ScrollViewContent>
-        </ScrollView>
-      </Panel>
-      <Label fontSize={size.xs}>{`${lines} lines, ${text.length} characters. Scroll to read all of it.`}</Label>
+      <View style={{ background: color.code, borderColor: color.line, cornerRadius: radius.md }} layout={{ borderWidth: 1, overflow: 'hidden' }}>
+        {long ? (
+          <ScrollView isNestedScrollingEnabled layout={{ flex: 0, height: LONG_HEIGHT }}>
+            <ScrollViewContent>{pieces}</ScrollViewContent>
+          </ScrollView>
+        ) : pieces}
+      </View>
+      {long ? <Text {...type.sub} color={color.dim}>{`${lines} lines, ${text.length} characters. Scroll to read all of it.`}</Text> : null}
     </View>
   )
 }
 
-function Permission({ ask, draft, change, reply, off }: CardProps & { ask: PermissionAsk }) {
+function Permission({ ask, draft, change, reply, off, phase }: CardProps & { ask: PermissionAsk }) {
+  const command = useMemo(() => <Command text={ask.what} />, [ask.what])
   return (
     <>
-      <Label fontSize={size.md} tint={color.text} weight="medium">{`Allow ${ask.tool}?`}</Label>
-      {ask.reason ? <Label tint={color.muted}>{ask.reason}</Label> : null}
-      <Command text={ask.what} />
-      <Field placeholder="Message with Deny (optional)" value={draft.note} onText={note => change({ ...draft, note })} />
-      <Actions>
-        <Action title="Deny" off={off} onTap={() => reply('deny', undefined, draft.note)} />
-        <Action title="Allow" primary off={off} onTap={() => reply('allow')} />
-      </Actions>
-    </>
-  )
-}
-
-function Plan({ ask, draft, change, reply, off, actions }: CardProps & { ask: PlanAsk; actions: RowActions }) {
-  return (
-    <>
-      <View layout={{ gap: space.sm }}>
-        {ask.plan ? null : <Label>The plan shows here once the chat is live</Label>}
-        {blocksOf(ask.plan).map((block, i) => <BlockView key={i} id={`${ask.rid}:${i}`} block={block} actions={actions} />)}
+      <View layout={{ gap: space.xs }}>
+        <Text {...type.title} color={color.text}>{`Allow ${ask.tool}?`}</Text>
+        {ask.reason ? <Text {...type.callout} color={color.muted}>{ask.reason}</Text> : null}
       </View>
-      <Field placeholder="What to change (optional)" value={draft.note} onText={note => change({ ...draft, note })} />
-      <Actions>
-        <Action title="Keep planning" off={off} onTap={() => reply('deny', undefined, draft.note)} />
-        <Action title="Approve and start" primary off={off} onTap={() => reply('allow')} />
-      </Actions>
+      {command}
+      <Field multiline placeholder="Message with Deny (optional)" defaultValue={draft.note} onTextChanged={note => change({ ...draft, note })} />
+      <Buttons phase={phase}>
+        <View layout={{ flex: 1 }}>
+          <PillButton title="Allow" kind="primary" busy={phase === 'allow' && SENDING} disabled={off} onPress={() => reply('allow')} />
+        </View>
+        <View layout={{ flex: 1 }}>
+          <PillButton title="Deny" kind="secondary" busy={phase === 'deny' && SENDING} disabled={off} onPress={() => reply('deny', undefined, draft.note)} />
+        </View>
+      </Buttons>
     </>
   )
 }
 
-function Options({ question, pick, off, onPick, onOther }: { question: Question; pick: Pick | undefined; off: boolean; onPick: (label: string) => void; onOther: (text: string) => void }) {
+function PlanText({ ask, actions }: { ask: PlanAsk; actions: RowActions }) {
+  const [all, toggle] = useOpen(ask.rid)
+  const lines = ask.plan.split('\n')
+  const cut = !all && lines.length > PLAN_LINES
   return (
     <View layout={{ gap: space.sm }}>
-      {question.header ? <Label fontSize={size.xs}>{question.header}</Label> : null}
-      <Label fontSize={size.md} tint={color.text} weight="medium">{question.question}</Label>
-      {question.multiSelect ? <Label fontSize={size.xs}>Choose one or more</Label> : null}
-      {question.options.map(({ label, description }) => {
-        const chosen = pick?.picked.includes(label) ?? false
-        return (
-          <Press
-            key={label}
-            onTap={off ? undefined : () => onPick(label)}
-            style={{ background: color.fill, borderColor: chosen ? color.accent : color.line, cornerRadius: radius.md, opacity: off ? 0.4 : 1 }}
-            layout={{ minHeight: TOUCH, paddingHorizontal: space.md, paddingVertical: space.sm, gap: space.xs, borderWidth: 1, justifyContent: 'center' }}
-          >
-            <Label fontSize={size.md} tint={chosen ? color.accent : color.text} weight="medium">{chosen ? `✓ ${label}` : label}</Label>
-            {description ? <Label tint={color.muted}>{description}</Label> : null}
-          </Press>
-        )
-      })}
-      <Field placeholder="Your own answer" value={pick?.other ?? ''} onText={onOther} />
+      {ask.plan ? null : <Text {...type.callout} color={color.dim}>The plan shows here once the chat is live</Text>}
+      {blocksOf(cut ? lines.slice(0, PLAN_LINES).join('\n') : ask.plan).map((block, i) => <BlockView key={i} id={`${ask.rid}:${i}`} block={block} actions={actions} />)}
+      {cut ? <PillButton title="Show all" kind="ghost" size={44} onPress={toggle} /> : null}
     </View>
   )
 }
 
-function Questions({ ask, draft, change, reply, off }: CardProps & { ask: QuestionAsk }) {
+function Plan({ ask, draft, change, reply, off, phase, actions }: CardProps & { ask: PlanAsk; actions: RowActions }) {
+  const plan = useMemo(() => <PlanText ask={ask} actions={actions} />, [ask, actions])
+  return (
+    <>
+      {plan}
+      <Field multiline placeholder="What to change (optional)" defaultValue={draft.note} onTextChanged={note => change({ ...draft, note })} />
+      <Buttons phase={phase}>
+        <View layout={{ flex: 5 }}>
+          <PillButton title="Approve and start" kind="primary" size={44} busy={phase === 'allow' && SENDING} disabled={off} onPress={() => reply('allow')} />
+        </View>
+        <View layout={{ flex: 4 }}>
+          <PillButton title="Keep planning" kind="secondary" size={44} busy={phase === 'deny' && SENDING} disabled={off} onPress={() => reply('deny', undefined, draft.note)} />
+        </View>
+      </Buttons>
+    </>
+  )
+}
+
+function Option({ label, description, chosen, off, onPick }: { label: string; description?: string | null; chosen: boolean; off: boolean; onPick: () => void }) {
+  return (
+    <Accessible label={[label, description].filter(Boolean).join(', ')} role="button" disabled={off} selected={chosen} ripple={color.ripple} style={{ cornerRadius: radius.lg }}>
+      <Press
+        onTap={off ? undefined : onPick}
+        style={{ background: chosen ? color.accentSoft : color.fill, borderColor: chosen && !off ? color.accent : color.line2, cornerRadius: radius.lg }}
+        layout={{ minHeight: 60, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 10 }}
+      >
+        <View layout={{ flex: 1 }}>
+          <Text {...type.body} fontWeight={weight('semibold')} color={off ? color.dim : color.text}>{label}</Text>
+          {description ? <Text {...type.sub} color={off ? color.dim : color.muted}>{description}</Text> : null}
+        </View>
+        <View layout={{ width: 20, height: 20 }}>
+          {chosen ? <Icon name="check" size={20} color={off ? color.off : color.accent} /> : null}
+        </View>
+      </Press>
+    </Accessible>
+  )
+}
+
+function Options({ question, place, pick, off, onPick, onOther }: { question: Question; place: string | null; pick: Pick | undefined; off: boolean; onPick: (label: string) => void; onOther: (text: string) => void }) {
+  return (
+    <View layout={{ gap: space.sm }}>
+      <View layout={{ gap: space.xs }}>
+        {place ? <SectionLabel title={place} inset={0} /> : null}
+        {question.header ? <Text {...type.sub} color={color.dim}>{question.header}</Text> : null}
+        <Text {...type.headline} color={color.text}>{question.question}</Text>
+        {question.multiSelect ? <Text {...type.sub} color={color.dim}>Choose one or more</Text> : null}
+      </View>
+      {question.options.map(({ label, description }) => (
+        <Option key={label} label={label} description={description} chosen={pick?.picked.includes(label) ?? false} off={off} onPick={() => onPick(label)} />
+      ))}
+      <Field multiline placeholder="Your own answer" defaultValue={pick?.other ?? ''} onTextChanged={onOther} />
+    </View>
+  )
+}
+
+function Skip({ off, busy, onPress }: { off: boolean; busy: boolean; onPress: () => void }) {
+  return (
+    <Accessible label={busy ? SENDING : 'Skip'} role="button" disabled={off} ripple={color.ripple} style={{ cornerRadius: BUTTON / 2 }}>
+      <Press onTap={off ? undefined : onPress} layout={{ minHeight: BUTTON, minWidth: type.capsule.fontSize * 6.5, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center' }}>
+        <Text {...type.capsule} color={off ? color.off : color.muted} numberOfLines={1}>{busy ? SENDING : 'Skip'}</Text>
+      </Press>
+    </Accessible>
+  )
+}
+
+function Questions({ ask, draft, change, reply, off, phase }: CardProps & { ask: QuestionAsk }) {
   const { questions } = ask
   const withPick = (at: number, pick: Pick) => questions.map((_, i) => (i === at ? pick : draft.picks[i] ?? { picked: [], other: '' }))
   const answers = answersOf(questions, draft.picks)
   const choose = (question: Question, at: number, label: string) => {
     const picks = withPick(at, togglePick(question, draft.picks[at], label))
+    BDChrome.haptic('light')
     change({ ...draft, picks })
     if (answersInstantly(questions) && !picks[at]?.other.trim() && picks[at]?.picked.length) reply('allow', answersOf(questions, picks))
   }
@@ -143,53 +215,89 @@ function Questions({ ask, draft, change, reply, off }: CardProps & { ask: Questi
         <Options
           key={i}
           question={question}
+          place={questions.length > 1 ? `${i + 1} of ${questions.length}` : null}
           pick={draft.picks[i]}
           off={off}
           onPick={label => choose(question, i, label)}
           onOther={other => change({ ...draft, picks: withPick(i, { picked: draft.picks[i]?.picked ?? [], other }) })}
         />
       ))}
-      <Actions>
-        <Action title="Skip" off={off} onTap={() => reply('deny')} />
-        <Action title={questions.length > 1 ? 'Send answers' : 'Send answer'} primary off={off || !answersReady(questions, answers)} onTap={() => reply('allow', answers)} />
-      </Actions>
+      <Buttons phase={phase}>
+        <View layout={{ flex: 1 }}>
+          <PillButton
+            title={questions.length > 1 ? 'Send answers' : 'Send answer'}
+            kind="primary"
+            busy={phase === 'allow' && SENDING}
+            disabled={off || !answersReady(questions, answers)}
+            onPress={() => reply('allow', answers)}
+          />
+        </View>
+        <Skip off={off} busy={phase === 'deny'} onPress={() => reply('deny')} />
+      </Buttons>
     </>
   )
 }
 
 function Card({ data: { ask, enabled }, asks, actions }: { data: AskRow; asks: AskActions; actions: RowActions }) {
   const [draft, setDraft] = useState(() => asks.draft(ask.rid))
-  const [closed, setClosed] = useState(false)
-  const [note, setNote] = useState('')
+  const [phase, setPhase] = useState<Phase>('open')
+  const [error, setError] = useState('')
+  const [fresh, setFresh] = useState(true)
+  const locked = useRef(false)
+  const { tint } = looks[ask.kind]
+  const answerable = ask.kind !== 'secret' && ask.kind !== 'problem'
+
+  useEffect(() => {
+    const timer = setTimeout(() => setFresh(false), ASK_GAP_MS)
+    return () => clearTimeout(timer)
+  }, [])
+
+  useEffect(() => {
+    const id = `${ask.rid}:${ask.at}`
+    if (ask.kind !== 'permission' || !enabled || warned.has(id)) return
+    warned.add(id)
+    BDChrome.haptic('warning')
+  }, [ask, enabled])
 
   const change = (next: AskDraft) => {
     setDraft(next)
     asks.setDraft(ask.rid, next)
   }
   const reply: Reply = async (decision, answers, message) => {
-    setClosed(true)
-    setNote('Sending…')
+    if (locked.current) return
+    locked.current = true
+    setPhase(decision)
+    setError('')
     const result = await asks.answer(ask.rid, decision, answers, message)
-    setClosed(result.ok || result.reason === 'already-answered' || result.reason === 'gone')
-    setNote(result.ok ? 'Answered' : result.error)
+    if (result.ok) {
+      BDChrome.haptic('success')
+      setPhase('answered')
+      return
+    }
+    locked.current = result.reason === 'already-answered' || result.reason === 'gone'
+    setPhase(locked.current ? 'closed' : 'open')
+    setError(result.error)
   }
-  const card = { draft, change, reply, off: !enabled || closed }
+  const card = { draft, change, reply, off: !enabled || fresh || phase !== 'open', phase }
+  const waiting = answerable && !enabled && phase === 'open'
 
   return (
-    <View style={{ background: color.card, borderColor: tints[ask.kind], cornerRadius: radius.lg }} layout={{ padding: space.md, gap: space.md, borderWidth: 1 }}>
-      <Label fontSize={size.xs} tint={tints[ask.kind]} weight="semibold">{titles[ask.kind]}</Label>
-      {ask.kind === 'permission' ? <Permission ask={ask} {...card} /> : null}
-      {ask.kind === 'plan' ? <Plan ask={ask} actions={actions} {...card} /> : null}
-      {ask.kind === 'question' ? <Questions ask={ask} {...card} /> : null}
-      {ask.kind === 'secret' || ask.kind === 'problem' ? (
-        <>
-          <Label fontSize={size.md} tint={color.text}>{ask.what}</Label>
-          <Actions>
-            <Action title="Open in browser" onTap={asks.openInBrowser} />
-          </Actions>
-        </>
-      ) : null}
-      {note ? <Label tint={color.muted}>{note}</Label> : null}
+    <View style={{ background: color.surface, borderColor: color.line2, cornerRadius: radius.card }} layout={{ borderWidth: 1, overflow: 'hidden' }}>
+      <View style={{ background: tint }} layout={{ height: 3 }} />
+      <View layout={{ paddingTop: 14, paddingHorizontal: space.lg, paddingBottom: space.lg, gap: space.md }}>
+        <Header ask={ask} />
+        {ask.kind === 'permission' ? <Permission ask={ask} {...card} /> : null}
+        {ask.kind === 'plan' ? <Plan ask={ask} actions={actions} {...card} /> : null}
+        {ask.kind === 'question' ? <Questions ask={ask} {...card} /> : null}
+        {answerable ? null : (
+          <>
+            <Text {...type.body} color={color.text}>{ask.what}</Text>
+            <PillButton title="Open in browser" kind="secondary" icon="ext" onPress={asks.openInBrowser} />
+          </>
+        )}
+        {waiting ? <Text {...type.sub} color={color.muted}>Still connecting, try again in a moment</Text> : null}
+        {error && !waiting ? <Text {...type.sub} color={color.red}>{error}</Text> : null}
+      </View>
     </View>
   )
 }
