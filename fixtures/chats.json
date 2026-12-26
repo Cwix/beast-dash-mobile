@@ -7,7 +7,7 @@
         { "k": "tool", "id": "tool-api-grep", "name": "Grep", "what": "Grep findByCustomer", "done": true, "pattern": "findByCustomer", "path": "src", "count": 4 },
         { "k": "tool", "id": "tool-api-read", "name": "Read", "what": "Read orders.repository.ts", "done": true, "file": "/home/demo/dev/atlas/atlas-api/src/orders/orders.repository.ts", "lines": 118 },
         { "k": "text", "text": "The query filters on `customer_id` and sorts by `created_at`, and there is no index for that pair. I added a migration for it." },
-        { "k": "tool", "id": "tool-api-write", "name": "Write", "what": "Write 0042-order-customer-index.ts", "done": true, "file": "/home/demo/dev/atlas/atlas-api/src/migrations/0042-order-customer-index.ts", "add": 14, "del": 0, "created": true },
+        { "k": "tool", "id": "tool-api-write", "name": "Write", "what": "Write 0042-order-customer-index.ts", "done": true, "file": "/home/demo/dev/atlas/atlas-api/src/migrations/0042-order-customer-index.ts", "add": 14, "created": true },
         { "k": "tool", "id": "tool-api-migrate", "name": "Bash", "what": "Run the pending migration", "done": false, "desc": "Run the pending migration", "cmd": "npm run migration:run -- --transaction each && npm run migration:show | tail -n 5" }
       ]
     }
@@ -66,7 +66,7 @@
     {
       "role": "assistant", "id": "search-turn-2", "ts": "@-12m", "model": "claude-opus-5-5", "dur": 211000,
       "steps": [
-        { "k": "tool", "id": "tool-search-write", "name": "Write", "what": "Write page.tsx", "done": true, "file": "/home/demo/dev/atlas/atlas-shop-wt-search/src/app/search/page.tsx", "add": 64, "del": 0, "created": true },
+        { "k": "tool", "id": "tool-search-write", "name": "Write", "what": "Write page.tsx", "done": true, "file": "/home/demo/dev/atlas/atlas-shop-wt-search/src/app/search/page.tsx", "add": 64, "created": true },
         { "k": "text", "text": "The search page is there. It reads the query from the address, so a link to a search works." }
       ]
     },

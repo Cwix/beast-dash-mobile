@@ -1,0 +1,304 @@
+import { describe, expect, test } from 'bun:test';
+import { createApi } from '../src/core/api';
+import { createCache } from '../src/core/cache';
+import type { DashState, HttpRequest, HttpResponse, KeyValue, Link, Project, Server, Session, Turn } from '../src/core/contract';
+import {
+  createNewChat,
+  dashboardUrl,
+  disconnect,
+  findProjects,
+  lastAnswer,
+  loginFor,
+  loginName,
+  projectName,
+  projectsInOrder,
+  PUSH_OFF_MS,
+  renameChat,
+  trackedKv,
+} from '../src/core/newchat';
+import { createOutbox, createWrite } from '../src/core/outbox';
+
+const server = { url: 'https://dash.example/', token: 'secret' };
+
+const memory = () => {
+  const map = new Map<string, string>();
+  const kv: KeyValue = {
+    get: key => map.get(key) ?? null,
+    set: (key, value) => void map.set(key, value),
+    remove: key => void map.delete(key),
+  };
+  return { map, kv };
+};
+
+const response = (status: number, body: unknown): HttpResponse => ({
+  status,
+  headers: {},
+  text: async () => JSON.stringify(body),
+  stream: async function* () {},
+});
+
+const project = (id: string, extra: Partial<Project> = {}): Project => ({ id, name: id, path: `/home/u/dev/${id}`, ...extra });
+
+const session = (name: string, id: string, lastEventAt: number): Session => ({ name, project: id, claude: { state: 'idle', lastEventAt } });
+
+const dash = (settings: object = {}, accounts = ['personal', 'company']) =>
+  ({ host: { home: '/home/u', devRoot: '/home/u/dev', accounts }, settings }) as unknown as DashState;
+
+const rig = (answer: (req: HttpRequest) => Promise<HttpResponse>, link: Link = 'live') => {
+  const requests: HttpRequest[] = [];
+  const kept: [string, string][] = [];
+  const store = memory();
+  let unpaired = 0;
+  const api = createApi({ http: req => (requests.push(req), answer(req)), after: () => () => {} }, server);
+  const make = () =>
+    createNewChat({ kv: store.kv, api, link: () => link, keep: (name, text) => kept.push([name, text]), onUnpaired: () => unpaired++ });
+  return { requests, kept, store, make, chats: make(), unpaired: () => unpaired };
+};
+
+const created = (extra: object = {}) => async () => response(200, { ok: true, name: 'claude-atlas', sent: true, ...extra });
+
+describe('project order and search', () => {
+  const all = [project('a'), project('b'), project('c'), project('gone', { hidden: true })];
+
+  test('last used first, then running chats by last event, then the server order', () => {
+    const order = projectsInOrder(all, [session('x', 'a', 1), session('y', 'c', 5)], ['b', 'missing', 'gone']);
+    expect(order.map(p => p.id)).toEqual(['b', 'c', 'a']);
+  });
+
+  test('every word must match, matches in the name come first', () => {
+    const list = [project('one', { org: 'tide' }), project('tide-table', { org: 'other' })];
+    expect(findProjects(list, 'tide', '/home/u/dev').map(p => p.id)).toEqual(['tide-table', 'one']);
+    expect(findProjects(list, 'tide zzz', '/home/u/dev')).toEqual([]);
+    expect(findProjects(list, '  ', '/home/u/dev')).toHaveLength(2);
+  });
+
+  test('two projects with one name show their folder', () => {
+    const list = [project('1', { name: 'api', path: '/home/u/dev/x/api' }), project('2', { name: 'api', path: '/home/u/dev/y/api' })];
+    expect(projectName(list[0]!, list, '/home/u/dev')).toBe('x/api');
+  });
+});
+
+describe('which login', () => {
+  const locked = { folderAccounts: [{ path: '~/dev/work/', account: 'company' }] };
+
+  test('the chosen one, else personal', () => {
+    expect(loginFor(dash(), '/home/u/dev/a', 'company').account).toBe('company');
+    expect(loginFor(dash(), '/home/u/dev/a', null).account).toBe('personal');
+    expect(loginFor(dash(), '/home/u/dev/a', 'deleted').account).toBe('personal');
+  });
+
+  test('a locked folder wins, the longest folder first', () => {
+    expect(loginFor(dash(locked), '/home/u/dev/work/app', 'personal')).toEqual({ account: 'company', allowed: ['company'], locked: true });
+    expect(loginFor(dash(locked), '/home/u/dev/workshop', 'personal').locked).toBe(false);
+    const nested = {
+      folderAccounts: [...locked.folderAccounts, { path: '/home/u/dev/work/own', account: 'personal', accounts: ['personal', 'company'] }],
+    };
+    expect(loginFor(dash(nested), '/home/u/dev/work/own/x', 'company')).toEqual({
+      account: 'company',
+      allowed: ['personal', 'company'],
+      locked: false,
+    });
+  });
+
+  test('names', () => {
+    const state = dash({ accounts: [{ id: 'side', provider: 'codex' }], accountLabels: { company: 'Work' } });
+    expect(loginName(state, 'side')).toBe('Side · Codex');
+    expect(loginName(state, 'company')).toBe('Work');
+  });
+});
+
+describe('the request', () => {
+  test('a first message goes with the project, the login and the token', async () => {
+    const r = rig(created());
+    r.chats.setDraft('hello');
+    expect(await r.chats.create(project('atlas'), 'company')).toEqual({ ok: true, name: 'claude-atlas', unsent: false });
+    const [request] = r.requests;
+    expect(request?.url).toBe('https://dash.example/api/chat-new');
+    expect(request?.headers?.authorization).toBe('Bearer secret');
+    expect(JSON.parse(request?.body as string)).toEqual({ target: { kind: 'project', id: 'atlas' }, account: 'company', text: 'hello' });
+    expect(r.chats.draft()).toBe('');
+    expect(r.chats.recent()).toEqual(['atlas']);
+  });
+
+  test('no message opens an empty chat, no project means the dev folder', async () => {
+    const r = rig(created());
+    r.chats.setDraft('   ');
+    await r.chats.create(null, 'personal');
+    expect(JSON.parse(r.requests[0]?.body as string)).toEqual({ target: { kind: 'root' }, account: 'personal', empty: true });
+    expect(r.chats.recent()).toEqual([]);
+  });
+
+  test('a double tap makes one chat', async () => {
+    const r = rig(created());
+    const [first, second] = await Promise.all([r.chats.create(null, 'personal'), r.chats.create(null, 'personal')]);
+    expect(r.requests).toHaveLength(1);
+    expect(second).toEqual(first);
+    await r.chats.create(null, 'personal');
+    expect(r.requests).toHaveLength(2);
+  });
+
+  test('nothing is sent while the link is not live', async () => {
+    const r = rig(created(), 'stale');
+    r.chats.setDraft('hello');
+    expect(await r.chats.create(null, 'personal')).toMatchObject({ ok: false, reason: 'not-live' });
+    expect(r.requests).toHaveLength(0);
+    expect(r.chats.draft()).toBe('hello');
+    expect(r.chats.unconfirmed()).toBe(false);
+  });
+});
+
+describe('a failed create keeps the first message', () => {
+  const fail = async (answer: () => Promise<HttpResponse>) => {
+    const r = rig(answer);
+    r.chats.setDraft('keep me');
+    const result = await r.chats.create(project('atlas'), 'personal');
+    return { r, result };
+  };
+
+  test('refused', async () => {
+    const { r, result } = await fail(async () => response(400, { ok: false, error: 'unknown target' }));
+    expect(result).toEqual({ ok: false, reason: 'refused', error: 'unknown target' });
+    expect(r.make().draft()).toBe('keep me');
+    expect(r.chats.unconfirmed()).toBe(false);
+    expect(r.chats.recent()).toEqual([]);
+  });
+
+  test('lost answer, server error and proxy timeout are not confirmed and not repeated', async () => {
+    for (const answer of [
+      async () => Promise.reject(new Error('reset')),
+      async () => response(500, { error: 'boom' }),
+      async () => response(504, {}),
+      async () => response(200, { ok: true }),
+    ]) {
+      const { r, result } = await fail(answer);
+      expect(result).toMatchObject({ ok: false, reason: 'unconfirmed' });
+      expect(r.requests).toHaveLength(1);
+      expect(r.make().draft()).toBe('keep me');
+      expect(r.make().unconfirmed()).toBe(true);
+    }
+  });
+
+  test('a kill in the middle of the request leaves it as not confirmed', () => {
+    const r = rig(() => new Promise<HttpResponse>(() => {}));
+    r.chats.setDraft('keep me');
+    void r.chats.create(null, 'personal');
+    expect(r.make().draft()).toBe('keep me');
+    expect(r.make().unconfirmed()).toBe(true);
+  });
+
+  test('unpaired', async () => {
+    const { r, result } = await fail(async () => response(401, { error: 'This device is not paired', pair: true }));
+    expect(result).toMatchObject({ reason: 'unpaired' });
+    expect(r.unpaired()).toBe(1);
+    expect(r.chats.draft()).toBe('keep me');
+  });
+
+  test('a chat that opened without the message gets it as its draft', async () => {
+    const r = rig(created({ sent: false, error: 'chat runner is not reachable' }));
+    r.chats.setDraft('keep me');
+    expect(await r.chats.create(null, 'personal')).toEqual({ ok: true, name: 'claude-atlas', unsent: true });
+    expect(r.kept).toEqual([['claude-atlas', 'keep me']]);
+    expect(r.chats.draft()).toBe('');
+  });
+});
+
+describe('chat menu', () => {
+  test('rename posts the trimmed, cut label once', async () => {
+    const requests: HttpRequest[] = [];
+    const write = createWrite({ http: async req => (requests.push(req), response(200, { ok: true })), after: () => () => {} }, server);
+    expect(await renameChat(write, 'live', 'claude-atlas', `  ${'x'.repeat(80)} `)).toEqual({ ok: true });
+    expect(requests[0]?.url).toBe('https://dash.example/api/claude-label');
+    expect(JSON.parse(requests[0]?.body as string)).toEqual({ session: 'claude-atlas', label: 'x'.repeat(60) });
+    expect(await renameChat(write, 'offline', 'claude-atlas', 'n')).toMatchObject({ ok: false, reason: 'offline' });
+    expect(requests).toHaveLength(1);
+  });
+
+  test('last answer is the text of the last assistant turn that has any', () => {
+    const turns: Turn[] = [
+      { id: '1', role: 'assistant', steps: [{ k: 'text', text: 'old' }] },
+      { id: '2', role: 'assistant', steps: [{ k: 'text', text: 'one' }, { k: 'tool', id: 't', name: 'Read', what: 'a' }, { k: 'text', text: 'two' }] },
+      { id: '3', role: 'user', text: 'and?' },
+      { id: '4', role: 'assistant', steps: [{ k: 'tool', id: 'u', name: 'Read', what: 'b' }] },
+    ];
+    expect(lastAnswer(turns)).toBe('one\n\ntwo');
+    expect(lastAnswer([])).toBeNull();
+  });
+
+  test('browser address', () => {
+    expect(dashboardUrl(server, 'claude-a b')).toBe('https://dash.example/?term=claude-a%20b');
+    expect(dashboardUrl(server)).toBe('https://dash.example/');
+  });
+});
+
+describe('disconnect', () => {
+  const setup = () => {
+    const store = memory();
+    const kv = trackedKv(store.kv);
+    const cache = createCache(kv);
+    cache.saveState(server.url, { ...dash(), projects: [], runtime: { ts: 0, sessions: [] } } as unknown as DashState, 1);
+    cache.saveChat(server.url, 'claude-atlas', { turns: ['chat text'] }, 1);
+    const outbox = createOutbox({
+      ports: { now: () => 1, newId: () => 'id', kv },
+      write: async () => ({ kind: 'unconfirmed', error: 'Not confirmed' }),
+      link: () => 'live',
+    });
+    outbox.setDraft('claude-atlas', 'a draft');
+    outbox.setDraft('claude-closed-long-ago', 'another draft');
+    createNewChat({ kv, api: createApi({ http: async () => response(200, {}), after: () => () => {} }, server), link: () => 'live', keep: () => {}, onUnpaired: () => {} }).setDraft('first message');
+    const steps: string[] = [];
+    let secret: Server | null = { ...server, deviceId: 'd', name: 'n' };
+    const timers: (() => void)[] = [];
+    const ports = {
+      kv,
+      after: (ms: number, fn: () => void) => {
+        expect(ms).toBe(PUSH_OFF_MS);
+        timers.push(fn);
+        return () => {};
+      },
+      secrets: {
+        read: async () => secret,
+        write: async (next: Server | null) => {
+          secret = next;
+          steps.push('secret');
+        },
+      },
+    };
+    const connection = { stop: () => void steps.push('stop') };
+    return { store, kv, outbox, ports, connection, steps, timers, secret: () => secret };
+  };
+
+  test('deletes cached chats, drafts, unconfirmed messages and the token', async () => {
+    const s = setup();
+    await s.outbox.send('claude-atlas', 'did it arrive', 'now');
+    expect([...s.store.map.values()].join()).toContain('did it arrive');
+    await disconnect(s.ports, s.connection, async () => void s.steps.push('push'));
+    expect([...s.store.map.keys()]).toEqual([]);
+    expect(s.secret()).toBeNull();
+    expect(s.steps).toEqual(['push', 'stop', 'secret']);
+  });
+
+  test('a late write from an old outbox leaves nothing behind', async () => {
+    const s = setup();
+    await disconnect(s.ports, s.connection, async () => {});
+    s.outbox.setDraft('claude-atlas', 'typed late');
+    expect([...s.store.map.keys()]).toEqual([]);
+  });
+
+  test('keys written before a restart are deleted too', async () => {
+    const s = setup();
+    trackedKv(s.store.kv).wipe();
+    expect([...s.store.map.keys()]).toEqual([]);
+  });
+
+  test('push that fails or hangs does not stop it', async () => {
+    const failed = setup();
+    await disconnect(failed.ports, failed.connection, async () => Promise.reject(new Error('offline')));
+    expect(failed.secret()).toBeNull();
+    const hung = setup();
+    const done = disconnect(hung.ports, hung.connection, () => new Promise(() => {}));
+    hung.timers[0]!();
+    await done;
+    expect(hung.secret()).toBeNull();
+    expect([...hung.store.map.keys()]).toEqual([]);
+  });
+});

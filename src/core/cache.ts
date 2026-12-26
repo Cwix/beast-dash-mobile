@@ -1,0 +1,81 @@
+import type { DashState, KeyValue } from './contract';
+
+export const MAX_CHATS = 10;
+
+const STATE_KEY = 'cache.state';
+const CHATS_KEY = 'cache.chats';
+const chatKey = (name: string) => `cache.chat.${name}`;
+
+export interface Saved<T> {
+  at: number;
+  value: T;
+}
+
+interface SavedState extends Saved<DashState> {
+  url: string;
+}
+
+interface SavedChats {
+  url: string;
+  names: string[];
+}
+
+export interface Cache {
+  state(url: string): Saved<DashState> | null;
+  saveState(url: string, value: DashState, at: number): void;
+  chat<T>(url: string, name: string): Saved<T> | null;
+  saveChat(url: string, name: string, value: unknown, at: number): void;
+  clear(): void;
+}
+
+export function createCache(kv: KeyValue): Cache {
+  const read = <T>(key: string): T | null => {
+    try {
+      return JSON.parse(kv.get(key) ?? 'null') as T | null;
+    } catch {
+      return null;
+    }
+  };
+  const write = (key: string, value: unknown): boolean => {
+    try {
+      kv.set(key, JSON.stringify(value));
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const chats = (): SavedChats | null => {
+    const saved = read<SavedChats>(CHATS_KEY);
+    return Array.isArray(saved?.names) ? saved : null;
+  };
+  const clearChats = () => {
+    for (const name of chats()?.names ?? []) kv.remove(chatKey(name));
+    kv.remove(CHATS_KEY);
+  };
+
+  return {
+    state(url) {
+      const saved = read<SavedState>(STATE_KEY);
+      if (saved?.url !== url || !Array.isArray(saved.value?.runtime?.sessions)) return null;
+      return { at: saved.at, value: saved.value };
+    },
+    saveState(url, value, at) {
+      const { host, settings, projects, runtime, claude } = value;
+      write(STATE_KEY, { url, at, value: { host, settings, projects, runtime, claude } });
+    },
+    chat<T>(url: string, name: string) {
+      const saved = chats();
+      return saved?.url === url && saved.names.includes(name) ? read<Saved<T>>(chatKey(name)) : null;
+    },
+    saveChat(url, name, value, at) {
+      if (chats()?.url !== url) clearChats();
+      const names = [name, ...(chats()?.names ?? []).filter(other => other !== name)];
+      for (const old of names.splice(MAX_CHATS)) kv.remove(chatKey(old));
+      if (write(CHATS_KEY, { url, names })) write(chatKey(name), { at, value });
+    },
+    clear() {
+      kv.remove(STATE_KEY);
+      clearChats();
+    },
+  };
+}

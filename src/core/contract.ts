@@ -1,0 +1,957 @@
+export const API = 1;
+export const MIN_SERVER_API = 1;
+
+export const SERVER_LIMITS = {
+  message: 100_000,
+  answerText: 2_000,
+  userTurnText: 4_000,
+  textStep: 12_000,
+  liveText: 200 * 1024,
+  upload: 100_000_000,
+  turnsPerPage: 200,
+} as const;
+
+export interface HttpRequest {
+  method: 'GET' | 'POST';
+  url: string;
+  headers?: Record<string, string>;
+  body?: string | ArrayBuffer;
+  signal?: AbortSignal;
+}
+
+export interface HttpResponse {
+  status: number;
+  headers: Record<string, string>;
+  text(): Promise<string>;
+  stream(): AsyncIterable<Uint8Array>;
+}
+
+export interface KeyValue {
+  get(key: string): string | null;
+  set(key: string, value: string): void;
+  remove(key: string): void;
+}
+
+export interface Server {
+  url: string;
+  token: string;
+  deviceId: string;
+  name: string;
+}
+
+export interface SecretStore {
+  read(): Promise<Server | null>;
+  write(server: Server | null): Promise<void>;
+}
+
+export type Phase = 'active' | 'background';
+
+export interface AppPhase {
+  current(): Phase;
+  onChange(fn: (phase: Phase) => void): () => void;
+}
+
+export interface Ports {
+  http(req: HttpRequest): Promise<HttpResponse>;
+  now(): number;
+  after(ms: number, fn: () => void): () => void;
+  newId(): string;
+  kv: KeyValue;
+  secrets: SecretStore;
+  phase: AppPhase;
+}
+
+export type PairErrorCode =
+  | 'bad-address'
+  | 'not-secure'
+  | 'unreachable'
+  | 'bad-code'
+  | 'too-many-tries'
+  | 'too-many-devices'
+  | 'app-too-old'
+  | 'server-too-old'
+  | 'refused';
+
+export interface PairError {
+  error: PairErrorCode;
+  message: string;
+  status?: number;
+}
+
+export type Pair = (ports: Ports, url: string, code: string, label: string) => Promise<Server | PairError>;
+
+export type Link = 'connecting' | 'live' | 'stale' | 'offline' | 'unpaired' | 'app-too-old' | 'server-too-old';
+
+export interface Connection {
+  link(): Link;
+  sessions(): Session[];
+  state(): DashState | null;
+  savedAt(): number | null;
+  subscribe(fn: () => void): () => void;
+  start(): void;
+  stop(): void;
+  retry(): void;
+}
+
+export type SendMode = 'now' | 'queue';
+export type Decision = 'allow' | 'deny';
+export type Answers = Record<string, string>;
+
+export type AnswerResult =
+  | { ok: true }
+  | { ok: false; reason: 'already-answered' | 'gone' | 'not-live' | 'unpaired' | 'unconfirmed' | 'refused'; error: string };
+
+export interface Chat {
+  state(): ChatState;
+  subscribe(fn: () => void): () => void;
+  open(): void;
+  close(): void;
+  older(): Promise<void>;
+  send(text: string, mode: SendMode): Promise<OutboxItem>;
+  stop(): Promise<void>;
+  answer(rid: string, decision: Decision, answers?: Answers, message?: string): Promise<AnswerResult>;
+  dequeue(id: string): Promise<void>;
+  sendQueued(id: string): Promise<void>;
+}
+
+export type OlderState = 'none' | 'more' | 'loading' | 'failed';
+
+export interface ChatState {
+  name: string;
+  link: Link;
+  loaded: boolean;
+  savedAt: number | null;
+  error: string | null;
+  sessionId: string | null;
+  cwd: string | null;
+  turns: Turn[];
+  older: OlderState;
+  live: LiveAnswer | null;
+  working: boolean;
+  since: number | null;
+  asks: PendingAsk[];
+  queued: QueuedMessage[];
+  outbox: OutboxItem[];
+}
+
+export interface LiveAnswer {
+  id: string;
+  startedAt: number;
+  steps: Step[];
+}
+
+export interface QueuedMessage {
+  id: string;
+  text: string;
+  at: number;
+  from: 'inbox' | 'schedule';
+}
+
+export type OutboxStateName = 'sending' | 'sent' | 'failed' | 'unconfirmed';
+
+export interface OutboxItem {
+  id: string;
+  session: string;
+  text: string;
+  mode: SendMode;
+  state: OutboxStateName;
+  at: number;
+  error: string | null;
+}
+
+interface AskBase {
+  rid: string;
+  at: number;
+  what: string;
+}
+
+export interface PermissionAsk extends AskBase {
+  kind: 'permission';
+  tool: string;
+  input: Record<string, unknown>;
+  reason: string | null;
+}
+
+export interface QuestionAsk extends AskBase {
+  kind: 'question';
+  questions: Question[];
+  async?: boolean;
+}
+
+export interface PlanAsk extends AskBase {
+  kind: 'plan';
+  plan: string;
+}
+
+export interface SecretAsk extends AskBase {
+  kind: 'secret';
+}
+
+export interface ProblemAsk extends AskBase {
+  kind: 'problem';
+}
+
+export type PendingAsk = PermissionAsk | QuestionAsk | PlanAsk | SecretAsk | ProblemAsk;
+export type AskKind = PendingAsk['kind'];
+
+export interface Run {
+  text: string;
+  bold?: boolean;
+  italic?: boolean;
+  strike?: boolean;
+  code?: boolean;
+  link?: string;
+}
+
+export interface ListItem {
+  depth: number;
+  marker: string;
+  checked: boolean | null;
+  runs: Run[];
+}
+
+export interface ParaBlock {
+  kind: 'para';
+  runs: Run[];
+  depth?: number;
+}
+
+export interface HeadingBlock {
+  kind: 'heading';
+  level: number;
+  runs: Run[];
+}
+
+export interface ListBlock {
+  kind: 'list';
+  items: ListItem[];
+}
+
+export interface QuoteBlock {
+  kind: 'quote';
+  blocks: Block[];
+  depth?: number;
+}
+
+export interface CodeBlock {
+  kind: 'code';
+  lang: string | null;
+  text: string;
+  depth?: number;
+}
+
+export type Align = 'left' | 'center' | 'right' | null;
+
+export interface TableBlock {
+  kind: 'table';
+  align: Align[];
+  head: Run[][];
+  rows: Run[][][];
+}
+
+export interface ImageBlock {
+  kind: 'image';
+  src: string;
+  alt: string;
+  link?: string;
+}
+
+export interface DividerBlock {
+  kind: 'divider';
+}
+
+export type Block =
+  | ParaBlock
+  | HeadingBlock
+  | ListBlock
+  | QuoteBlock
+  | CodeBlock
+  | TableBlock
+  | ImageBlock
+  | DividerBlock;
+
+export interface UserRow {
+  turnId: string;
+  text: string;
+  ts: number | null;
+  queued: boolean;
+}
+
+export interface ToolsRow {
+  turnId: string;
+  steps: ToolStep[];
+  live: boolean;
+}
+
+export interface EventRow {
+  turnId: string;
+  text: string;
+  out: string;
+  ts: number | null;
+  tone: 'plain' | 'shell' | 'error';
+}
+
+export interface AskRow {
+  ask: PendingAsk;
+  enabled: boolean;
+}
+
+export type OutboxRow = { from: 'outbox'; item: OutboxItem } | { from: 'queued'; item: QueuedMessage };
+
+export interface EndRow {
+  working: boolean;
+  since: number | null;
+}
+
+export interface RowData {
+  user: UserRow;
+  para: ParaBlock;
+  heading: HeadingBlock;
+  list: ListBlock;
+  quote: QuoteBlock;
+  code: CodeBlock;
+  table: TableBlock;
+  image: ImageBlock;
+  tools: ToolsRow;
+  event: EventRow;
+  divider: DividerBlock;
+  ask: AskRow;
+  outbox: OutboxRow;
+  end: EndRow;
+}
+
+export type RowKind = keyof RowData;
+export type RowOf<K extends RowKind> = { key: string; kind: K; hash: string; data: RowData[K] };
+export type Row = { [K in RowKind]: RowOf<K> }[RowKind];
+export type RowsOf = (state: ChatState) => Row[];
+
+export interface VersionInfo {
+  v: string;
+  deviceCache?: boolean | string | number | null;
+  api?: number;
+  apiMin?: number;
+}
+
+export interface PairMode {
+  mode: string;
+  paired: boolean;
+}
+
+export interface PairReply {
+  ok: true;
+  id: string;
+  token: string;
+}
+
+export interface DashState {
+  seq?: number;
+  host: Host;
+  settings: Settings;
+  projects: Project[];
+  runtime: Runtime;
+  claude: ClaudeOverview;
+  secrets?: SecretCard[];
+  problems?: ProblemCard[];
+  stats?: Record<string, unknown> | null;
+}
+
+export interface SecretCard {
+  id: string;
+  kind: string;
+  session: string;
+  name?: string | null;
+  file?: string | null;
+  note?: string | null;
+  command?: string | null;
+  cwd?: string | null;
+  at: number;
+  expiresAt?: number | null;
+}
+
+export interface ProblemCard {
+  id: string;
+  kind: string;
+  session: string;
+  text: string;
+  cwd?: string | null;
+  at: number;
+  seen?: boolean;
+}
+
+export type PatchOp = [path: (string | number)[]] | [path: (string | number)[], value: unknown];
+
+export interface StatePatch {
+  from: number;
+  to: number;
+  ops: PatchOp[];
+}
+
+export interface Host {
+  version: string;
+  hostname: string;
+  home: string;
+  devRoot: string;
+  startedAt: number;
+  accounts: string[];
+}
+
+export interface Settings {
+  serverName?: string;
+  accountLabels?: Record<string, string>;
+  accounts?: Login[];
+  folderAccounts?: FolderAccount[];
+  orgColors?: Record<string, string>;
+  orgAccounts?: Record<string, unknown>;
+  prefs?: Record<string, unknown>;
+}
+
+export interface Login {
+  id: string;
+  dir?: string;
+  provider?: string;
+}
+
+export interface FolderAccount {
+  path?: string;
+  account: string;
+  accounts?: string[];
+}
+
+export interface Project {
+  id: string;
+  name: string;
+  path: string;
+  org?: string | null;
+  group?: string | null;
+  stack?: string | null;
+  primary?: string | null;
+  framework?: string | null;
+  tech?: string | null;
+  icon?: string | null;
+  orgIcon?: string | null;
+  worktreePaths?: string[];
+  hidden?: boolean;
+  pinned?: boolean;
+  git?: Git | null;
+}
+
+export interface Git {
+  branch?: string | null;
+  ahead?: number;
+  behind?: number;
+  dirty?: number;
+  untracked?: number;
+  staged?: number;
+}
+
+export interface Runtime {
+  ts: number;
+  sessions: Session[];
+}
+
+export interface Session {
+  name: string;
+  project?: string | null;
+  rename?: string | null;
+  label?: string | null;
+  current?: string | null;
+  managed?: boolean;
+  running?: boolean;
+  attached?: boolean;
+  cwd?: string | null;
+  created?: number;
+  activity?: number;
+  startedAt?: number | null;
+  exitCode?: number | null;
+  ports?: Port[];
+  cpu?: number;
+  mem?: number;
+  claude?: ClaudeInfo | null;
+}
+
+export interface Port {
+  port: number;
+  ephemeral?: boolean;
+}
+
+export type ClaudeState =
+  | 'working'
+  | 'background'
+  | 'permission'
+  | 'needs-you'
+  | 'error'
+  | 'limit'
+  | 'idle'
+  | 'ended'
+  | 'unknown';
+
+export interface ClaudeInfo {
+  state: ClaudeState;
+  since?: number | null;
+  needsYou?: boolean;
+  unseen?: boolean | null;
+  doneAt?: number | null;
+  seenAt?: number | null;
+  lastEventAt?: number | null;
+  interrupted?: boolean;
+  settled?: { at: number; until?: number | null } | null;
+  title?: string | null;
+  label?: string | null;
+  firstPrompt?: string | null;
+  lastPrompt?: string | null;
+  lastMessage?: string | null;
+  lastTool?: string | null;
+  limitText?: string | null;
+  model?: string | null;
+  effort?: string | null;
+  version?: string | null;
+  account?: string | null;
+  apiProvider?: string | null;
+  mode?: string | null;
+  sessionId?: string | null;
+  cwd?: string | null;
+  branch?: string | null;
+  worktree?: { path: string; name?: string | null } | null;
+  projects?: string[];
+  specialist?: string | null;
+  side?: string | null;
+  ask?: PendingRequest | null;
+  live?: RunnerStatus | null;
+  inbox?: number;
+  ctx?: Ctx | null;
+  usage?: SessionUsage | null;
+  waitingOn?: WaitingOn | null;
+  bgTasks?: BackgroundTask[];
+}
+
+export interface RunnerStatus {
+  state?: string | null;
+  stale?: boolean;
+  error?: string | null;
+  version?: string | null;
+  rate?: Rate | null;
+}
+
+export interface Rate {
+  status?: string | null;
+  fiveHour?: number | null;
+  sevenDay?: number | null;
+  resetsAt?: number | null;
+}
+
+export interface Ctx {
+  used: number;
+  window?: number | null;
+  modelWindow?: number | null;
+  compactAt?: number | null;
+}
+
+export interface SessionUsage {
+  cost?: number | null;
+  in?: number;
+  out?: number;
+  cr?: number;
+  cw?: number;
+  requests?: number;
+  model?: string | null;
+}
+
+export interface WaitingOn {
+  agents?: { id: string; description: string; kind?: string | null; startedAt?: number | null }[];
+  shells?: { id: string; description?: string | null }[];
+  queued?: number;
+  busy?: boolean;
+}
+
+export interface BackgroundTask {
+  id: string;
+  status?: string | null;
+  type?: string | null;
+  description?: string | null;
+}
+
+export interface PendingRequest {
+  rid: string;
+  kind: string;
+  tool?: string | null;
+  what?: string | null;
+  reason?: string | null;
+  input?: Record<string, unknown> | null;
+  questions?: Question[] | null;
+  grant?: Record<string, unknown>[] | null;
+  async?: boolean;
+  at: number;
+}
+
+export interface Question {
+  question: string;
+  header?: string | null;
+  options: QuestionOption[];
+  multiSelect?: boolean;
+}
+
+export interface QuestionOption {
+  label: string;
+  description?: string | null;
+}
+
+export interface ClaudeOverview {
+  limits?: Record<string, Limits>;
+  schedule?: ScheduleJob[];
+}
+
+export interface Limits {
+  plan?: string | null;
+  session?: LimitWindow | null;
+  weekly?: LimitWindow | null;
+  scoped?: LimitWindow[];
+  fetchedAt?: number | null;
+  error?: string | null;
+  stale?: boolean;
+}
+
+export interface LimitWindow {
+  name?: string | null;
+  pct?: number | null;
+  resetsAt?: number | null;
+  reset?: boolean;
+  severity?: string | null;
+  active?: boolean;
+}
+
+export interface ScheduleJob {
+  id: string;
+  session: string;
+  at: number;
+  prompts: string[];
+  idx: number;
+  createdAt: number;
+  state: string;
+  sentAt?: number | null;
+  whenFree?: boolean;
+  error?: string | null;
+}
+
+export interface TranscriptPage {
+  same?: boolean;
+  empty?: boolean;
+  noHooks?: boolean;
+  total?: number;
+  turns?: Turn[];
+  more?: boolean;
+  past?: boolean;
+  pending?: string | null;
+  since?: number | null;
+  sig?: string;
+  ver?: string | null;
+  sessionId?: string | null;
+  file?: string | null;
+  cwd?: string | null;
+  size?: number;
+  mtime?: number;
+  touched?: unknown[];
+}
+
+export interface PastPage {
+  turns: Turn[];
+  more: boolean;
+  file?: string | null;
+  cover?: boolean;
+  cut?: boolean;
+}
+
+export type Role = 'user' | 'assistant' | 'event' | 'shell';
+
+export interface Turn {
+  id: string;
+  role: Role;
+  ts?: number | null;
+  h?: string;
+  text?: string;
+  queued?: boolean;
+  steps?: Step[];
+  model?: string | null;
+  dur?: number | null;
+  stopped?: number | null;
+  status?: string | null;
+  out?: string;
+  newConversation?: boolean;
+}
+
+export type Step = TextStep | ToolStep;
+
+export interface TextStep {
+  k: 'text';
+  text: string;
+  failed?: boolean;
+}
+
+export interface ToolStep {
+  k: 'tool';
+  id: string;
+  name: string;
+  what: string;
+  done?: boolean;
+  error?: boolean;
+  stale?: boolean;
+  bg?: boolean;
+  desc?: string | null;
+  cmd?: string | null;
+  file?: string | null;
+  add?: number | null;
+  del?: number | null;
+  lines?: number | null;
+  created?: boolean;
+  image?: boolean;
+  pattern?: string | null;
+  path?: string | null;
+  count?: number | null;
+  sub?: string | null;
+  query?: string | null;
+  url?: string | null;
+  qs?: string[];
+  answers?: string[];
+  todos?: { c: string; s: string }[];
+}
+
+export interface ToolDetail {
+  id: string;
+  name: string;
+  done?: boolean;
+  error?: boolean;
+  cmd?: string | null;
+  desc?: string | null;
+  out?: string | null;
+  file?: string | null;
+  hunks?: Hunk[];
+  more?: boolean;
+  sub?: string | null;
+  prompt?: string | null;
+  qa?: { q: string; a: string; opts?: string[] }[];
+  input?: string | null;
+  image?: boolean;
+}
+
+export interface Hunk {
+  o: number;
+  n: number;
+  lines: string[];
+}
+
+export interface LiveTool {
+  id: string;
+  name: string;
+  what: string;
+  done?: boolean;
+  error?: boolean;
+  at?: number | null;
+}
+
+export interface LiveTurn {
+  startedAt: number;
+  text: string;
+  tools: LiveTool[];
+}
+
+export interface InboxMessage {
+  id: string;
+  text: string;
+  at: number;
+}
+
+export interface LiveTask {
+  id: string;
+  kind?: string | null;
+  description?: string | null;
+  startedAt?: number | null;
+}
+
+export type RunnerState = 'starting' | 'working' | 'idle' | 'exited' | (string & {});
+
+export interface LastResult {
+  at: number;
+  end?: string | null;
+  interrupted?: boolean;
+  isError?: boolean;
+  subtype?: string | null;
+  reason?: string | null;
+}
+
+export interface SnapshotEvent {
+  ev: 'snapshot';
+  v?: number;
+  sessionId?: string | null;
+  state: RunnerState;
+  lastResult?: LastResult | null;
+  since?: number | null;
+  turn?: LiveTurn | null;
+  pending?: PendingRequest[];
+  inbox?: InboxMessage[];
+  rate?: Rate | null;
+  ctx?: Ctx | null;
+  model?: string | null;
+  effort?: string | null;
+  error?: string | null;
+  stale?: boolean;
+  tasks?: LiveTask[];
+}
+
+export interface DeltaEvent {
+  ev: 'delta';
+  text: string;
+}
+
+export interface BlockEvent {
+  ev: 'block';
+}
+
+export interface ToolEvent extends LiveTool {
+  ev: 'tool';
+}
+
+export interface ToolDoneEvent {
+  ev: 'tool-done';
+  id: string;
+  error?: boolean;
+}
+
+export interface StateEvent {
+  ev: 'state';
+  state: RunnerState;
+  since?: number | null;
+}
+
+export interface ResultEvent {
+  ev: 'result';
+  subtype?: string | null;
+  reason?: string | null;
+  ms?: number | null;
+  tools?: number;
+  text?: string | null;
+  truncated?: boolean;
+  isError?: boolean;
+  end?: string | null;
+  interrupted?: boolean;
+}
+
+export interface GoneEvent {
+  ev: 'gone';
+  forgotten?: boolean;
+}
+
+export interface InboxEvent {
+  ev: 'inbox';
+  inbox: InboxMessage[];
+}
+
+export interface PendingEvent {
+  ev: 'pending';
+  req: PendingRequest;
+}
+
+export interface ResolvedEvent {
+  ev: 'resolved';
+  rid: string;
+}
+
+export type LiveEvent =
+  | SnapshotEvent
+  | DeltaEvent
+  | BlockEvent
+  | ToolEvent
+  | ToolDoneEvent
+  | StateEvent
+  | ResultEvent
+  | GoneEvent
+  | InboxEvent
+  | PendingEvent
+  | ResolvedEvent;
+
+export type LiveEventName = LiveEvent['ev'];
+
+export interface WriteReply {
+  ok: boolean;
+  id?: string;
+  job?: ScheduleJob;
+  error?: string;
+}
+
+export type ChatTarget = { kind: 'project'; id: string } | { kind: 'org'; org: string; group?: string } | { kind: 'root' };
+
+export interface NewChatRequest {
+  target?: ChatTarget;
+  cwd?: string;
+  account?: string;
+  text?: string;
+  empty?: boolean;
+  model?: string;
+  effort?: string;
+}
+
+export interface NewChatReply {
+  ok: boolean;
+  name: string;
+  sessionId: string;
+  cwd: string;
+  account: string;
+  sent?: boolean;
+  empty?: boolean;
+  error?: string;
+}
+
+export interface UploadReply {
+  ok: boolean;
+  path: string;
+  size: number;
+}
+
+export interface VoiceStatus {
+  ok: boolean;
+  installed?: boolean;
+  loaded?: boolean;
+  starting?: boolean;
+  failed?: boolean;
+  error?: string;
+}
+
+export interface TranscribeReply {
+  text: string;
+  lang?: string | null;
+  prob?: number | null;
+  secs?: number;
+  took?: number;
+  hint?: string | null;
+}
+
+export interface PushKey {
+  key: string;
+  subs: number;
+}
+
+export interface WebPushSubscription {
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+}
+
+export interface IosPushSubscription {
+  token: string;
+  key: string;
+  env: 'sandbox' | 'production';
+  label: string;
+}
+
+export interface PushReply {
+  ok: boolean;
+  count?: number;
+  error?: string;
+}
+
+export interface PushPayload {
+  title: string;
+  body: string;
+  url: string;
+  tag?: string;
+  session?: string;
+  since?: number;
+  kind?: string;
+}

@@ -1,17 +1,16 @@
 #!/usr/bin/env node
-'use strict';
-const crypto = require('node:crypto');
-const fs = require('node:fs');
-const http = require('node:http');
-const path = require('node:path');
-const zlib = require('node:zlib');
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import zlib from 'node:zlib';
 
 const START = Date.now(), OPEN = process.argv.includes('--open');
-const FIXTURES = path.join(__dirname, '..', 'fixtures');
-const PUBLIC = path.join(__dirname, '..', '..', 'beast-dashboard', 'public');
+const FIXTURES = path.join(import.meta.dirname, '..', 'fixtures');
+const PUBLIC = path.join(import.meta.dirname, '..', '..', 'beast-dashboard', 'public');
 const UNIT = { s: 1e3, m: 60e3, h: 3600e3, d: 86400e3 };
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
-const LONG = 'claude-atlas-shop', HUGE = 'claude-tide-table', LIVE = 'claude-atlas-shop-wt-search', CLEARED = 'claude-chat-260106-1120';
+const LONG = 'claude-atlas-shop', HUGE = 'claude-tide-table', LIVE = 'claude-atlas-shop-wt-search', CLEARED = 'claude-chat-260106-1120', ASKING = 'claude-atlas-api';
 const TOKEN = 'fixture-token-'.padEnd(43, '0'), CODE = 'BEAST234';
 const REFUSED_CODES = { EXPD2345: [400, 'Wrong or expired code'], FULL2345: [409, 'Already 30 devices, remove one first'] };
 const WRONG_CODES_MAX = 30, UPLOAD_MAX = 100e6, WARM_MS = 500;
@@ -123,10 +122,10 @@ const running = new Map();
 const tokens = new Set([TOKEN]), uploads = new Map(), voice = { loaded: false, starting: false };
 const pushKey = crypto.createECDH('prime256v1').generateKeys('base64url'), pushSubs = new Set(), iosSubs = new Set();
 const api = { api: 1, apiMin: 1 };
-let base = clone(state), seq = 1, skipPatch = false, failNext = null, lostNext = null, slowMs = 0, hangNew = false, wrongCodes = 0, turnCount = 0, chatCount = 0;
+let base = clone(state), seq = 1, skipPatch = false, failNext = null, lostNext = null, slowMs = 0, hangNew = false, wrongCodes = 0, turnCount = 0, chatCount = 0, askCount = 0;
 
 const write = (to, ev, data) => { if (!to.silent) to.out.write(`event: ${ev}\ndata: ${JSON.stringify(data)}\n\n`); };
-const emit = (name, o) => { for (const l of listeners) if (l.name === name) write(l, o.ev, o); };
+const emit = (name, o) => { if (!live[name].stale) for (const l of listeners) if (l.name === name) write(l, o.ev, o); };
 
 function diffOps(a, b, p = [], ops = []) {
   const nested = x => x !== null && typeof x === 'object';
@@ -150,7 +149,9 @@ function pushState(whole) {
 
 function tick() {
   const cl = claudeOf('claude-northwind-app');
-  state.runtime.ts = cl.lastEventAt = Date.now();
+  state.runtime.ts = Date.now();
+  if (!cl) return pushState(false);
+  cl.lastEventAt = state.runtime.ts;
   if (cl.cache.min) cl.cache = { cold: true }; else cl.cache = { cold: false, min: 12 };
   pushState(false);
 }
@@ -210,8 +211,53 @@ function interrupt(name) {
   next(name);
 }
 
+const shownAsk = ({ input, ...shown }) => shown;
+
+function replaceAsk(name) {
+  const snap = live[name], [old] = snap?.pending || [];
+  if (!old || snap.stale) return { ok: false, error: 'this chat has no open request' };
+  const at = Math.max(Date.now(), old.at + 1), id = `tool-new-${++askCount}`, what = `Run the check number ${askCount}`, input = { command: `npm run check -- --part ${askCount}`, description: what };
+  const req = { rid: `req-new-${askCount}`, kind: 'permission', tool: 'Bash', what, input, at }, { steps } = files[name][0].turns.at(-1), last = steps.at(-1);
+  Object.assign(last, { done: true, error: true });
+  steps.push({ k: 'tool', id, name: 'Bash', what, done: false, desc: what, cmd: input.command });
+  snap.turn.tools.push({ id, name: 'Bash', what, done: false, at });
+  snap.pending = [req];
+  emit(name, { ev: 'resolved', rid: old.rid });
+  emit(name, { ev: 'tool-done', id: last.id, error: true });
+  emit(name, { ev: 'tool', id, name: 'Bash', what, at });
+  emit(name, { ev: 'pending', req });
+  setClaude(name, { state: 'permission', since: at, needsYou: true, lastTool: what, ask: shownAsk(req) });
+  return { ok: true, rid: req.rid, replaced: old.rid };
+}
+
+function gone(name, forgotten) {
+  const snap = live[name];
+  if (!snap) return { ok: false, error: 'not a chat session' };
+  emit(name, { ev: 'gone', ...(forgotten && { forgotten }) });
+  if (!forgotten) {
+    snap.stale = true;
+    setClaude(name, { ask: null, live: { ...claudeOf(name).live, stale: true } });
+    return { ok: true };
+  }
+  clearInterval(running.get(name)); running.delete(name);
+  for (const l of [...listeners]) if (l.name === name) l.out.end();
+  delete live[name]; delete files[name];
+  state.runtime.sessions = state.runtime.sessions.filter(s => s.name !== name);
+  pushState(false);
+  return { ok: true };
+}
+
+function comeBack(name) {
+  const snap = live[name];
+  if (!snap?.stale) return { ok: false, error: 'this chat is not gone' };
+  delete snap.stale;
+  emit(name, snap);
+  setClaude(name, { ask: snap.pending.length ? shownAsk(snap.pending[0]) : null, live: { ...claudeOf(name).live, stale: false } });
+  return { ok: true };
+}
+
 function next(name) {
-  if (running.has(name) || live[name].pending.length) return;
+  if (!live[name] || live[name].stale || running.has(name) || live[name].pending.length) return;
   if (live[name].inbox.length) {
     const { text } = live[name].inbox.shift();
     emit(name, { ev: 'inbox', inbox: live[name].inbox });
@@ -225,9 +271,11 @@ function next(name) {
 }
 
 const isText = x => typeof x === 'string' && x.trim() !== '';
+const UNREACHABLE = { ok: false, error: 'chat runner is not reachable' };
 const WRITES = {
   send(b) {
     if (!files[b.session] || !isText(b.text)) return [400, { ok: false, error: 'not a chat session' }];
+    if (live[b.session].stale) return [400, UNREACHABLE];
     const id = `m-${posts.length}`;
     live[b.session].inbox.push({ id, text: b.text, at: Date.now() });
     claudeOf(b.session).inbox = live[b.session].inbox.length;
@@ -262,6 +310,7 @@ const WRITES = {
     if (!files[b.session]) return [400, { error: 'not a chat session' }];
     if (b.key !== 'esc') return [400, { error: 'chat sessions only take esc (stop)' }];
     state.claude.schedule = state.claude.schedule.filter(j => j.session !== b.session || j.state !== 'waiting');
+    if (live[b.session].stale) return [400, UNREACHABLE];
     interrupt(b.session);
     pushState(true);
     return [200, { ok: true }];
@@ -308,6 +357,7 @@ const WRITES = {
   },
   'hl-answer'(b) {
     if (!files[b.session]) return [404, { error: 'not a chat session' }];
+    if (live[b.session].stale) return [409, UNREACHABLE];
     const snap = live[b.session], req = snap.pending.find(x => x.rid === b.rid);
     if (!req || !['allow', 'deny'].includes(b.decision)) return [409, { ok: false, error: 'no such request' }];
     snap.pending = snap.pending.filter(x => x !== req);
@@ -322,7 +372,7 @@ const WRITES = {
   answer(b) {
     const req = live[b.session]?.pending[0];
     if (!files[b.session]) return [400, { error: 'not a chat session' }];
-    if (!req || req.kind !== 'permission' || (Number.isFinite(b.since) && b.since !== req.at)) return [409, { ok: false, error: 'that question is no longer open — open the app' }];
+    if (!req || live[b.session].stale || req.kind !== 'permission' || (Number.isFinite(b.since) && b.since !== req.at)) return [409, { ok: false, error: 'that question is no longer open — open the app' }];
     return WRITES['hl-answer']({ session: b.session, rid: req.rid, decision: b.choice });
   },
 };
@@ -394,7 +444,7 @@ function tool(q) {
   }
   const head = { id, name: step.name, done: step.done, error: !!step.error };
   if (step.name === 'Bash') return [200, { ...head, cmd: step.cmd, desc: step.desc, out: 'Done.' }];
-  if (step.name === 'Edit' || step.name === 'Write') return [200, { ...head, file: step.file, hunks: [{ o: 1, n: 1, lines: [...Array(step.del).fill('-const before = 1;'), ...Array(step.add).fill('+const after = 2;')] }], more: false }];
+  if (step.name === 'Edit' || step.name === 'Write') return [200, { ...head, file: step.file, hunks: [{ o: 1, n: 1, lines: [...Array(step.del || 0).fill('-const before = 1;'), ...Array(step.add).fill('+const after = 2;')] }], more: false }];
   return [200, { ...head, input: JSON.stringify({ file_path: step.file, pattern: step.pattern, query: step.query, url: step.url }, null, 2), out: 'A made-up result.' }];
 }
 
@@ -512,6 +562,8 @@ const SWITCHES = {
   '/_hang': q => { if (q.has('new')) hangNew = q.get('new') === '1'; else for (const stream of [...watchers, ...listeners]) stream.silent = true; },
   '/_slow': q => { slowMs = +q.get('ms') || 0; },
   '/_lost': q => { lostNext = { taken: q.get('taken') !== '0' }; },
+  '/_ask': q => replaceAsk(q.get('session') || ASKING),
+  '/_gone': q => { const name = q.get('session') || ASKING; return q.get('back') === '1' ? comeBack(name) : gone(name, q.get('forgotten') === '1'); },
   '/_unpair': () => { tokens.clear(); drop(); },
   '/_api': q => { for (const key of ['api', 'apiMin']) { if (!q.has(key)) continue; if (q.get(key)) api[key] = +q.get(key); else delete api[key]; } },
 };

@@ -151,7 +151,7 @@
   ],
   "state": {
     "wip": { "roots": [], "groups": [] },
-    "runtime": { "ts": "@-0s", "recent": [], "external": [], "containers": [], "dockerError": null, "otherPorts": [], "exposures": [], "ports": [], "sides": [], "manual": [], "idle": [] },
+    "runtime": { "ts": "@-0s", "recent": [], "external": [], "containers": [], "dockerError": null, "otherPorts": [], "exposures": [], "ports": [], "sides": {}, "manual": [], "idle": {} },
     "settings": {
       "devRoot": "/home/demo/dev", "accountLabels": { "personal": "Personal", "work": "Work", "codex": "Codex" },
       "accounts": [{ "id": "work", "dir": "/home/demo/.claude-work" }, { "id": "codex", "dir": "/home/demo/.codex-codex", "provider": "codex" }],

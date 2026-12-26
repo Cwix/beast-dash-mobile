@@ -1,19 +1,26 @@
-import { expect, test } from 'bun:test'
-import { dirname, resolve, sep } from 'node:path'
+import { expect, test } from 'bun:test';
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
 
-const root = resolve(import.meta.dir, '..')
-const core = resolve(root, 'src/core')
-const specifier = /(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)['"]([^'"]+)['"]/g
+const core = resolve(import.meta.dir, '../src/core');
+const PACKAGES = ['marked'];
+const IMPORT = /\b(?:from|import|require)\s*\(?\s*(['"`])([^'"`\s]+)\1/g;
 
-test('src/core imports nothing outside itself except marked', async () => {
-  const outside: string[] = []
-  for (const file of new Bun.Glob('src/core/**/*.{ts,tsx}').scanSync({ cwd: root })) {
-    const source = await Bun.file(resolve(root, file)).text()
-    for (const match of source.matchAll(specifier)) {
-      const name = match[1]!
-      const inside = name.startsWith('.') && resolve(root, dirname(file), name).startsWith(core + sep)
-      if (!inside && name !== 'marked') outside.push(`${file}: ${name}`)
-    }
-  }
-  expect(outside).toEqual([])
-})
+const outside = (file: string, source: string) =>
+  [...source.matchAll(IMPORT)]
+    .map(match => match[2]!)
+    .filter(name => (name.startsWith('.') ? relative(core, resolve(dirname(file), name)).startsWith('..') : !PACKAGES.includes(name)));
+
+test('src/core imports nothing outside src/core except marked', () => {
+  const files = readdirSync(core, { recursive: true, encoding: 'utf8' }).filter(name => /\.tsx?$/.test(name));
+  expect(files).toContain('contract.ts');
+  const found = files.flatMap(name => outside(join(core, name), readFileSync(join(core, name), 'utf8')).map(target => `${name} -> ${target}`));
+  expect(found).toEqual([]);
+});
+
+test('every way to import something from outside is seen', () => {
+  const file = join(core, 'sample.ts');
+  const lines = ["import { View } from 'nitro-ui'", "import '../ui/theme'", "const fs = require('node:fs')", "await import('react')", "export * from '../../tools/x'"];
+  for (const line of lines) expect(outside(file, line)).toHaveLength(1);
+  expect(outside(file, "import { Lexer } from 'marked'\nimport type { Turn } from './contract'")).toEqual([]);
+});

@@ -1,0 +1,233 @@
+import { Lexer, type Token, type Tokens } from 'marked'
+import type { Block, Run } from './contract'
+
+const LIST_DEPTH = 8
+const PARA_CHARS = 4000
+const CACHE_CHARS = 2_000_000
+const TOO_DEEP = /^[ \t]*(?:(?:>|[-+*]|\d{1,9}[.)])[ \t]*){32}|^[ \t]{64,}(?:[-+*]|\d{1,9}[.)])[ \t]|[*_~]{64}/m
+const FENCED = /^ {0,3}(`{3,}|~{3,})[^`\n]*\n[\s\S]*?(?:^ {0,3}\1[`~]*[ \t]*$|$(?![\s\S]))/gm
+
+const PICTURE = /\.(png|jpe?g|gif|webp)$/i
+const PICTURE_PATH = /(?<![\w/.~:#-])~?\/[^\s<>`|*,"'()[\]]+\.(?:png|jpe?g|gif|webp)(?![\w/])/gi
+const ENTITIES: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&nbsp;': ' ' }
+
+const decode = (s: string): string => s.replace(/&(?:amp|lt|gt|quot|nbsp|#39);/g, m => ENTITIES[m]!)
+
+export const isWebLink = (url: string): boolean => /^https?:\/\/\S+$/i.test(url)
+
+const isPicturePath = (p: string): boolean => (p.startsWith('/') || p.startsWith('~/')) && PICTURE.test(p)
+
+type Style = Omit<Run, 'text'>
+type Piece = Run | { image: { src: string; alt: string; link?: string } }
+
+function inline(tokens: Token[], style: Style, out: Piece[]): void {
+  const push = (text: string, extra: Style = style) => {
+    if (!text) return
+    const last = out[out.length - 1]
+    if (last && 'text' in last && last.bold === extra.bold && last.italic === extra.italic && last.strike === extra.strike && last.code === extra.code && last.link === extra.link) last.text += text
+    else out.push({ text, ...extra })
+  }
+  for (const t of tokens) {
+    if (t.type === 'strong') inline(t.tokens ?? [], { ...style, bold: true }, out)
+    else if (t.type === 'em') inline(t.tokens ?? [], { ...style, italic: true }, out)
+    else if (t.type === 'del') inline(t.tokens ?? [], { ...style, strike: true }, out)
+    else if (t.type === 'codespan') push((t as Tokens.Codespan).text, { ...style, code: true })
+    else if (t.type === 'br') push('\n')
+    else if (t.type === 'link') {
+      const { href } = t as Tokens.Link
+      inline(t.tokens ?? [], isWebLink(href) ? { ...style, link: href } : style, out)
+    } else if (t.type === 'image') {
+      const { href, text } = t as Tokens.Image
+      if (isPicturePath(href)) out.push({ image: { src: href, alt: text, ...(style.link ? { link: style.link } : {}) } })
+      else push(text || href, isWebLink(href) ? { ...style, link: href } : style)
+    } else if (t.type === 'html') push((t as Tokens.HTML).raw)
+    else if (t.type === 'escape') push(decode((t as Tokens.Escape).text))
+    else if (t.type === 'text') {
+      const text = t as Tokens.Text
+      if (text.tokens) inline(text.tokens, style, out)
+      else push(decode(text.text))
+    } else if (t.type !== 'checkbox') push(t.raw)
+  }
+}
+
+function splitRuns(runs: Run[], max: number): Run[][] {
+  const out: Run[][] = []
+  let cur: Run[] = []
+  let size = 0
+  const close = () => {
+    out.push(cur)
+    cur = []
+    size = 0
+  }
+  for (const run of runs) {
+    let text = run.text
+    while (size + text.length > max) {
+      const room = max - size
+      const at = Math.max(text.lastIndexOf('\n', room), text.lastIndexOf(' ', room))
+      if (at <= 0 && cur.length) {
+        close()
+        continue
+      }
+      const cut = at > 0 ? at : room
+      cur.push({ ...run, text: text.slice(0, cut) })
+      close()
+      text = text.slice(at > 0 ? cut + 1 : cut)
+    }
+    if (text) {
+      cur.push({ ...run, text })
+      size += text.length
+    }
+  }
+  if (cur.length) close()
+  return out
+}
+
+function flow(tokens: Token[], make: (runs: Run[]) => Block, out: Block[]): void {
+  const pieces: Piece[] = []
+  inline(tokens, {}, pieces)
+  let runs: Run[] = []
+  const flush = () => {
+    if (runs.some(r => r.text.trim())) for (const chunk of splitRuns(runs, PARA_CHARS)) out.push(make(chunk))
+    runs = []
+  }
+  for (const piece of pieces) {
+    if ('image' in piece) {
+      flush()
+      out.push({ kind: 'image', ...piece.image })
+    } else runs.push(piece)
+  }
+  flush()
+}
+
+const cell = (tokens: Token[]): Run[] => {
+  const pieces: Piece[] = []
+  inline(tokens, {}, pieces)
+  return pieces.map(p => ('image' in p ? { text: p.image.alt || p.image.src } : p))
+}
+
+const nested = (depth: number): { depth?: number } => (depth ? { depth } : {})
+
+function list(t: Tokens.List, depth: number, out: Block[]): void {
+  const level = Math.min(depth, LIST_DEPTH)
+  t.items.forEach((item, i) => {
+    const marker = t.ordered ? `${Number(t.start || 1) + i}.` : '•'
+    const checked = item.task ? !!item.checked : null
+    let marked = false
+    const row = (runs: Run[]): Block => ({ kind: 'list', items: [{ depth: level, marker, checked, runs }] })
+    for (const child of item.tokens) {
+      if (child.type === 'space' || child.type === 'checkbox') continue
+      if (child.type === 'text' || child.type === 'paragraph') {
+        flow((child as Tokens.Text).tokens ?? [child], runs => {
+          if (marked) return { kind: 'para', runs, depth: level + 1 }
+          marked = true
+          return row(runs)
+        }, out)
+        continue
+      }
+      if (!marked) out.push(row([]))
+      marked = true
+      if (child.type === 'list') list(child as Tokens.List, level + 1, out)
+      else block(child, level + 1, out)
+    }
+    if (!marked) out.push(row([]))
+  })
+}
+
+function quote(tokens: Token[], depth: number, out: Block[]): void {
+  for (const t of tokens) {
+    if (t.type === 'blockquote') quote(t.tokens ?? [], depth + 1, out)
+    else {
+      const inner: Block[] = []
+      block(t, 0, inner)
+      for (const b of inner) out.push({ kind: 'quote', blocks: [b], ...nested(Math.min(depth, LIST_DEPTH)) })
+    }
+  }
+}
+
+function block(t: Token, depth: number, out: Block[]): void {
+  if (t.type === 'space' || t.type === 'def') return
+  if (t.type === 'code') {
+    const { text, lang } = t as Tokens.Code
+    out.push({ kind: 'code', lang: lang?.trim().split(/\s+/)[0] || null, text, ...nested(depth) })
+  } else if (t.type === 'table') {
+    const { align, header, rows } = t as Tokens.Table
+    out.push({ kind: 'table', align, head: header.map(c => cell(c.tokens)), rows: rows.map(r => r.map(c => cell(c.tokens))) })
+  } else if (t.type === 'list') list(t as Tokens.List, depth, out)
+  else if (t.type === 'blockquote') quote(t.tokens ?? [], 0, out)
+  else if (t.type === 'hr') out.push({ kind: 'divider' })
+  else if (t.type === 'heading') flow(t.tokens ?? [], runs => ({ kind: 'heading', level: (t as Tokens.Heading).depth, runs }), out)
+  else if (t.type === 'html') {
+    const text = t.raw.replace(/\n+$/, '')
+    if (text) for (const runs of splitRuns([{ text }], PARA_CHARS)) out.push({ kind: 'para', runs, ...nested(depth) })
+  } else flow((t as Tokens.Paragraph).tokens ?? [{ type: 'text', raw: t.raw, text: t.raw } as Tokens.Text], runs => ({ kind: 'para', runs, ...nested(depth) }), out)
+}
+
+function sections(text: string): string[] {
+  const out: string[] = []
+  let from = 0
+  let at = 0
+  let fence = ''
+  let blank = false
+  for (const line of text.split('\n')) {
+    if (!fence && blank && /^[^\s\-*+>|\d<[]/.test(line)) {
+      out.push(text.slice(from, at))
+      from = at
+    }
+    const mark = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1]
+    if (mark && !fence) fence = mark
+    else if (mark && mark[0] === fence[0] && mark.length >= fence.length && line.trim() === mark) fence = ''
+    blank = !fence && !line.trim()
+    at += line.length + 1
+  }
+  out.push(text.slice(from))
+  return out
+}
+
+const cache = new Map<string, Block[]>()
+let cached = 0
+
+const plain = (text: string): Block[] => splitRuns([{ text }], PARA_CHARS).map(runs => ({ kind: 'para', runs }))
+
+function rich(section: string): Block[] {
+  if (TOO_DEEP.test(section.replace(FENCED, ''))) return plain(section)
+  try {
+    const out: Block[] = []
+    for (const t of new Lexer().lex(section)) block(t, 0, out)
+    return out
+  } catch {
+    return plain(section)
+  }
+}
+
+function parse(section: string): Block[] {
+  const hit = cache.get(section)
+  if (hit) return hit
+  const out = rich(section)
+  cache.set(section, out)
+  cached += section.length
+  for (const key of cache.keys()) {
+    if (cached <= CACHE_CHARS) break
+    cache.delete(key)
+    cached -= key.length
+  }
+  return out
+}
+
+function written(b: Block): Run[] {
+  if (b.kind === 'para' || b.kind === 'heading') return b.runs
+  if (b.kind === 'list') return b.items.flatMap(i => i.runs)
+  if (b.kind === 'quote') return b.blocks.flatMap(written)
+  if (b.kind === 'table') return [...b.head, ...b.rows.flat()].flat()
+  return []
+}
+
+export function blocksOf(text: string): Block[] {
+  const blocks = sections(text.replace(/\r\n?/g, '\n').replace(/\0/g, '')).flatMap(parse)
+  const shown = new Set(blocks.flatMap(b => (b.kind === 'image' ? [b.src] : [])))
+  return blocks.flatMap(b => {
+    const named = written(b)
+      .flatMap(r => (r.link ? [] : r.text.match(PICTURE_PATH) ?? []))
+      .filter(path => !shown.has(path) && shown.add(path))
+    return [b, ...named.map((src): Block => ({ kind: 'image', src, alt: src.split('/').pop()! }))]
+  })
+}

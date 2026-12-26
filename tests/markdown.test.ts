@@ -1,0 +1,145 @@
+import { describe, expect, test } from 'bun:test'
+import type { Block, Run } from '../src/core/contract'
+import { blocksOf, isWebLink } from '../src/core/markdown'
+
+const text = (runs: Run[]) => runs.map(r => r.text).join('')
+const kinds = (blocks: Block[]) => blocks.map(b => b.kind)
+const only = <K extends Block['kind']>(source: string, kind: K) => blocksOf(source).filter(b => b.kind === kind) as Extract<Block, { kind: K }>[]
+const runs = (source: string) => only(source, 'para').flatMap(b => b.runs)
+
+describe('blocksOf', () => {
+  test('gives nothing for empty text', () => {
+    expect(blocksOf('')).toEqual([])
+    expect(blocksOf('\n\n  \n')).toEqual([])
+  })
+
+  test('splits the block kinds', () => {
+    const source = '# Title\n\nOne.\n\n- a\n- b\n\n> quoted\n\n```ts\nconst a = 1\n```\n\n| x | y |\n|---|--:|\n| 1 | 2 |\n\n---\n\nTwo.'
+    expect(kinds(blocksOf(source))).toEqual(['heading', 'para', 'list', 'list', 'quote', 'code', 'table', 'divider', 'para'])
+    expect(only(source, 'code')[0]).toEqual({ kind: 'code', lang: 'ts', text: 'const a = 1' })
+    expect(only(source, 'table')[0]).toEqual({ kind: 'table', align: [null, 'right'], head: [[{ text: 'x' }], [{ text: 'y' }]], rows: [[[{ text: '1' }], [{ text: '2' }]]] })
+  })
+
+  test('styles runs', () => {
+    expect(runs('a **b** *c* ~~d~~ `e` **`f`**')).toEqual([
+      { text: 'a ' },
+      { text: 'b', bold: true },
+      { text: ' ' },
+      { text: 'c', italic: true },
+      { text: ' ' },
+      { text: 'd', strike: true },
+      { text: ' ' },
+      { text: 'e', code: true },
+      { text: ' ' },
+      { text: 'f', bold: true, code: true },
+    ])
+  })
+
+  test('keeps single line breaks and decodes entities outside code', () => {
+    expect(text(runs('one\ntwo &amp; &lt;three&gt; `&amp;`'))).toBe('one\ntwo & <three> &amp;')
+  })
+
+  test('shows raw HTML as text', () => {
+    expect(text(runs('before <b onclick="x()">bold</b> after'))).toBe('before <b onclick="x()">bold</b> after')
+    expect(text(runs('<script>alert(1)</script>'))).toBe('<script>alert(1)</script>')
+    expect(text(runs('<img src=x onerror=y>'))).toBe('<img src=x onerror=y>')
+  })
+
+  test('links only http and https', () => {
+    const links = (source: string) => runs(source).filter(r => r.link).map(r => r.link)
+    expect(links('[a](https://example.com/x) http://example.org.')).toEqual(['https://example.com/x', 'http://example.org'])
+    for (const bad of ['[a](javascript:alert(1))', '[a](file:///etc/passwd)', '[a](intent://x)', 'mail me@example.com', '[a](/tmp/b.txt)', '<javascript:alert(1)>', 'ftp://example.com/x']) expect(links(bad)).toEqual([])
+    expect(text(runs('[label](javascript:alert(1))'))).toBe('label')
+    expect(isWebLink('HTTPS://example.com')).toBe(true)
+    expect(isWebLink('https://a b')).toBe(false)
+  })
+
+  test('makes images from picture paths, once per message', () => {
+    const source = '![shot](/tmp/a.png)\n\nSee /tmp/a.png and `~/b.jpg`.\n\nAgain ~/b.jpg, not https://example.com/c.png or src/d.png.'
+    expect(only(source, 'image')).toEqual([
+      { kind: 'image', src: '/tmp/a.png', alt: 'shot' },
+      { kind: 'image', src: '~/b.jpg', alt: 'b.jpg' },
+    ])
+  })
+
+  test('does not load a remote image by itself', () => {
+    const source = '![logo](https://example.com/logo.png)'
+    expect(only(source, 'image')).toEqual([])
+    expect(runs(source)).toEqual([{ text: 'logo', link: 'https://example.com/logo.png' }])
+  })
+
+  test('gives each list item its own block with depth, number and check', () => {
+    const items = only('3. a\n4. b\n   - [x] c\n   - [ ] d', 'list').map(b => b.items[0]!)
+    expect(items.map(i => [i.marker, i.depth, i.checked, text(i.runs)])).toEqual([
+      ['3.', 0, null, 'a'],
+      ['4.', 0, null, 'b'],
+      ['•', 1, true, 'c'],
+      ['•', 1, false, 'd'],
+    ])
+  })
+
+  test('indents what is inside a list item', () => {
+    const blocks = blocksOf('- a\n\n  ```sh\n  ls\n  ```\n\n  more')
+    expect(kinds(blocks)).toEqual(['list', 'code', 'para'])
+    expect(blocks.slice(1).map(b => ('depth' in b ? b.depth : 0))).toEqual([1, 1])
+  })
+
+  test('keeps blocks inside a quote', () => {
+    const quotes = only('> a\n>\n> - b\n>\n> > c', 'quote')
+    expect(quotes.map(q => [q.blocks[0]!.kind, q.depth ?? 0])).toEqual([['para', 0], ['list', 0], ['para', 1]])
+  })
+
+  test('takes an unfinished fence as code', () => {
+    expect(blocksOf('a\n\n```ts\nconst a = 1\n\nconst b')).toEqual([
+      { kind: 'para', runs: [{ text: 'a' }] },
+      { kind: 'code', lang: 'ts', text: 'const a = 1\n\nconst b' },
+    ])
+    expect(kinds(blocksOf('```'))).toEqual(['code'])
+  })
+
+  test('does not cut inside a fence at a blank line', () => {
+    const blocks = blocksOf('````md\ntext\n\n```\nstill\n\ncode\n````\n\nafter')
+    expect(kinds(blocks)).toEqual(['code', 'para'])
+  })
+
+  test('accepts every prefix of a table and a fence', () => {
+    const source = 'Intro\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n```js\nx\n```\n\n![p](/a.png)'
+    for (let i = 0; i <= source.length; i++) expect(() => blocksOf(source.slice(0, i))).not.toThrow()
+    expect(kinds(blocksOf('| a | b |'))).toEqual(['para'])
+    expect(kinds(blocksOf('| a | b |\n|---|---|'))).toEqual(['table'])
+  })
+
+  test('keeps a list whole across a blank line', () => {
+    expect(only('1. a\n\n2. b', 'list').map(b => b.items[0]!.marker)).toEqual(['1.', '2.'])
+  })
+
+  test('splits a very long paragraph without losing text', () => {
+    const source = 'word '.repeat(3000).trim()
+    const parts = only(source, 'para')
+    expect(parts.length).toBe(4)
+    expect(parts.every(p => text(p.runs).length <= 4000)).toBe(true)
+    expect(parts.map(p => text(p.runs)).join(' ')).toBe(source)
+  })
+
+  test('keeps a code block that has a long line of stars', () => {
+    const banner = '*'.repeat(80)
+    expect(blocksOf(`\`\`\`c\n/${banner}\nint a;\n\`\`\``)).toEqual([{ kind: 'code', lang: 'c', text: `/${banner}\nint a;` }])
+    expect(blocksOf(`\`\`\`c\n/${banner}`)).toEqual([{ kind: 'code', lang: 'c', text: `/${banner}` }])
+  })
+
+  test('parses a 200 KB message into many blocks', () => {
+    const part = (i: number) => `## Step ${i}\n\nSome **bold** text with \`code ${i}\` and https://example.com/${i}.\n\n- one\n- two\n\n\`\`\`ts\nconst v${i} = ${i}\n\`\`\`\n\n| a | b |\n|---|---|\n| ${i} | x |\n\n`
+    let source = ''
+    for (let i = 0; source.length < 200 * 1024; i++) source += part(i)
+    const start = performance.now()
+    const blocks = blocksOf(source)
+    const first = performance.now() - start
+    const again = performance.now()
+    blocksOf(`${source}\n\nThe end grows.`)
+    const grown = performance.now() - again
+    console.log(`200 KB: ${blocks.length} blocks, first parse ${first.toFixed(1)} ms, after growth ${grown.toFixed(1)} ms`)
+    expect(blocks.length).toBeGreaterThan(1000)
+    expect(first).toBeLessThan(1000)
+    expect(grown).toBeLessThan(200)
+  })
+})

@@ -1,0 +1,238 @@
+import { describe, expect, it } from 'bun:test'
+import {
+  ANSWER_MAX, answersInstantly, answersOf, answersReady, ASK_GAP_MS, askOf, asksOf, commandOf, createAsks, piecesOf, togglePick,
+} from '../src/core/ask'
+import type { Link, PendingRequest, Question } from '../src/core/contract'
+import type { WriteOutcome } from '../src/core/outbox'
+
+const S = 'claude-demo'
+const T0 = 1_700_000_000_000
+const OK: WriteOutcome = { kind: 'ok', reply: { ok: true } }
+const refused = (status: number, error: string): WriteOutcome => ({ kind: 'refused', status, error, dropped: false })
+
+const colour: Question = { question: 'Which colour?', options: [{ label: 'Red' }, { label: 'Blue' }] }
+const parts: Question = { question: 'Which parts?', multiSelect: true, options: [{ label: 'Top' }, { label: 'Side' }, { label: 'Base' }] }
+
+const permission = (rid = 'r1', command = 'ls -la'): PendingRequest => ({
+  rid, kind: 'permission', tool: 'Bash', what: 'List files', input: { command, description: 'List files' }, at: T0,
+})
+const question = (questions: Question[]): PendingRequest => ({ rid: 'q1', kind: 'question', tool: 'AskUserQuestion', questions, at: T0 })
+const plan: PendingRequest = { rid: 'p1', kind: 'question', tool: 'ExitPlanMode', input: { plan: '# Plan\nDo it' }, at: T0 }
+
+function phone(...pending: PendingRequest[]) {
+  const writes: { path: string; body: Record<string, unknown> }[] = []
+  const answers: (WriteOutcome | Promise<WriteOutcome>)[] = []
+  const clock = { now: T0 }
+  const net = { link: 'live' as Link }
+  const count = { unpaired: 0 }
+  const asks = createAsks({
+    ports: { now: () => clock.now },
+    write: async (path, body) => {
+      writes.push({ path, body })
+      const next = answers.shift()
+      if (!next) throw new Error('no answer prepared')
+      return next
+    },
+    link: () => net.link,
+    onUnpaired: () => void count.unpaired++,
+  })
+  asks.set(S, asksOf(S, pending))
+  clock.now += ASK_GAP_MS
+  return { writes, answers, clock, net, count, asks }
+}
+
+describe('an answer belongs to the request the person saw', () => {
+  it('writes once for a double tap', async () => {
+    const p = phone(permission())
+    p.answers.push(OK)
+    const results = await Promise.all([p.asks.answer(S, 'r1', 'allow'), p.asks.answer(S, 'r1', 'deny')])
+    expect(results).toMatchObject([{ ok: true }, { ok: false, reason: 'already-answered' }])
+    expect(await p.asks.answer(S, 'r1', 'allow')).toMatchObject({ ok: false, reason: 'already-answered' })
+    expect(p.writes).toEqual([{ path: 'hl-answer', body: { session: S, rid: 'r1', decision: 'allow' } }])
+  })
+
+  it('turns a tap on a replaced or resolved request into nothing', async () => {
+    const p = phone(permission('r1'))
+    p.asks.set(S, asksOf(S, [permission('r2', 'rm -rf build')]))
+    p.clock.now += ASK_GAP_MS
+    expect(await p.asks.answer(S, 'r1', 'allow')).toMatchObject({ ok: false, reason: 'gone' })
+    p.asks.set(S, [])
+    expect(await p.asks.answer(S, 'r2', 'allow')).toMatchObject({ ok: false, reason: 'gone' })
+    expect(p.writes).toEqual([])
+  })
+
+  it('ignores a tap that lands just as the card changes', async () => {
+    const p = phone(permission('r1'))
+    p.asks.set(S, asksOf(S, [permission('r1', 'rm -rf build')]))
+    p.clock.now += ASK_GAP_MS - 1
+    expect(await p.asks.answer(S, 'r1', 'allow')).toMatchObject({ ok: false, reason: 'refused' })
+    expect(p.writes).toEqual([])
+    p.clock.now += 1
+    p.answers.push(OK)
+    expect(await p.asks.answer(S, 'r1', 'allow')).toEqual({ ok: true })
+    expect(p.writes).toHaveLength(1)
+  })
+
+  it('does not block a card when the phone clock was set back', async () => {
+    const p = phone(permission())
+    p.clock.now -= 3_600_000
+    p.answers.push(OK)
+    expect(await p.asks.answer(S, 'r1', 'allow')).toEqual({ ok: true })
+    expect(p.writes).toHaveLength(1)
+  })
+
+  it('does not block a card that was only sent again unchanged', async () => {
+    const p = phone(permission())
+    p.asks.set(S, asksOf(S, [permission()]))
+    p.answers.push(OK)
+    expect(await p.asks.answer(S, 'r1', 'allow')).toEqual({ ok: true })
+  })
+
+  it('is off for every link but live', async () => {
+    const p = phone(permission())
+    for (const link of ['offline', 'connecting', 'stale', 'unpaired', 'app-too-old', 'server-too-old'] as Link[]) {
+      p.net.link = link
+      expect(p.asks.enabled(S, 'r1')).toBe(false)
+      expect((await p.asks.answer(S, 'r1', 'allow')).ok).toBe(false)
+    }
+    expect(p.writes).toEqual([])
+    p.net.link = 'live'
+    expect(p.asks.enabled(S, 'r1')).toBe(true)
+  })
+})
+
+describe('the answer of the server', () => {
+  it('says already answered when the laptop was first', async () => {
+    const p = phone(permission())
+    p.answers.push(refused(409, 'no such request'))
+    expect(await p.asks.answer(S, 'r1', 'allow')).toEqual({ ok: false, reason: 'already-answered', error: 'Already answered' })
+    expect(p.asks.enabled(S, 'r1')).toBe(false)
+    expect(p.writes).toHaveLength(1)
+  })
+
+  for (const error of ['chat runner is not reachable', 'answer already in progress']) {
+    it(`opens the card again after a 409 with "${error}"`, async () => {
+      const p = phone(permission())
+      p.answers.push(refused(409, error))
+      expect(await p.asks.answer(S, 'r1', 'allow')).toEqual({ ok: false, reason: 'refused', error })
+      expect(p.asks.enabled(S, 'r1')).toBe(true)
+      expect(p.writes).toHaveLength(1)
+    })
+  }
+
+  it('does not repeat an answer that was lost', async () => {
+    const p = phone(permission())
+    p.answers.push({ kind: 'unconfirmed', error: 'Not confirmed' })
+    expect(await p.asks.answer(S, 'r1', 'allow')).toMatchObject({ ok: false, reason: 'unconfirmed' })
+    expect(p.asks.enabled(S, 'r1')).toBe(true)
+    expect(p.writes).toHaveLength(1)
+  })
+
+  it('reports an unpaired phone', async () => {
+    const p = phone(permission())
+    p.answers.push({ kind: 'unpaired', error: 'not paired' })
+    expect(await p.asks.answer(S, 'r1', 'allow')).toMatchObject({ ok: false, reason: 'unpaired' })
+    expect(p.count.unpaired).toBe(1)
+    expect(p.writes).toHaveLength(1)
+  })
+})
+
+describe('what is sent', () => {
+  it('sends the message with Deny, or a default one', async () => {
+    const p = phone(permission('r1'), permission('r2'), plan)
+    p.answers.push(OK, OK, OK)
+    await p.asks.answer(S, 'r1', 'deny', undefined, ' use the other folder ')
+    await p.asks.answer(S, 'r2', 'deny')
+    await p.asks.answer(S, 'p1', 'deny')
+    expect(p.writes.map(w => w.body.message)).toEqual(['use the other folder', 'The user denied this.', 'The user wants to keep planning.'])
+  })
+
+  it('sends the answers of several questions together', async () => {
+    const p = phone(question([colour, parts]))
+    const answers = answersOf([colour, parts], [{ picked: ['Blue'], other: '' }, { picked: ['Base', 'Top'], other: ' and the lid ' }])
+    p.answers.push(OK)
+    await p.asks.answer(S, 'q1', 'allow', answers)
+    expect(p.writes[0]!.body).toEqual({
+      session: S, rid: 'q1', decision: 'allow', answers: { 'Which colour?': 'Blue', 'Which parts?': 'Top, Base, and the lid' },
+    })
+  })
+
+  it('holds back a missing answer and one that the server would cut', async () => {
+    const p = phone(question([colour, parts]))
+    expect((await p.asks.answer(S, 'q1', 'allow', { 'Which colour?': 'Blue' })).ok).toBe(false)
+    const long = { 'Which colour?': 'Blue', 'Which parts?': 'x'.repeat(ANSWER_MAX + 1) }
+    expect((await p.asks.answer(S, 'q1', 'allow', long)).ok).toBe(false)
+    expect((await p.asks.answer(S, 'q1', 'deny', undefined, 'x'.repeat(ANSWER_MAX + 1))).ok).toBe(false)
+    expect(p.writes).toEqual([])
+  })
+
+  it('never answers a secret or a problem', async () => {
+    const p = phone()
+    p.asks.set(S, asksOf(
+      S, [],
+      [{ id: '1', kind: 'sudo', session: S, at: T0 }, { id: '2', kind: 'sudo', session: 'claude-other', at: T0 }],
+      [{ id: '1', kind: 'login', session: S, text: 'Log in again', at: T0 }],
+    ))
+    p.clock.now += ASK_GAP_MS
+    for (const rid of ['s:1', 'p:1']) expect(await p.asks.answer(S, rid, 'allow')).toMatchObject({ ok: false, reason: 'refused' })
+    expect(await p.asks.answer(S, 's:2', 'allow')).toMatchObject({ ok: false, reason: 'gone' })
+    expect(p.writes).toEqual([])
+  })
+})
+
+describe('the cards', () => {
+  it('shows the whole command and keeps its description as the reason', () => {
+    const command = `echo ${'a'.repeat(9000)}\nrm -rf build`
+    expect(askOf(permission('r1', command))).toMatchObject({ kind: 'permission', what: command, reason: 'List files' })
+    expect(piecesOf(command).join('').replace(/\n/g, '')).toBe(command.replace(/\n/g, ''))
+  })
+
+  it('splits a long text at line ends and loses nothing', () => {
+    const text = Array.from({ length: 500 }, (_, i) => `line ${i}`).join('\n')
+    const pieces = piecesOf(text)
+    expect(pieces.length).toBeGreaterThan(1)
+    expect(pieces.join('\n')).toBe(text)
+    expect(piecesOf('a\n\nb')).toEqual(['a\n\nb'])
+  })
+
+  it('makes hidden characters and long gaps visible', () => {
+    expect(commandOf('Bash', { command: 'ls \u202egnp\u200b' })).toBe('ls \\u202egnp\\u200b')
+    expect(commandOf('Bash', { command: `ls${'\n'.repeat(40)}rm x` })).toBe('ls\n[39 empty lines]\nrm x')
+  })
+
+  it('shows the change of an edit and every field of an unknown tool', () => {
+    expect(commandOf('Edit', { file_path: '/a', old_string: 'one', new_string: 'two' })).toBe('Edit /a\nreplace:\none\nwith:\ntwo')
+    expect(commandOf('mcp__demo__run', { target: 'all' })).toContain('"target": "all"')
+  })
+
+  it('shows the short text until the live stream brings the input', () => {
+    const { input: _, ...short } = permission()
+    expect(askOf(short)).toMatchObject({ what: 'List files', input: {} })
+    expect(askOf(permission())).toMatchObject({ what: 'ls -la' })
+    expect(askOf({ ...plan, input: undefined })).toMatchObject({ kind: 'plan', plan: '' })
+  })
+
+  it('reads a plan and a question with missing fields', () => {
+    expect(askOf(plan)).toMatchObject({ kind: 'plan', plan: '# Plan\nDo it' })
+    const bare = { rid: 'q', kind: 'question', at: T0, questions: [{ question: 'Name?' }] } as unknown as PendingRequest
+    expect(askOf(bare)).toMatchObject({ kind: 'question', questions: [{ question: 'Name?', options: [] }] })
+  })
+
+  it('picks one or many', () => {
+    const one = togglePick(colour, togglePick(colour, undefined, 'Red'), 'Blue')
+    const many = togglePick(parts, togglePick(parts, undefined, 'Top'), 'Base')
+    expect([one.picked, many.picked, togglePick(parts, many, 'Top').picked]).toEqual([['Blue'], ['Top', 'Base'], ['Base']])
+    expect([answersInstantly([colour]), answersInstantly([parts]), answersInstantly([colour, parts])]).toEqual([true, false, false])
+    expect(answersReady([colour], answersOf([colour], [{ picked: [], other: '  ' }]))).toBe(false)
+    expect(answersReady([colour], answersOf([colour], [{ picked: [], other: 'Green' }]))).toBe(true)
+  })
+
+  it('keeps what was typed while the card stays, and drops it with a changed card', () => {
+    const p = phone(permission())
+    p.asks.setDraft(S, 'r1', { picks: [], note: 'no' })
+    p.asks.set(S, asksOf(S, [permission()]))
+    expect(p.asks.draft(S, 'r1').note).toBe('no')
+    p.asks.set(S, asksOf(S, [permission('r1', 'other')]))
+    expect(p.asks.draft(S, 'r1').note).toBe('')
+  })
+})

@@ -1,0 +1,419 @@
+import { afterAll, describe, expect, spyOn, test } from 'bun:test';
+import { createApi } from '../src/core/api';
+import { asksOf, createAsks } from '../src/core/ask';
+import { createChat, streamOver } from '../src/core/chat';
+import { pair } from '../src/core/client';
+import { createConnection } from '../src/core/connection';
+import type { DashState, HttpResponse, Phase, Ports } from '../src/core/contract';
+import { DEMO_SERVER, DELTA_MS, TOOL_MS, createDemo, type Demo } from '../src/core/demo';
+import { createOutbox, createWrite } from '../src/core/outbox';
+import { applyOps } from '../src/core/patch';
+import { rowsOf } from '../src/core/rows';
+import { SseParser } from '../src/core/sse';
+
+const PERMISSION = 'claude-todo-api';
+const QUESTION = 'claude-photo-sorter';
+const WORKING = 'claude-weather-cli';
+const LONG = 'claude-recipe-box';
+const IDLE = 'claude-blog-theme';
+
+const network = spyOn(globalThis, 'fetch').mockImplementation((() => {
+  throw new Error('The demo used the network');
+}) as unknown as typeof fetch);
+afterAll(() => network.mockRestore());
+
+const flush = async () => {
+  for (let i = 0; i < 5; i++) await new Promise<void>(resolve => setImmediate(resolve));
+};
+
+function world() {
+  const timers = new Set<{ at: number; fn: () => void }>();
+  const listeners = new Set<(phase: Phase) => void>();
+  let now = Date.parse('2026-03-02T10:00:00Z');
+  let ids = 0;
+  const forbidden = () => {
+    throw new Error('The demo used a real port');
+  };
+  const base: Ports = {
+    http: forbidden,
+    kv: { get: forbidden, set: forbidden, remove: forbidden },
+    secrets: { read: forbidden, write: forbidden },
+    now: () => now,
+    after(ms, fn) {
+      const timer = { at: now + ms, fn };
+      timers.add(timer);
+      return () => void timers.delete(timer);
+    },
+    newId: () => `id-${++ids}`,
+    phase: {
+      current: () => 'active',
+      onChange(fn) {
+        listeners.add(fn);
+        return () => void listeners.delete(fn);
+      },
+    },
+  };
+  const advance = async (ms: number) => {
+    const end = now + ms;
+    for (;;) {
+      await flush();
+      const next = [...timers].sort((a, b) => a.at - b.at)[0];
+      if (!next || next.at > end) break;
+      timers.delete(next);
+      now = next.at;
+      next.fn();
+    }
+    now = end;
+    await flush();
+  };
+  const demo = createDemo(base);
+  return { demo, timers, advance, now: () => now, api: createApi(demo.ports, DEMO_SERVER) };
+}
+
+interface Seen {
+  name: string;
+  body: any;
+}
+
+function listen(response: HttpResponse) {
+  const events: Seen[] = [];
+  const parser = new SseParser();
+  let ended = false;
+  void (async () => {
+    try {
+      for await (const chunk of response.stream()) {
+        for (const { name, data } of parser.push(chunk)) events.push({ name, body: JSON.parse(data) });
+      }
+    } catch {
+      ended = true;
+    }
+  })();
+  return { events, ended: () => ended, names: () => events.map(event => event.name).filter(name => name !== 'ping') };
+}
+
+const open = async (demo: Demo, path: string, signal = new AbortController().signal) =>
+  listen(await demo.ports.http({ method: 'GET', url: `${DEMO_SERVER.url}${path}`, signal }));
+
+const squeeze = (names: string[]) => names.filter((name, i) => name !== names[i - 1]);
+
+function dataOf<T>(reply: { ok: true; data: T } | { ok: false; error: string }): T {
+  if (!reply.ok) throw new Error(reply.error);
+  return reply.data;
+}
+
+const claudeOf = (state: DashState, name: string) => state.runtime.sessions.find(session => session.name === name)!.claude!;
+const stateOf = async (api: ReturnType<typeof world>['api']) => dataOf(await api.state());
+const turnsOf = async (api: ReturnType<typeof world>['api'], name: string) => dataOf(await api.transcript(name, { n: 200 })).turns!;
+
+describe('every route', () => {
+  test('answers in the server shape', async () => {
+    const { api, demo } = world();
+    const state = await stateOf(api);
+    expect(state.seq).toBeNumber();
+    expect(state.runtime.sessions.map(session => session.name).sort()).toEqual([IDLE, QUESTION, LONG, PERMISSION, WORKING].sort());
+    expect(state.runtime.sessions.every(session => session.claude?.mode === 'chat' && session.claude.label)).toBe(true);
+    expect(claudeOf(state, PERMISSION).state).toBe('permission');
+    expect(claudeOf(state, QUESTION).ask?.kind).toBe('question');
+    expect(claudeOf(state, WORKING).state).toBe('working');
+
+    expect(dataOf(await api.version())).toMatchObject({ api: 1, apiMin: 1 });
+    expect(dataOf(await api.pairMode()).paired).toBe(true);
+    expect(dataOf(await api.pair('000000', 'phone')).token).toBe(DEMO_SERVER.token);
+
+    for (const { name } of state.runtime.sessions) {
+      const page = dataOf(await api.transcript(name));
+      expect(page.turns!.length).toBeGreaterThan(0);
+      expect(page.turns!.every(turn => turn.id && turn.role && turn.h && typeof turn.ts === 'number')).toBe(true);
+      expect(page.sessionId).toBe(claudeOf(state, name).sessionId!);
+      expect(dataOf(await api.transcript(name, { ver: page.ver })).same).toBe(true);
+    }
+
+    const long = dataOf(await api.transcript(LONG));
+    expect(long.turns).toHaveLength(40);
+    expect(long.total).toBeGreaterThan(100);
+    let turns = long.turns!;
+    for (let more = true; more; ) {
+      const page = dataOf(await api.past(LONG, { sid: long.sessionId!, before: turns[0]!.id, ts: turns[0]!.ts }));
+      turns = [...page.turns, ...turns];
+      more = page.more;
+    }
+    expect(turns).toHaveLength(long.total!);
+    expect(new Set(turns.map(turn => turn.id)).size).toBe(long.total!);
+    expect(turns.map(turn => turn.ts!)).toEqual(turns.map(turn => turn.ts!).sort((a, b) => a - b));
+
+    for (const turn of turns.slice(-6)) {
+      for (const step of turn.steps ?? []) {
+        if (step.k !== 'tool') continue;
+        const detail = dataOf(await api.tool(step.id, { session: LONG }));
+        expect(detail).toMatchObject({ id: step.id, name: step.name, done: true });
+        if (step.name === 'Edit') expect(detail.hunks![0]!.lines.length).toBeGreaterThan(0);
+        if (step.name === 'Bash') expect(detail.out).toBeTruthy();
+      }
+    }
+
+    expect(dataOf(await api.watching('phone', LONG, true)).ok).toBe(true);
+    expect(dataOf(await api.claudeSeen(LONG)).seenAt).toBeNumber();
+    expect(claudeOf(await stateOf(api), LONG).unseen).toBe(false);
+    expect(dataOf(await api.pasteImage(new ArrayBuffer(12), { ext: 'jpg', session: LONG }))).toEqual({ ok: true, path: '/home/demo/Downloads/paste.jpg', size: 12 });
+    expect(dataOf(await api.voice()).ok).toBe(true);
+    expect(dataOf(await api.warmVoice())).toMatchObject({ ok: true, loaded: true });
+    expect(dataOf(await api.transcribe(new ArrayBuffer(4000), { lang: 'en' })).text).toBeTruthy();
+    expect(dataOf(await api.pushKey()).subs).toBe(0);
+    expect(await api.pushSubscribe({ endpoint: 'x', keys: { p256dh: 'a', auth: 'b' } }, 'phone')).toMatchObject({ ok: false, failure: 'refused' });
+    expect(await api.pushIosSubscribe({ token: 'a', key: 'b', env: 'sandbox', label: 'phone' })).toMatchObject({ ok: false, failure: 'refused' });
+    expect(dataOf(await api.pushUnsubscribe('x')).ok).toBe(true);
+    expect(dataOf(await api.pushIosUnsubscribe('a')).ok).toBe(true);
+
+    expect(await api.tool('nothing-here', { session: LONG })).toMatchObject({ ok: false, status: 404 });
+    expect(await api.send('claude-missing', 'Hi')).toMatchObject({ ok: false, status: 404 });
+    for (const path of ['/api/nothing', '/api/constructor', '/api/file?p=/etc/hosts', '/api/hl-live/claude-missing']) {
+      expect((await demo.ports.http({ method: 'GET', url: `${DEMO_SERVER.url}${path}` })).status).toBe(404);
+    }
+  });
+
+  test('a new chat appears in the list and answers', async () => {
+    const { api, advance } = world();
+    const made = dataOf(await api.chatNew({ target: { kind: 'project', id: 'blog-theme' }, text: 'Add a footer' }));
+    expect(made).toMatchObject({ ok: true, sent: true, cwd: '/home/demo/dev/blog-theme' });
+    const empty = dataOf(await api.chatNew({ target: { kind: 'root' }, empty: true }));
+    expect(empty.empty).toBe(true);
+    expect(dataOf(await api.transcript(empty.name)).empty).toBe(true);
+    await advance(60_000);
+    const state = await stateOf(api);
+    expect(state.runtime.sessions.map(session => session.name)).toContain(made.name);
+    expect((await turnsOf(api, made.name)).map(turn => turn.role)).toEqual(['user', 'assistant']);
+  });
+
+  test('pairing and leaving stay inside the demo', async () => {
+    const { demo } = world();
+    const server = await pair(demo.ports, DEMO_SERVER.url, '123456', 'phone');
+    expect(server).toMatchObject({ token: DEMO_SERVER.token });
+    await demo.ports.secrets.write(null);
+    expect(await demo.ports.secrets.read()).toBeNull();
+  });
+});
+
+describe('streams', () => {
+  test('the state stream starts with the whole state and patches without a gap', async () => {
+    const { demo, api, advance } = world();
+    const events = await open(demo, '/api/events');
+    await flush();
+    await api.send(IDLE, 'Make the headings blue too');
+    await advance(45_000);
+    expect(events.names()[0]).toBe('state');
+    expect(events.events.some(event => event.name === 'ping')).toBe(true);
+    let { seq, ...state } = events.events[0]!.body;
+    for (const { name, body } of events.events.slice(1)) {
+      if (name !== 'patch') continue;
+      expect(body.from).toBe(seq);
+      state = applyOps(state, body.ops);
+      seq = body.to;
+    }
+    expect(state.runtime.sessions).toEqual((await stateOf(api)).runtime.sessions);
+  });
+
+  test('a message is answered in the order of a real turn', async () => {
+    const { demo, api, advance } = world();
+    const live = await open(demo, `/api/hl-live/${IDLE}`);
+    await flush();
+    expect(live.events[0]!.body).toMatchObject({ ev: 'snapshot', state: 'idle', turn: null, pending: [] });
+    const reply = dataOf(await api.send(IDLE, 'Make the headings blue too'));
+    expect(reply.id).toBeString();
+    await advance(60_000);
+    const names = squeeze(live.names());
+    expect(names.slice(0, 5)).toEqual(['snapshot', 'inbox', 'state', 'delta', 'tool']);
+    expect(names.slice(-3)).toEqual(['delta', 'result', 'state']);
+    expect(names).toContain('block');
+    expect(live.events.every(event => event.name === 'ping' || event.body.ev === event.name)).toBe(true);
+    const answer = (await turnsOf(api, IDLE)).at(-1)!;
+    const written = live.events.reduce((text, { name, body }) => (name === 'delta' ? text + body.text : name === 'block' ? `${text}\n\n` : text), '');
+    expect(answer.steps!.flatMap(step => (step.k === 'text' ? [step.text] : [])).join('\n\n')).toBe(written);
+    const tools = live.events.filter(event => event.name === 'tool').map(event => event.body.id);
+    expect(answer.steps!.flatMap(step => (step.k === 'tool' ? [step.id] : []))).toEqual(tools);
+    expect(live.events.filter(event => event.name === 'tool-done').map(event => event.body.id)).toEqual(tools);
+  });
+
+  test('the working chat starts to write when it is opened, and only once', async () => {
+    const { demo, api, advance } = world();
+    await advance(60_000);
+    const first = await open(demo, `/api/hl-live/${WORKING}`);
+    const second = await open(demo, `/api/hl-live/${WORKING}`);
+    await advance(DELTA_MS * 10);
+    expect(first.events[0]!.body).toMatchObject({ state: 'working', turn: { text: '', tools: [] } });
+    expect(first.events.filter(event => event.name === 'delta')).toHaveLength(10);
+    await advance(60_000);
+    expect(squeeze(first.names()).slice(-3)).toEqual(['delta', 'result', 'state']);
+    expect(second.names()).toEqual(first.names());
+    expect(claudeOf(await stateOf(api), WORKING).state).toBe('needs-you');
+  });
+
+  test('an aborted stream ends and stops its pings', async () => {
+    const { demo, timers } = world();
+    const controller = new AbortController();
+    const events = await open(demo, '/api/events', controller.signal);
+    await flush();
+    expect(timers.size).toBe(1);
+    controller.abort();
+    await flush();
+    expect(events.ended()).toBe(true);
+    expect(timers.size).toBe(0);
+  });
+
+  test('closing the demo stops everything', async () => {
+    const { demo, api, timers } = world();
+    const events = await open(demo, '/api/events');
+    const live = await open(demo, `/api/hl-live/${WORKING}`);
+    await api.send(IDLE, 'Hi');
+    demo.close();
+    await flush();
+    expect(timers.size).toBe(0);
+    expect(events.ended() && live.ended()).toBe(true);
+    await expect(demo.ports.http({ method: 'GET', url: `${DEMO_SERVER.url}/api/state` })).rejects.toThrow();
+  });
+});
+
+describe('requests', () => {
+  test('an allowed request goes away and the turn goes on', async () => {
+    const { demo, api, advance } = world();
+    const live = await open(demo, `/api/hl-live/${PERMISSION}`);
+    await flush();
+    const snapshot = live.events[0]!.body;
+    const [request] = snapshot.pending;
+    expect(request).toMatchObject({ kind: 'permission', tool: 'Bash' });
+    expect(snapshot.turn.tools.at(-1)).toMatchObject({ done: false });
+    expect(dataOf(await api.transcript(PERMISSION)).pending).toBeTruthy();
+
+    expect(dataOf(await api.hlAnswer(PERMISSION, request.rid, 'allow')).ok).toBe(true);
+    await advance(30_000);
+    expect(squeeze(live.names()).slice(0, 6)).toEqual(['snapshot', 'resolved', 'tool-done', 'block', 'delta', 'result']);
+    expect(claudeOf(await stateOf(api), PERMISSION)).toMatchObject({ state: 'needs-you', ask: null });
+    const again = await open(demo, `/api/hl-live/${PERMISSION}`);
+    await flush();
+    expect(again.events[0]!.body.pending).toEqual([]);
+    expect(await api.hlAnswer(PERMISSION, request.rid, 'allow')).toMatchObject({ ok: false, failure: 'already-answered' });
+    expect(await api.answer(PERMISSION, request.at, 'allow')).toMatchObject({ ok: false, failure: 'already-answered' });
+  });
+
+  test('a denied request is marked and not run', async () => {
+    const { api, advance } = world();
+    const request = claudeOf(await stateOf(api), PERMISSION).ask!;
+    expect(await api.answer(PERMISSION, request.at - 1, 'deny')).toMatchObject({ ok: false, failure: 'already-answered' });
+    expect(dataOf(await api.answer(PERMISSION, request.at, 'deny')).ok).toBe(true);
+    await advance(30_000);
+    const step = (await turnsOf(api, PERMISSION)).at(-1)!.steps!.find(one => one.k === 'tool' && one.name === 'Bash');
+    expect(step).toMatchObject({ done: true, error: true });
+  });
+
+  test('a question keeps its answers', async () => {
+    const { api, advance } = world();
+    const request = claudeOf(await stateOf(api), QUESTION).ask!;
+    const step = (await turnsOf(api, QUESTION)).at(-1)!.steps!.at(-1)!;
+    if (step.k !== 'tool') throw new Error('No question step');
+    expect(dataOf(await api.tool(step.id, { session: QUESTION })).qa![0]!.opts!.length).toBeGreaterThan(1);
+    const answers = Object.fromEntries(request.questions!.map(question => [question.question, question.options[0]!.label]));
+    await api.hlAnswer(QUESTION, request.rid, 'allow', answers);
+    await advance(30_000);
+    expect(claudeOf(await stateOf(api), QUESTION).ask).toBeNull();
+    expect(dataOf(await api.tool(step.id, { session: QUESTION })).qa!.map(one => one.a)).toEqual(Object.values(answers));
+  });
+});
+
+describe('queue and stop', () => {
+  test('a queued message waits for the turn and then goes in', async () => {
+    const { api, advance } = world();
+    await api.send(IDLE, 'First');
+    const job = dataOf(await api.schedule(IDLE, ['Second'])).job!;
+    await advance(DELTA_MS);
+    expect((await stateOf(api)).claude.schedule).toMatchObject([{ id: job.id, state: 'waiting', whenFree: true }]);
+    await advance(90_000);
+    expect((await stateOf(api)).claude.schedule).toMatchObject([{ id: job.id, state: 'sent' }]);
+    expect((await turnsOf(api, IDLE)).filter(turn => turn.role === 'user').map(turn => turn.text).slice(-2)).toEqual(['First', 'Second']);
+    expect(await api.scheduleRemove(job.id)).toMatchObject({ ok: false, status: 409 });
+  });
+
+  test('a queued message can be removed or sent now', async () => {
+    const { demo, api, advance } = world();
+    const live = await open(demo, `/api/hl-live/${PERMISSION}`);
+    const removed = dataOf(await api.schedule(PERMISSION, ['Drop me'])).job!;
+    const now = dataOf(await api.schedule(PERMISSION, ['Now'])).job!;
+    expect(dataOf(await api.scheduleRemove(removed.id)).ok).toBe(true);
+    expect(dataOf(await api.scheduleNow(now.id)).ok).toBe(true);
+    await advance(1_000);
+    expect((await stateOf(api)).claude.schedule).toEqual([]);
+    expect(live.events.findLast(event => event.name === 'inbox')!.body.inbox).toMatchObject([{ text: 'Now' }]);
+  });
+
+  test('stop ends the turn and keeps what was written', async () => {
+    const { demo, api, advance } = world();
+    const live = await open(demo, `/api/hl-live/${WORKING}`);
+    await advance(DELTA_MS * 20 + TOOL_MS);
+    expect(dataOf(await api.stop(WORKING)).ok).toBe(true);
+    await advance(30_000);
+    expect(squeeze(live.names()).slice(-2)).toEqual(['result', 'state']);
+    expect(live.events.find(event => event.name === 'result')!.body.interrupted).toBe(true);
+    const [answer, event] = (await turnsOf(api, WORKING)).slice(-2);
+    expect(answer!.stopped).toBeNumber();
+    expect(event).toMatchObject({ role: 'event', status: 'interrupted' });
+  });
+});
+
+describe('with the app core', () => {
+  function phone() {
+    const made = world();
+    const { demo } = made;
+    const connection = createConnection(demo.ports);
+    const write = createWrite(demo.ports, DEMO_SERVER);
+    const outbox = createOutbox({ ports: demo.ports, write, link: () => connection.link() });
+    const asks = createAsks({ ports: demo.ports, write, link: () => connection.link() });
+    const chatOf = (name: string) =>
+      createChat(name, {
+        ports: demo.ports,
+        api: made.api,
+        connection,
+        stream: streamOver(demo.ports, DEMO_SERVER),
+        outbox,
+        ask: {
+          asks: (pending, secrets, problems) => {
+            const list = asksOf(name, pending, secrets, problems);
+            asks.set(name, list);
+            return list;
+          },
+          answer: a => asks.answer(a.session, a.rid, a.decision, a.answers, a.message),
+        },
+        cache: { read: () => null, write: () => {} },
+      });
+    connection.start();
+    return { ...made, connection, chatOf };
+  }
+
+  test('the list goes live and a sent message is shown once', async () => {
+    const { connection, chatOf, advance } = phone();
+    const chat = chatOf(IDLE);
+    chat.open();
+    await advance(1_000);
+    expect(connection.link()).toBe('live');
+    expect(chat.state()).toMatchObject({ link: 'live', loaded: true, working: false });
+    void chat.send('Make the headings blue too', 'now');
+    await advance(1_500);
+    expect(chat.state().working).toBe(true);
+    await advance(90_000);
+    const state = chat.state();
+    expect(state).toMatchObject({ link: 'live', working: false, live: null, outbox: [], queued: [] });
+    expect(state.turns.filter(turn => turn.text === 'Make the headings blue too')).toHaveLength(1);
+    expect(state.turns.at(-1)!.role).toBe('assistant');
+    expect(rowsOf(state).filter(row => row.kind === 'user').map(row => row.key)).toHaveLength(2);
+    chat.close();
+    connection.stop();
+  });
+
+  test('the request of a waiting chat is shown', async () => {
+    const { connection, chatOf, advance } = phone();
+    const chat = chatOf(PERMISSION);
+    chat.open();
+    await advance(1_000);
+    expect(chat.state().asks).toMatchObject([{ kind: 'permission', tool: 'Bash' }]);
+    expect(rowsOf(chat.state()).some(row => row.kind === 'ask')).toBe(true);
+    chat.close();
+    connection.stop();
+  });
+});
