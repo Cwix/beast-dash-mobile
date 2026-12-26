@@ -1,0 +1,32 @@
+{
+  "name": "beast",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "Modules/*"
+  ],
+  "scripts": {
+    "postinstall": "nitro-ui prepare",
+    "start": "nitro-ui start",
+    "ios": "nitro-ui ios",
+    "android": "nitro-ui android",
+    "typecheck": "tsc --noEmit",
+    "check": "bun run typecheck && bun test tests",
+    "gate": "bun run check && scripts/android.sh harness && scripts/ios.sh harness && scripts/android.sh release && scripts/ios.sh release"
+  },
+  "dependencies": {
+    "nitro-ui-core": "0.8.0",
+    "nitro-ui-renderer": "0.8.0",
+    "nitro-ui-navigation": "0.8.0",
+    "nitro-ui-glass": "0.8.0",
+    "nitro-links": "0.8.0",
+    "nitro-ui-cli": "0.8.0",
+    "react": "19.3.0"
+  },
+  "devDependencies": {
+    "@types/bun": "1.5.0",
+    "@types/react": "19.3.0",
+    "nitro-ui-harness": "0.8.0",
+    "typescript": "7.0.2"
+  }
+}
