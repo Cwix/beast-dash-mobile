@@ -407,7 +407,7 @@ export function Group({ children }: { children: ReactNode }) {
   )
 }
 
-function useRowFill() {
+export function useRowFill() {
   const [down, setDown] = useState(false)
   const hold = useMemo(() => {
     const recognizer = new LongPressGestureRecognizer()
@@ -429,7 +429,7 @@ function useRowFill() {
     }
     return recognizer
   }, [])
-  return { down, hold }
+  return { fill: down ? color.fill : undefined, holds: android ? [] : [hold] }
 }
 
 export function GroupRow({ label, icon, leading, value, chevron, selected, disabled, danger, mono, last, onPress }: {
@@ -447,15 +447,15 @@ export function GroupRow({ label, icon, leading, value, chevron, selected, disab
 }) {
   const lastInGroup = useContext(LastRow)
   const tap = useMemo(() => new TapGestureRecognizer(), [])
-  const { down, hold } = useRowFill()
+  const { fill, holds } = useRowFill()
   tap.onTap = () => onPress?.()
   const ink = disabled ? color.off : danger ? color.red : color.text
-  const gestures = !onPress || disabled ? [] : android ? [tap] : [tap, hold]
+  const gestures = !onPress || disabled ? [] : [tap, ...holds]
   return (
     <Accessible label={value ? `${label}, ${value}` : label} role={onPress ? 'button' : 'text'} disabled={disabled} selected={selected} ripple={onPress ? color.ripple : undefined}>
       <View
         gestureRecognizers={gestures}
-        style={{ background: selected ? color.accentSoft : down ? color.fill : undefined }}
+        style={{ background: selected ? color.accentSoft : fill }}
         layout={{ minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: leading ? space.md : 14, paddingLeft: leading ? space.md : space.lg }}
       >
         {leading ?? (icon && <Icon name={icon} size={20} color={ink} />)}

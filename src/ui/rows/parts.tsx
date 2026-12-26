@@ -19,9 +19,10 @@ export function Press({ onTap, onHold, children, ...props }: ViewProps & { onTap
   )
 }
 
+const textLines = new Map([type.body, type.headline, type.rowTitle, type.sub].map((font) => [font.fontSize, font.lineHeight]))
+
 export function Rich({ runs, fontSize = type.body.fontSize, tint = color.text }: { runs: Run[]; fontSize?: number; tint?: string }) {
-  const lineHeight = fontSize === type.body.fontSize ? type.body.lineHeight : line(fontSize)
-  return <RichText runs={runs} size={fontSize} lineHeight={lineHeight} color={tint} codeSize={type.monoIn.fontSize} codeColor={color.inlineCode} linkColor={color.accent2} selectable={false} onLink={openLink} />
+  return <RichText runs={runs} size={fontSize} lineHeight={textLines.get(fontSize) ?? line(fontSize)} color={tint} codeSize={Math.min(fontSize, type.monoIn.fontSize)} codeColor={color.inlineCode} linkColor={color.accent2} selectable={false} onLink={openLink} />
 }
 
 export function Label({ children, fontSize = size.sm, tint = color.dim, weight, lines }: { children: string; fontSize?: number; tint?: string; weight?: 'medium' | 'semibold'; lines?: number }) {

@@ -5,7 +5,7 @@ import type { Hunk, ToolDetail, ToolsRow, ToolStep } from '../../core/contract'
 import { blocksOf } from '../../core/markdown'
 import { groupSummary, toolLook, type ToolCat } from '../../core/rows'
 import type { IconName } from '../icons'
-import { Icon } from '../kit'
+import { Icon, useRowFill } from '../kit'
 import type { RowActions } from './actions'
 import { BlockView, copy, Machine, RowButton } from './Blocks'
 import { Mono, Panel, Press } from './parts'
@@ -182,14 +182,17 @@ function Rail({ children }: { children: ReactNode }) {
 const spinner = <Spinner color={color.cyan} size={14} lineWidth={2} animating />
 
 function Line({ lead, label, meta, trail, tint, strong, spoken, inset, onTap, onHold }: { lead: ReactNode; label: string; meta: string; trail?: ReactNode; tint: string; strong: boolean; spoken: string; inset?: number; onTap: () => void; onHold: () => void }) {
+  const { fill, holds } = useRowFill()
   return (
     <Accessible label={spoken} role="button" ripple={color.ripple} style={{ cornerRadius: radius.md }}>
-      <Press onTap={onTap} onHold={onHold} layout={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: TOUCH, paddingLeft: inset }}>
-        <View layout={{ width: 16, alignItems: 'center' }}>{lead}</View>
-        <Text {...type.callout} fontWeight={weight(strong ? 'semibold' : 'regular')} color={tint} numberOfLines={1} ellipsizeMode="tail" layout={{ flex: 1 }}>{label}</Text>
-        {meta ? <Machine text={meta} /> : null}
-        {trail}
-      </Press>
+      <View gestureRecognizers={holds} style={{ background: fill, cornerRadius: radius.md }}>
+        <Press onTap={onTap} onHold={onHold} layout={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: TOUCH, paddingLeft: inset }}>
+          <View layout={{ width: 16, alignItems: 'center' }}>{lead}</View>
+          <Text {...type.callout} fontWeight={weight(strong ? 'semibold' : 'regular')} color={tint} numberOfLines={1} ellipsizeMode="tail" layout={{ flex: 1 }}>{label}</Text>
+          {meta ? <Machine text={meta} /> : null}
+          {trail}
+        </Press>
+      </View>
     </Accessible>
   )
 }
