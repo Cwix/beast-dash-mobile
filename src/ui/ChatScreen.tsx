@@ -14,7 +14,7 @@ import type { Pickers } from './Attachments'
 import { type Chrome, chromeOf, composerHeight, onComposerHeight } from './chatChrome'
 import { ChatList } from './ChatList'
 import { chatName } from './Chats'
-import { Chip, Composer } from './Composer'
+import { Chip, Composer, Measured } from './Composer'
 import { KeyboardInset } from './KeyboardInset'
 import { Appear, Banner, BottomFade, DemoMark, Icon, IconButton, NextCapsule, PillButton, TitleCapsule, TOP_INSET, TopItems } from './kit'
 import { nextWaiting } from './next'
@@ -55,7 +55,7 @@ function Middle({ show, error, onRetry }: { show: Chrome['middle']; error: strin
   )
 }
 
-const REMOVED_AFTER_MS = 2000
+const REMOVED_AFTER_MS = 10_000
 
 function useRemoved(missing: boolean): boolean {
   const [removed, setRemoved] = useState(false)
@@ -70,16 +70,36 @@ function useRemoved(missing: boolean): boolean {
   return missing && removed
 }
 
-function Removed({ onBack }: { onBack: () => void }) {
+function Removed({ draft, copy, onBack }: { draft: string; copy: (text: string) => void; onBack: () => void }) {
   const safe = useSafeAreaInsets()
+  const [copied, setCopied] = useState(false)
   return (
-    <View
-      style={{ background: color.surface2, borderColor: color.line2, cornerRadius: radius.card }}
-      layout={{ marginLeft: safe.left + space.md, marginRight: safe.right + space.md, marginBottom: 6, borderWidth: 1, padding: space.lg, gap: space.md }}
-    >
-      <Text {...type.rowTitle} color={color.text} textAlign="center">This chat no longer exists</Text>
-      <PillButton title="Back to chats" kind="primary" size={44} onPress={onBack} />
-    </View>
+    <Measured>
+      <View layout={{ paddingLeft: safe.left + space.md, paddingRight: safe.right + space.md, paddingBottom: 6 }}>
+        <View
+          style={{ background: color.surface2, borderColor: color.line2, cornerRadius: radius.card }}
+          layout={{ borderWidth: 1, padding: space.lg, gap: space.md }}
+        >
+          <Text {...type.rowTitle} color={color.text} textAlign="center">This chat no longer exists</Text>
+          {draft.trim() !== '' && (
+            <>
+              <Text {...type.caption} color={color.dim}>Not sent</Text>
+              <Text {...type.body} color={color.muted} numberOfLines={4} ellipsizeMode="tail">{draft}</Text>
+              <PillButton
+                title={copied ? 'Copied' : 'Copy message'}
+                kind="secondary"
+                size={44}
+                onPress={() => {
+                  copy(draft)
+                  setCopied(true)
+                }}
+              />
+            </>
+          )}
+          <PillButton title="Back to chats" kind="primary" size={44} onPress={onBack} />
+        </View>
+      </View>
+    </Measured>
   )
 }
 
@@ -166,7 +186,7 @@ export function ChatScreen({ name, ports, server, connection, chat, api, outbox,
 
   const session = sessions.find((s) => s.name === name)
   const projects = dash?.projects ?? []
-  const removed = useRemoved(dash !== null && !session && connection.link() === 'live')
+  const removed = useRemoved(dash !== null && !session && connection.link() === 'live' && state.link !== 'live')
   const [seen, setSeen] = useState<string | null>(null)
   const current = session ? chatName(session, projects).title : null
   const title = current ?? seen ?? 'Chat'
@@ -271,7 +291,7 @@ export function ChatScreen({ name, ports, server, connection, chat, api, outbox,
         </TopItems>
         {toEnd && <ToEnd working={state.working} onPress={() => setFollowing(true)} />}
         <View layout={{ position: 'absolute', right: 0, bottom: 0, left: 0 }}>
-          {removed ? <Removed onBack={onBack} /> : (
+          {removed ? <Removed draft={outbox.draft(name)} copy={copy} onBack={onBack} /> : (
             <Composer
               key={name}
               session={name}

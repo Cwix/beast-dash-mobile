@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, mock, test } from 'bun:test'
+import { afterEach, beforeEach, describe, expect, jest, mock, test } from 'bun:test'
 import { realpathSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import type { ComponentProps, ReactNode } from 'react'
@@ -98,13 +98,13 @@ function phone({ state: first, waiting = 0, demo = false, draft = '', attached =
   const files = Array.from({ length: attached }, (_, id) => ({ id: String(id), name: 'a.png', mime: 'image/png', size: 1, state: 'done', progress: 1 })) as unknown as Attachment[]
   const calls = {
     send: mock(async (_: string, __: string) => item()),
-    stop: mock(async () => {}), older: mock(async () => {}), cancel: mock(nothing), back: mock(nothing), menu: mock(nothing), next: mock((_: string) => {}), retry: mock(nothing), leave: mock(nothing),
+    stop: mock(async () => {}), older: mock(async () => {}), cancel: mock(nothing), back: mock(nothing), menu: mock(nothing), next: mock((_: string) => {}), retry: mock(nothing), leave: mock(nothing), copy: mock((_: string) => {}),
   }
   const dash = removed ? { projects: [] } : null
   const sessions = [...(removed ? [] : [{ name: S }]), ...Array.from({ length: waiting }, (_, i) => ({ name: `other-${i}`, claude: { state: 'permission' } }))]
   const quiet = { phase: 'idle', lang: 'en', startedAt: null, note: null, error: null, canRetry: false, serbian: null }
   const props = {
-    name: S, ports: {}, server: { url: 'https://beast.invalid', token: '' }, api: {}, asks: {}, media: {}, copy: nothing,
+    name: S, ports: {}, server: { url: 'https://beast.invalid', token: '' }, api: {}, asks: {}, media: {}, copy: calls.copy,
     connection: { subscribe, sessions: () => sessions, state: () => dash, link: () => 'live', retry: calls.retry },
     chat: { subscribe, state: () => state, open: nothing, close: nothing, older: calls.older, send: calls.send, stop: calls.stop },
     outbox: { draft: () => text, setDraft: (_: string, value: string) => { text = value; changed() }, subscribe },
@@ -160,15 +160,49 @@ function phone({ state: first, waiting = 0, demo = false, draft = '', attached =
 }
 
 describe('a chat that was removed', () => {
-  test('says so after a moment and leads back to the list', async () => {
+  beforeEach(() => void jest.useFakeTimers())
+  afterEach(() => void jest.useRealTimers())
+  const gone = 'This chat no longer exists'
+
+  test('says so after a while and leads back to the list', () => {
     const p = phone({ removed: true, state: { link: 'stale' } })
-    expect(p.says('This chat no longer exists')).toBe(false)
-    await wait(2100)
+    jest.advanceTimersByTime(9000)
     p.flush()
-    expect(p.says('This chat no longer exists')).toBe(true)
+    expect(p.says(gone)).toBe(false)
+    jest.advanceTimersByTime(1100)
+    p.flush()
+    expect(p.says(gone)).toBe(true)
     expect(p.names()).not.toContain('Send')
+    expect(p.names()).not.toContain('Copy message')
     p.tap('Back to chats')
     expect(p.calls.back).toHaveBeenCalledTimes(1)
+  })
+
+  test('a chat that is not in the list yet but answers is not removed', () => {
+    const p = phone({ removed: true })
+    jest.advanceTimersByTime(60_000)
+    p.flush()
+    expect(p.says(gone)).toBe(false)
+  })
+
+  test('a chat that comes back while waiting starts the wait again', () => {
+    const p = phone({ removed: true, state: { link: 'stale' } })
+    jest.advanceTimersByTime(9000)
+    p.set({ link: 'live' })
+    p.set({ link: 'stale' })
+    jest.advanceTimersByTime(9000)
+    p.flush()
+    expect(p.says(gone)).toBe(false)
+  })
+
+  test('keeps the message that was not sent within reach', () => {
+    const p = phone({ removed: true, state: { link: 'stale' }, draft: 'half a message' })
+    jest.advanceTimersByTime(10_100)
+    p.flush()
+    expect(p.says('half a message')).toBe(true)
+    p.tap('Copy message')
+    expect(p.calls.copy.mock.calls).toEqual([['half a message']])
+    expect(p.names()).toContain('Copied')
   })
 })
 

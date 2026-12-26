@@ -17,7 +17,7 @@ import { color, INPUT_MAX_HEIGHT, radius, space, TOUCH, type } from './theme'
 const PILL_HEIGHT = 52
 const PILL_GAP = 6
 
-function Measured({ children }: { children: ReactNode }) {
+export function Measured({ children }: { children: ReactNode }) {
   const { ref, size } = useViewSize()
   useLayoutEffect(() => {
     if (size) setComposerHeight(size.height)
