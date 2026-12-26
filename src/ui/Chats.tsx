@@ -6,7 +6,7 @@ import { commandOf } from '../core/ask'
 import type { Connection, Link, PendingRequest, Project, Server, Session } from '../core/contract'
 import { DEMO_SERVER } from '../core/demo'
 import { dashboardUrl } from '../core/newchat'
-import { Avatar, Banner, BottomFade, DemoMark, IconButton, LiveCapsule, NextCapsule, PillButton, SectionLabel, Tag, TOP_INSET, TopItems, useRowFill } from './kit'
+import { Avatar, Banner, BottomFade, DemoMark, IconButton, LiveCapsule, NextCapsule, PillButton, SectionLabel, Tag, TITLE_INSET, TopItems, useRowFill } from './kit'
 import { listOrder, needsYou, nextWaiting, stateOf, type ChatInfo } from './next'
 import { openLink } from './rows/actions'
 import { techGlyph, weight } from './rows/tokens'
@@ -265,7 +265,7 @@ export function Chats({ connection, server, onOpen, onNewChat, onSettings, onLea
       <List
         dataSource={source}
         renderers={renderers}
-        contentPadding={{ top: safe.top + TOP_INSET, bottom: BOTTOM_INSET, left: safe.left, right: safe.right }}
+        contentPadding={{ top: safe.top + TITLE_INSET, bottom: BOTTOM_INSET, left: safe.left, right: safe.right }}
         layout={{ flex: 1 }}
       />
       <TopItems screen="other">

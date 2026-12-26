@@ -4,7 +4,7 @@ import { useNavigation } from 'nitro-ui-navigation'
 import { ScrollView, ScrollViewContent, Text, TextInput, useKeyboardInset, useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import type { Connection, Project } from '../core/contract'
 import { findProjects, loginFor, loginName, projectName, projectsInOrder, type NewChat as Creator } from '../core/newchat'
-import { Avatar, BottomFade, Field, Group, GroupRow, IconButton, LiveCapsule, PillButton, SectionLabel, TOP_INSET, TopItems } from './kit'
+import { Avatar, BottomFade, Field, Group, GroupRow, IconButton, LiveCapsule, PillButton, SectionLabel, TITLE_INSET, TopItems } from './kit'
 import { Press } from './rows/parts'
 import { color, radius, space, TOUCH, type } from './theme'
 
@@ -70,7 +70,7 @@ export function NewChat({ connection, creator, onOpen }: { connection: Connectio
     <View style={{ background: color.bg }} layout={{ flex: 1, paddingBottom: inset }}>
       <View layout={{ flex: 1 }}>
         <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never">
-          <ScrollViewContent layout={{ paddingTop: safe.top + TOP_INSET, paddingLeft: safe.left + space.md, paddingRight: safe.right + space.md, paddingBottom: 150 }}>
+          <ScrollViewContent layout={{ paddingTop: safe.top + TITLE_INSET, paddingLeft: safe.left + space.md, paddingRight: safe.right + space.md, paddingBottom: 150 }}>
             <Accessible label="New chat" role="header">
               <Text {...type.display} color={color.text} layout={{ paddingHorizontal: space.xs, paddingBottom: space.lg }}>New chat</Text>
             </Accessible>
@@ -81,7 +81,7 @@ export function NewChat({ connection, creator, onOpen }: { connection: Connectio
                 defaultValue={creator.draft()}
                 onTextChanged={(change) => creator.setDraft(change.text)}
                 style={{ background: 'transparent' }}
-                layout={{ height: 90 }}
+                layout={{ height: 90, paddingVertical: space.md }}
               />
             </View>
             <SectionLabel title="Project" inset={space.sm} />

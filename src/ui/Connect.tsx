@@ -2,13 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { Accessible } from 'app-bdchrome'
 import { RichText } from 'app-bdtext'
 import { Platform } from 'nitro-ui-core'
-import { Image, Keyboard, ScrollView, ScrollViewContent, Text, useKeyboardInset, useSafeAreaInsets, View } from 'nitro-ui-renderer'
-import mark from '../assets/mark.png'
+import { Keyboard, ScrollView, ScrollViewContent, Text, useKeyboardInset, useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import { ASK_GAP_MS } from '../core/ask'
 import { pair } from '../core/client'
 import type { Ports, Server } from '../core/contract'
 import type { PairLink } from '../core/link'
-import { Field, PillButton } from './kit'
+import { Field, Logo, PillButton } from './kit'
 import { color, space, type } from './theme'
 
 function useFresh(guarded: boolean) {
@@ -119,7 +118,7 @@ export function Connect({ ports, unpaired, known = '', link = null, onPaired, on
         <ScrollViewContent layout={{ paddingTop: 120, paddingBottom: space.xl, paddingLeft: safe.left + space.xl, paddingRight: safe.right + space.xl }}>
           <View layout={{ alignSelf: 'flex-start' }}>
             <Accessible label="Beast Dash" role="image">
-              <Image image={mark} resizeMode="cover" style={{ cornerRadius: 18 }} layout={{ width: 72, height: 72 }} />
+              <Logo size={72} corner={18} />
             </Accessible>
           </View>
           <Accessible label="Connect to Beast Dash" role="header">

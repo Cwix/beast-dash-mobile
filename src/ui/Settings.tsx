@@ -6,7 +6,7 @@ import { ScrollView, ScrollViewContent, Text, useSafeAreaInsets, View } from 'ni
 import type { Connection, Server } from '../core/contract'
 import { dashboardUrl } from '../core/newchat'
 import type { PushController } from '../core/push'
-import { Group, GroupRow, IconButton, LinkState, PillButton, TOP_INSET, TopItems } from './kit'
+import { Group, GroupRow, IconButton, LinkState, PillButton, TITLE_INSET, TopItems } from './kit'
 import { openLink } from './rows/actions'
 import { color, radius, space, type } from './theme'
 
@@ -47,7 +47,7 @@ export function Settings({ server, connection, appVersion, push, disconnect, onL
   return (
     <View style={{ background: color.bg }} layout={{ flex: 1 }}>
       <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never">
-        <ScrollViewContent layout={{ paddingTop: safe.top + TOP_INSET, paddingLeft: safe.left + space.md, paddingRight: safe.right + space.md, paddingBottom: space.xl }}>
+        <ScrollViewContent layout={{ paddingTop: safe.top + TITLE_INSET, paddingLeft: safe.left + space.md, paddingRight: safe.right + space.md, paddingBottom: space.xl }}>
           <Accessible label="Settings" role="header">
             <Text {...type.display} color={color.text} layout={{ paddingHorizontal: space.xs, paddingBottom: space.lg }}>Settings</Text>
           </Accessible>

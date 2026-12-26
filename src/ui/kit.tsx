@@ -22,6 +22,7 @@ type Layout = ViewProps['layout']
 const android = Platform.OS === 'android'
 
 export const TOP_INSET = TOUCH + 14
+export const TITLE_INSET = TOP_INSET + 16
 
 const glassSupported = isLiquidGlassSupported && !BDChrome.reduceTransparency()
 const shadows = !android || BDChrome.osVersion() >= 31
@@ -262,12 +263,20 @@ export function TitleCapsule({ title, project, link, savedAt, onPress }: { title
   )
 }
 
+export function Logo({ size, corner }: { size: number; corner: number }) {
+  return (
+    <View style={{ cornerRadius: corner }} layout={{ width: size, height: size, overflow: 'hidden' }}>
+      <Image image={mark} resizeMode="cover" layout={{ width: size, height: size }} />
+    </View>
+  )
+}
+
 export function LiveCapsule({ link, savedAt, mark: marked }: { link: Link; savedAt: number | null; mark?: boolean }) {
   const { words, spoken, blocked, dot } = linkLook(link, savedAt)
   return (
     <Accessible label={spoken} role="text" style={{ cornerRadius: cornerOf('capsule') }}>
       <Float shape="capsule" layout={{ gap: space.sm, paddingLeft: marked ? 9 : 14, paddingRight: 14 }}>
-        {marked && <Image image={mark} resizeMode="cover" style={{ cornerRadius: 8 }} layout={{ width: 26, height: 26 }} />}
+        {marked && <Logo size={26} corner={8} />}
         <LinkDot link={link} tint={dot} size={7} />
         <Text {...type.callout} fontWeight={weight('semibold')} color={blocked ? color.red : color.text} numberOfLines={1}>{words}</Text>
       </Float>
@@ -388,7 +397,7 @@ export function Field({ variant = 'card', icon, placeholder, defaultValue, multi
           isUserInteractionEnabled={!disabled}
           onTextChanged={(change) => onTextChanged(change.text)}
           style={{ background: 'transparent' }}
-          layout={{ flex: 1, height: (multiline ? 72 : height) - 2 }}
+          layout={{ flex: 1, height: (multiline ? 72 : height) - 2, paddingVertical: multiline ? space.md : 0 }}
         />
       </View>
       {error ? <Text {...type.sub} color={color.red} layout={{ paddingHorizontal: space.xs }}>{error}</Text> : null}

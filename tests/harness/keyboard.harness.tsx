@@ -177,7 +177,7 @@ describe('keyboard', () => {
     await waitFor(() => expect(inset).toBeGreaterThan(0), { timeout: KEYBOARD_TIMEOUT })
     Keyboard.dismiss()
     await waitFor(() => expect(inset).toBe(0), { timeout: KEYBOARD_TIMEOUT })
-  })
+  }, TIMEOUT)
 
   it('opens with the saved draft and takes back text the outbox returns', async () => {
     const { outbox, input } = await mount('harness-draft')
@@ -228,14 +228,12 @@ describe('the chat under a floating composer', () => {
   }, TIMEOUT)
 
   it('jumps to the latest row from higher up', async () => {
-    await openScreen('harness-end', [...paras('p', 80), end])
-    screen.following = false
-    screen.update()
-    await wait(300)
+    await openScreen('harness-end', [...paras('p', 80), end], false)
     screen.rows = [...paras('p', 80), ...paras('n', 40), end]
     screen.update()
     await wait(500)
     expect(screen.following).toBe(false)
+    expect(frameOf('p0').y - frameOf('list').y).toBeCloseTo(screen.top, 0)
     screen.following = true
     screen.update()
     await wait(500)
