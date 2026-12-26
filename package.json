@@ -15,6 +15,7 @@
     "gate": "bun run check && scripts/android.sh harness && scripts/ios.sh harness && scripts/android.sh release && scripts/ios.sh release"
   },
   "dependencies": {
+    "app-bdmedia": "workspace:*",
     "nitro-ui-core": "0.8.0",
     "nitro-ui-renderer": "0.8.0",
     "nitro-ui-navigation": "0.8.0",

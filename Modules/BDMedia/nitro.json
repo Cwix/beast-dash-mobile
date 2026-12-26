@@ -1,0 +1,12 @@
+{
+  "environment": "bare",
+  "cxxNamespace": ["app", "bdmedia"],
+  "apple": {
+    "moduleName": "BDMedia"
+  },
+  "android": {
+    "namespace": ["app", "bdmedia"],
+    "cxxLibName": "BDMedia"
+  },
+  "ignorePaths": ["**/node_modules", "**/.build", "**/.swiftpm"]
+}

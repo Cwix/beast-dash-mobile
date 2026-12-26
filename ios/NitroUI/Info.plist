@@ -8,6 +8,10 @@
 	<string>Beast</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSCameraUsageDescription</key>
+	<string>Take a photo to attach it to a chat.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Record your voice to turn it into text in the message box.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
