@@ -563,7 +563,7 @@ index 0000000..958f737
 +  }
 +}
 diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridListView.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridListView.kt
-index 9450810..4257a66 100644
+index 9450810..8d8b9c2 100644
 --- a/android/src/main/java/com/margelo/nitro/renderer/HybridListView.kt
 +++ b/android/src/main/java/com/margelo/nitro/renderer/HybridListView.kt
 @@ -1,6 +1,7 @@
@@ -574,7 +574,23 @@ index 9450810..4257a66 100644
  import android.view.View
  import android.view.ViewGroup
  import androidx.recyclerview.widget.DefaultItemAnimator
-@@ -38,6 +39,10 @@ class HybridListView private constructor(
+@@ -20,7 +21,14 @@ class HybridListView private constructor(
+   override val nativeState: ViewState,
+ ) : HybridListViewSpec(), NativeView, ViewOperations by nativeState, AutoCloseable {
+   private val recyclerView = RecyclerView(shell.context)
+-  private val layoutManager = LinearLayoutManager(shell.context)
++  private val layoutManager = object : LinearLayoutManager(shell.context) {
++    // A text input looks for its neighbors when it gets the keyboard, and RecyclerView answers by
++    // scrolling the next row into view. Only focus that moves with keys needs that row.
++    override fun onFocusSearchFailed(focused: View, direction: Int, recycler: RecyclerView.Recycler, state: RecyclerView.State): View? {
++      if (shell.isInTouchMode) return null
++      return super.onFocusSearchFailed(focused, direction, recycler, state)
++    }
++  }
+   private val horizontal: Boolean get() = layoutManager.orientation == RecyclerView.HORIZONTAL
+   private var onScroll: Callback<(ScrollEvent) -> Unit>? = null
+   private var offsetX = 0L
+@@ -38,6 +46,10 @@ class HybridListView private constructor(
    private var anchorId: String? = null
    private var anchorAlignment = 0.0
    private var anchorPosition = RecyclerView.NO_POSITION
@@ -585,7 +601,7 @@ index 9450810..4257a66 100644
    private var pendingSnapshot: PendingSnapshot? = null
    private var snapshotCompletion: Callback<() -> Unit>? = null
    private var snapshotGeneration = 0L
-@@ -61,6 +66,7 @@ class HybridListView private constructor(
+@@ -61,6 +73,7 @@ class HybridListView private constructor(
      recyclerView.addOnScrollListener(object : RecyclerView.OnScrollListener() {
        override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
          if (newState == RecyclerView.SCROLL_STATE_IDLE) return
@@ -593,7 +609,7 @@ index 9450810..4257a66 100644
          anchorId = null
          anchorPosition = RecyclerView.NO_POSITION
        }
-@@ -69,6 +75,15 @@ class HybridListView private constructor(
+@@ -69,6 +82,15 @@ class HybridListView private constructor(
          updateScrollOffset(dx, dy)
        }
      })
@@ -609,7 +625,7 @@ index 9450810..4257a66 100644
      recyclerView.clipToPadding = false
      recyclerView.isVerticalScrollBarEnabled = true
      recyclerView.isHorizontalScrollBarEnabled = true
-@@ -228,6 +243,18 @@ class HybridListView private constructor(
+@@ -228,6 +250,18 @@ class HybridListView private constructor(
    private fun updateAnchorPosition() {
      val id = anchorId
      anchorPosition = if (id == null) RecyclerView.NO_POSITION else items.indexOfFirst { it.descriptor.id == id }
@@ -628,11 +644,14 @@ index 9450810..4257a66 100644
    }
  
    private fun positionMeasuredAnchor() {
-@@ -335,16 +362,24 @@ class HybridListView private constructor(
+@@ -335,19 +369,29 @@ class HybridListView private constructor(
        val crossAxisSize = crossAxisPixels.coerceAtLeast(0.0) / density
        val crossAxisChanged = appliedCrossAxisSize != crossAxisSize
        appliedCrossAxisSize = crossAxisSize
-+      val held = rowToHold()
++      val content = refreshLayout ?: recyclerView
++      // A scroll to a row requests a layout, and that layout schedules the next update.
++      val moves = pendingSnapshot != null || crossAxisChanged || content.isLayoutRequested || content.width != width || content.height != height
++      val held = if (moves) rowToHold() else null
 +      val heldId = if (held == null) RecyclerView.NO_ID else recyclerView.getChildItemId(held)
 +      val heldTop = if (held == null) 0 else layoutManager.getDecoratedTop(held) - recyclerView.paddingTop
        val snapshot = pendingSnapshot
@@ -645,7 +664,7 @@ index 9450810..4257a66 100644
 -      if (hasAnchor && layoutManager.findViewByPosition(anchorPosition) == null) {
 +      // An offscreen self-sizing cell must be attached before its alignment is known. Rows that grow
 +      // above the last one can push it out of the viewport in this layout, so it starts from there.
-+      if (hasAnchor && (isAnchoredToEnd || layoutManager.findViewByPosition(anchorPosition) == null)) {
++      if (hasAnchor && ((moves && isAnchoredToEnd) || layoutManager.findViewByPosition(anchorPosition) == null)) {
          layoutManager.scrollToPositionWithOffset(anchorPosition, 0)
        }
 +      if (heldId != RecyclerView.NO_ID) {
@@ -654,7 +673,10 @@ index 9450810..4257a66 100644
 +      }
        val widthSpec = View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY)
        val heightSpec = View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)
-       val content = refreshLayout ?: recyclerView
+-      val content = refreshLayout ?: recyclerView
+       content.measure(widthSpec, heightSpec)
+       content.layout(0, 0, width, height)
+       // Take in what the layout moved before aligning the anchor, which scrolls from there.
 diff --git a/android/src/main/java/com/margelo/nitro/renderer/ViewState.kt b/android/src/main/java/com/margelo/nitro/renderer/ViewState.kt
 index 79f24a6..4b0b30d 100644
 --- a/android/src/main/java/com/margelo/nitro/renderer/ViewState.kt
