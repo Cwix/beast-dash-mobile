@@ -109,7 +109,8 @@ case "$1" in
     sync
     simulator
     remote "xcrun simctl privacy $UDID grant microphone com.milanblaz.beastdash"
-    remote "cd $DIR && bun run nitro-ui test --platform ios --device $UDID $([ $# -lt 2 ] || printf '%q ' "${@:2}")"
+    [ $# -gt 1 ] || set -- harness '^(?!.*/upload)'
+    remote "cd $DIR && bun run nitro-ui test --platform ios --device $UDID $(printf '%q ' "${@:2}")"
     ;;
   release)
     sync

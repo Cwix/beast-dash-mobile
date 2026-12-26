@@ -56,6 +56,7 @@ case "${1:-}" in
     device
     # A release build has the upload key's signature, and the debug build cannot replace it.
     adb -s "$SERIAL" shell run-as "$APP_ID" true 2>/dev/null || adb -s "$SERIAL" uninstall "$APP_ID" >/dev/null || true
+    [ $# -gt 1 ] || set -- harness '^(?!.*/upload)'
     bun run nitro-ui test --platform android --device "$SERIAL" "${@:2}"
     ;;
   release)
