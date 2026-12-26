@@ -133,7 +133,7 @@ export function Connect({ ports, unpaired, known = '', link = null, onPaired, on
               variant="connect"
               icon="globe"
               placeholder="Address"
-              defaultValue={address.current}
+              defaultValue={link?.address ?? known}
               disabled={busy}
               onTextChanged={(text) => {
                 address.current = text
@@ -145,7 +145,7 @@ export function Connect({ ports, unpaired, known = '', link = null, onPaired, on
               variant="connect"
               icon="key"
               placeholder="Pairing code"
-              defaultValue={code.current}
+              defaultValue={link?.code ?? ''}
               disabled={busy}
               onTextChanged={(text) => {
                 code.current = text
