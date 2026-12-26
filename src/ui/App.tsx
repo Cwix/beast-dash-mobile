@@ -25,7 +25,7 @@ import { Connect } from './Connect'
 import { KeyboardInset } from './KeyboardInset'
 import { NewChat } from './NewChat'
 import { Settings } from './Settings'
-import { color, space } from './theme'
+import { color, radius, space } from './theme'
 
 const APP_VERSION = '0.3.0'
 
@@ -188,19 +188,23 @@ function ChatRoute({ store, server, device, onLeaveDemo, name }: Screen & { name
 
 function MenuRoute({ store, server, device, name }: Screen & { name: string }) {
   const navigation = useNavigation<StackNavigationProp<Routes>>()
+  const state = useSyncExternalStore(store.connection.subscribe, store.connection.state)
   const sessions = useSyncExternalStore(store.connection.subscribe, store.connection.sessions)
   const link = useSyncExternalStore(store.connection.subscribe, store.connection.link)
+  const savedAt = useSyncExternalStore(store.connection.subscribe, store.connection.savedAt)
   const { chat } = store.chatOf(name, server)
   const { turns } = useSyncExternalStore(chat.subscribe, chat.state)
   const inset = useKeyboardInset()
   const session = sessions.find((s) => s.name === name) ?? { name }
   return (
-    <View style={{ background: color.bg }} layout={{ flex: 1, paddingTop: space.md, paddingBottom: inset }}>
+    <View style={{ background: color.bg2 }} layout={{ flex: 1, paddingTop: space.md, paddingBottom: inset }}>
       <ChatMenu
         server={server}
         session={session}
+        projects={state?.projects}
         turns={turns}
         link={link}
+        savedAt={savedAt}
         write={store.write}
         copy={device.copy}
         onClose={navigation.goBack}
@@ -226,7 +230,7 @@ function ChatsRoute({ store, server, onLeaveDemo }: Screen) {
 function NewChatRoute({ store }: Screen) {
   const navigation = useNavigation<StackNavigationProp<Routes>>()
   return (
-    <KeyboardInset keyboard={false}>
+    <KeyboardInset edge keyboard={false}>
       <NewChat connection={store.connection} creator={store.newChat} onOpen={(name) => navigation.replace('Chat', { name })} />
     </KeyboardInset>
   )
@@ -330,22 +334,22 @@ function Root({ device, navigation, onDisconnected, onDemo, onLeaveDemo }: {
       }}
       onStateChange={track}
     >
-      <Stack.Navigator screenOptions={{ headerTintColor: color.text }}>
-        <Stack.Screen name="Chats" options={{ title: 'Chats' }}>
+      <Stack.Navigator screenOptions={{ headerShown: false }}>
+        <Stack.Screen name="Chats">
           {() => <ChatsRoute {...screen} />}
         </Stack.Screen>
-        <Stack.Screen name="Chat" options={{ title: 'Chat' }}>
+        <Stack.Screen name="Chat">
           {({ route }) => <ChatRoute key={route.params.name} {...screen} name={route.params.name} />}
         </Stack.Screen>
-        <Stack.Screen name="Menu" options={{ headerShown: false, presentation: 'modal', sheetAllowedDetents: [0.5, 1] }}>
+        <Stack.Screen name="Menu" options={{ presentation: 'modal', sheetAllowedDetents: [0.5, 1], sheetGrabberVisible: true, sheetCornerRadius: radius.sheet }}>
           {({ route }) => <MenuRoute {...screen} name={route.params.name} />}
         </Stack.Screen>
-        <Stack.Screen name="NewChat" options={{ title: 'New chat' }}>
+        <Stack.Screen name="NewChat">
           {() => <NewChatRoute {...screen} />}
         </Stack.Screen>
-        <Stack.Screen name="Settings" options={{ title: 'Settings' }}>
+        <Stack.Screen name="Settings">
           {() => (
-            <KeyboardInset keyboard={false}>
+            <KeyboardInset edge keyboard={false}>
               <Settings server={server} connection={store.connection} appVersion={APP_VERSION} push={device.push} disconnect={forget} onLeaveDemo={leaveDemo} />
             </KeyboardInset>
           )}

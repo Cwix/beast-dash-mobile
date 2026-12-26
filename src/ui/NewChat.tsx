@@ -70,7 +70,7 @@ export function NewChat({ connection, creator, onOpen }: { connection: Connectio
     <View style={{ background: color.bg }} layout={{ flex: 1, paddingBottom: inset }}>
       <View layout={{ flex: 1 }}>
         <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never">
-          <ScrollViewContent layout={{ paddingTop: safe.top + TOP_INSET, paddingHorizontal: space.md, paddingBottom: 150 }}>
+          <ScrollViewContent layout={{ paddingTop: safe.top + TOP_INSET, paddingLeft: safe.left + space.md, paddingRight: safe.right + space.md, paddingBottom: 150 }}>
             <Accessible label="New chat" role="header">
               <Text {...type.display} color={color.text} layout={{ paddingHorizontal: space.xs, paddingBottom: space.lg }}>New chat</Text>
             </Accessible>
@@ -154,7 +154,7 @@ export function NewChat({ connection, creator, onOpen }: { connection: Connectio
           <LiveCapsule link={link} savedAt={savedAt} />
         </TopItems>
         <BottomFade />
-        <View layout={{ position: 'absolute', left: space.md, right: space.md, bottom: space.sm, gap: space.sm }}>
+        <View layout={{ position: 'absolute', left: safe.left + space.md, right: safe.right + space.md, bottom: space.sm, gap: space.sm }}>
           {failure !== null && (
             <Text {...type.sub} color={unconfirmed ? color.amber : color.red} layout={{ paddingHorizontal: space.xs }}>{failure}</Text>
           )}

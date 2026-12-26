@@ -77,6 +77,19 @@ describe('back', () => {
     expect(navigation.canGoBack()).toBe(false)
   })
 
+  it('leaves a way back to the list after a push opens a chat', async () => {
+    const navigation = createNavigationContainerRef<Routes>()
+    await render(<App device={deviceWith(server)} navigation={navigation} />)
+    await waitFor(() => expect(navigation.isReady()).toBe(true))
+    navigation.navigate('Settings')
+    await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('Settings'))
+    navigation.reset({ index: 1, routes: [{ name: 'Chats' }, { name: 'Chat', params: { name: 'pushed' } }] })
+    await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('Chat'))
+    navigation.goBack()
+    await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('Chats'))
+    expect(navigation.canGoBack()).toBe(false)
+  })
+
   it('keeps the list order when states change', () => {
     const sessions = (state: 'idle' | 'permission'): Session[] => [
       { name: 'a', claude: { state: 'idle' } },

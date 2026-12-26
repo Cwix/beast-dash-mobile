@@ -1,6 +1,9 @@
 <resources>
   <style name="NitroUITheme" parent="Theme.Material3.Dark.NoActionBar">
     <item name="android:windowBackground">@color/background</item>
+    <item name="android:colorBackground">@color/sheet</item>
+    <item name="android:colorControlActivated">@color/accent</item>
+    <item name="android:textColorHighlight">@color/selection</item>
     <item name="android:windowLightStatusBar">false</item>
     <item name="android:windowLightNavigationBar">false</item>
   </style>
