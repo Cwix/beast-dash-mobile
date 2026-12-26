@@ -1,0 +1,275 @@
+import { afterEach, describe, expect, mock, test } from 'bun:test'
+import { realpathSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import type { ReactNode } from 'react'
+import { ASK_GAP_MS, asksOf, createAsks } from '../src/core/ask'
+import type { Link, PendingAsk, PendingRequest } from '../src/core/contract'
+import type { WriteOutcome } from '../src/core/outbox'
+import type { RowActions } from '../src/ui/rows/actions'
+
+type Node = { type: string; props: Record<string, any>; children: Node[] }
+
+class Recognizer {
+  onTap?: () => void
+}
+
+const haptic = mock((_: string) => {})
+
+mock.module('nitro-ui-core', () => ({ Platform: { OS: 'ios' } }))
+mock.module('nitro-ui-glass', () => ({ isLiquidGlassSupported: false, LiquidGlassContainerView: 'View', LiquidGlassView: 'View' }))
+mock.module('nitro-links', () => ({ Linking: {} }))
+mock.module('app-bdtext', () => ({ RichText: 'RichText' }))
+mock.module('app-bdchrome', () => ({
+  Accessible: 'Accessible', Spinner: 'Spinner',
+  BDChrome: { osVersion: () => 26, fontScale: () => 1, reduceMotion: () => false, reduceTransparency: () => false, haptic },
+}))
+mock.module('nitro-ui-renderer/hybrids', () => ({ ImageLoader: class {} }))
+mock.module('nitro-ui-renderer', () => ({
+  AnimationCurve: {}, GestureRecognizerState: {}, Keyboard: {}, ListDataSource: class {},
+  Image: 'Image', List: 'List', ScrollView: 'ScrollView', ScrollViewContent: 'ScrollViewContent', Text: 'Text', TextInput: 'TextInput', View: 'View',
+  LongPressGestureRecognizer: class {}, TapGestureRecognizer: Recognizer,
+  useKeyboardInset: () => 0, useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+}))
+
+const { Ask } = await import('../src/ui/rows/Ask')
+const fromRenderer = createRequire(realpathSync(new URL('../node_modules/nitro-ui-renderer/package.json', import.meta.url).pathname))
+const createReconciler = fromRenderer('react-reconciler')
+
+const put = (parent: Node, child: Node, before?: Node) => {
+  const others = parent.children.filter(node => node !== child)
+  others.splice(before ? others.indexOf(before) : others.length, 0, child)
+  parent.children = others
+}
+const drop = (parent: Node, child: Node) => {
+  parent.children = parent.children.filter(node => node !== child)
+}
+const nothing = () => {}
+const reconciler = createReconciler({
+  supportsMutation: true, supportsMicrotasks: true, isPrimaryRenderer: true, noTimeout: -1, NotPendingTransition: null, HostTransitionContext: { $$typeof: Symbol.for('react.context'), _currentValue: null, _currentValue2: null },
+  createInstance: (type: string, props: Node['props']): Node => ({ type, props, children: [] }),
+  shouldSetTextContent: (type: string) => type === 'Text',
+  appendInitialChild: put, appendChild: put, appendChildToContainer: put, insertBefore: put, insertInContainerBefore: put,
+  removeChild: drop, removeChildFromContainer: drop,
+  clearContainer: (root: Node) => { root.children = [] },
+  commitUpdate: (node: Node, _type: string, _before: unknown, props: Node['props']) => { node.props = props },
+  finalizeInitialChildren: () => false, getRootHostContext: () => ({}), getChildHostContext: (parent: unknown) => parent, getPublicInstance: (node: Node) => node,
+  prepareForCommit: () => null, resetAfterCommit: nothing, detachDeletedInstance: nothing, preparePortalMount: nothing,
+  scheduleTimeout: setTimeout, cancelTimeout: clearTimeout, scheduleMicrotask: queueMicrotask,
+  setCurrentUpdatePriority: nothing, getCurrentUpdatePriority: () => 32, resolveUpdatePriority: () => 32,
+  shouldAttemptEagerTransition: () => false, trackSchedulerEvent: nothing, resolveEventTimeStamp: () => -1.1, resolveEventType: () => null, requestPostPaintCallback: nothing,
+  maySuspendCommit: () => false, preloadInstance: () => true, startSuspendingCommit: nothing, suspendInstance: nothing, waitForCommitToBeReady: () => null,
+})
+
+const every = (node: Node): Node[] => [node, ...node.children.flatMap(every)]
+const wait = (ms = 0) => new Promise(resolve => setTimeout(resolve, ms))
+const gap = () => wait(ASK_GAP_MS + 40)
+
+const open: (() => void)[] = []
+afterEach(() => {
+  for (const close of open.splice(0)) close()
+  haptic.mockClear()
+})
+
+function screen() {
+  const root: Node = { type: 'root', props: {}, children: [] }
+  const fiber = reconciler.createContainer(root, 1, null, false, null, '', console.error, console.error, console.error, null)
+  const show = (element: ReactNode) => {
+    reconciler.updateContainerSync(element, fiber, null, null)
+    reconciler.flushSyncWork()
+    reconciler.flushPassiveEffects()
+  }
+  open.push(() => show(null))
+  const nodes = () => every(root)
+  const named = (label: string) => nodes().find(node => node.type === 'Accessible' && node.props.label === label)
+  const tapsOf = (label: string) => every(named(label)!).flatMap(node => (node.props.gestureRecognizers ?? []) as Recognizer[]).filter(one => one instanceof Recognizer)
+  return {
+    show, named, tapsOf,
+    tap: (label: string) => { for (const one of tapsOf(label)) one.onTap?.() },
+    type: (placeholder: string, text: string) => nodes().find(node => node.type === 'TextInput' && node.props.placeholder === placeholder)!.props.onTextChanged({ text }),
+    says: (text: string) => nodes().some(node => node.type === 'Text' && node.props.children === text),
+    buttons: () => nodes().filter(node => node.type === 'Accessible' && node.props.role === 'button').map(node => node.props.label),
+  }
+}
+
+const S = 'claude-demo'
+const OK: WriteOutcome = { kind: 'ok', reply: { ok: true } }
+const LOST: WriteOutcome = { kind: 'unconfirmed', error: 'Not confirmed' }
+const permission = (rid: string, command = 'ls -la'): PendingRequest => ({ rid, kind: 'permission', tool: 'Bash', input: { command }, at: Date.now() })
+const question = (rid: string, count = 1): PendingRequest => ({
+  rid, kind: 'question', tool: 'AskUserQuestion', at: Date.now(),
+  questions: Array.from({ length: count }, (_, i) => ({ question: `Which ${i}?`, options: [{ label: `Red ${i}` }, { label: `Blue ${i}` }] })),
+})
+
+function phone(...requests: PendingRequest[]) {
+  const writes: Record<string, unknown>[] = []
+  const answers: (WriteOutcome | Promise<WriteOutcome>)[] = []
+  const net = { link: 'live' as Link }
+  const core = createAsks({
+    ports: { now: Date.now },
+    write: async (_, body) => {
+      writes.push(body)
+      return answers.shift() ?? OK
+    },
+    link: () => net.link,
+  })
+  const view = screen()
+  const asks = {
+    draft: (rid: string) => core.draft(S, rid),
+    setDraft: (rid: string, draft: ReturnType<typeof core.draft>) => core.setDraft(S, rid, draft),
+    answer: (rid: string, ...rest: [any, any?, any?]) => core.answer(S, rid, ...rest),
+    openInBrowser: nothing,
+  }
+  const draw = (ask: PendingAsk, enabled = net.link === 'live') => view.show(<Ask data={{ ask, enabled }} asks={asks} actions={{} as RowActions} />)
+  const put = (...pending: PendingRequest[]) => {
+    const cards = asksOf(S, pending)
+    core.set(S, cards)
+    draw(cards[0]!)
+    return cards[0]!
+  }
+  return { ...view, writes, answers, net, core, draw, put, first: put(...requests) }
+}
+
+describe('one tap sends one answer to the request on the card', () => {
+  test('Allow is left of Deny, and a double tap sends once', async () => {
+    const p = phone(permission('r1'))
+    await gap()
+    expect(p.buttons()).toEqual(['Allow', 'Deny'])
+    const [allow] = p.tapsOf('Allow')
+    const [deny] = p.tapsOf('Deny')
+    allow!.onTap!()
+    allow!.onTap!()
+    deny!.onTap!()
+    await wait(20)
+    expect(p.writes).toEqual([{ session: S, rid: 'r1', decision: 'allow' }])
+    expect(p.says('Answered')).toBe(true)
+    expect(p.buttons()).toEqual([])
+  })
+
+  test('the tapped button says Sending and nothing can be tapped until the answer is known', async () => {
+    const p = phone(permission('r2'))
+    const reply = Promise.withResolvers<WriteOutcome>()
+    p.answers.push(reply.promise)
+    await gap()
+    p.type('Message with Deny (optional)', 'use the other folder')
+    await wait(20)
+    const [deny] = p.tapsOf('Deny')
+    deny!.onTap!()
+    deny!.onTap!()
+    await wait(20)
+    expect(p.says('Already answered')).toBe(false)
+    expect(p.buttons()).toEqual(['Allow', 'Sending…'])
+    expect([...p.tapsOf('Allow'), ...p.tapsOf('Sending…')]).toEqual([])
+    expect(haptic).not.toHaveBeenCalledWith('success')
+    reply.resolve(OK)
+    await wait(20)
+    expect(haptic).toHaveBeenCalledWith('success')
+    expect(p.writes).toEqual([{ session: S, rid: 'r2', decision: 'deny', message: 'use the other folder' }])
+  })
+
+  test('a lost answer shows why and opens the buttons again', async () => {
+    const p = phone(permission('r3'))
+    p.answers.push(LOST)
+    await gap()
+    p.tap('Allow')
+    await wait(20)
+    expect(p.says('Not confirmed')).toBe(true)
+    p.tap('Allow')
+    await wait(20)
+    expect(p.writes).toHaveLength(2)
+    expect(p.says('Answered')).toBe(true)
+  })
+
+  test('a card answered on another device closes and sends nothing', async () => {
+    const p = phone(permission('r4'))
+    await gap()
+    p.core.set(S, [])
+    p.tap('Allow')
+    await wait(20)
+    expect(p.writes).toEqual([])
+    expect(p.says('This request is not open any more')).toBe(true)
+    expect(p.tapsOf('Allow')).toEqual([])
+    expect(p.named('Allow')!.props.disabled).toBe(true)
+  })
+})
+
+describe('a card that may not send has no live buttons', () => {
+  test('for the first moment after it appears and after its request changes', async () => {
+    const p = phone(permission('r5'))
+    expect([...p.tapsOf('Allow'), ...p.tapsOf('Deny')]).toEqual([])
+    await gap()
+    const [old] = p.tapsOf('Allow')
+    p.put(permission('r5', 'rm -rf build'))
+    expect(p.tapsOf('Allow')).toEqual([])
+    expect(p.named('Allow')!.props.disabled).toBe(true)
+    old!.onTap?.()
+    await wait(20)
+    expect(p.writes).toEqual([])
+    await gap()
+    expect(p.tapsOf('Allow')).toHaveLength(1)
+  })
+
+  test('a finger on the old request never answers the new one', async () => {
+    const p = phone(permission('r6'))
+    await gap()
+    const [old] = p.tapsOf('Allow')
+    p.put(permission('r7', 'rm -rf build'))
+    await gap()
+    old!.onTap?.()
+    await wait(20)
+    expect(p.writes).toEqual([])
+  })
+
+  test('while offline or not paired, with the command still readable', async () => {
+    const p = phone(permission('r8'))
+    await gap()
+    for (const link of ['offline', 'unpaired'] as const) {
+      const [late] = p.tapsOf('Allow')
+      p.net.link = link
+      late!.onTap!()
+      await wait(20)
+      p.draw(p.first)
+      expect([...p.tapsOf('Allow'), ...p.tapsOf('Deny')]).toEqual([])
+      expect(p.says('Still connecting, try again in a moment')).toBe(true)
+      p.net.link = 'live'
+      p.draw(p.first)
+      expect(p.tapsOf('Allow')).toHaveLength(1)
+    }
+    expect(p.writes).toEqual([])
+  })
+})
+
+describe('questions', () => {
+  test('one question sends on the first option tapped, once', async () => {
+    const p = phone(question('q1'))
+    expect(p.tapsOf('Red 0')).toEqual([])
+    await gap()
+    const [red] = p.tapsOf('Red 0')
+    const [blue] = p.tapsOf('Blue 0')
+    red!.onTap!()
+    blue!.onTap!()
+    await wait(20)
+    expect(p.writes).toEqual([{ session: S, rid: 'q1', decision: 'allow', answers: { 'Which 0?': 'Red 0' } }])
+  })
+
+  test('several questions wait for all answers and for Send', async () => {
+    const p = phone(question('q2', 2))
+    await gap()
+    p.tap('Red 0')
+    await wait(20)
+    expect(p.tapsOf('Send answers')).toEqual([])
+    p.tap('Blue 1')
+    await wait(20)
+    expect(p.writes).toEqual([])
+    p.tap('Send answers')
+    await wait(20)
+    expect(p.writes).toEqual([{ session: S, rid: 'q2', decision: 'allow', answers: { 'Which 0?': 'Red 0', 'Which 1?': 'Blue 1' } }])
+  })
+})
+
+test('a permission warns once, also when its row is drawn again', async () => {
+  const p = phone(permission('w1'))
+  p.show(null)
+  p.draw(p.first)
+  await wait()
+  expect(haptic.mock.calls).toEqual([['warning']])
+})
