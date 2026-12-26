@@ -1,0 +1,535 @@
+import { Children, createContext, isValidElement, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
+import { Accessible, BDChrome, Spinner } from 'app-bdchrome'
+import { RichText } from 'app-bdtext'
+import { Platform } from 'nitro-ui-core'
+import { isLiquidGlassSupported, LiquidGlassContainerView, LiquidGlassView } from 'nitro-ui-glass'
+import {
+  AnimationCurve, GestureRecognizerState, Image, LongPressGestureRecognizer, TapGestureRecognizer, Text, TextInput, useKeyboardInset, useSafeAreaInsets, View,
+  type TextInputRef, type ViewProps, type ViewRef, type ViewSpec,
+} from 'nitro-ui-renderer'
+import mark from '../assets/mark.png'
+import type { Link, Project } from '../core/contract'
+import { icons, type IconName } from './icons'
+import { Press } from './rows/parts'
+import { color, motion, orgColor, radius, space, stateColor, techGlyph, TOUCH, type, weight } from './rows/tokens'
+
+export { orgColor, techGlyph } from './rows/tokens'
+
+type Screen = 'chat' | 'other'
+type Shape = 'circle' | 'capsule' | 'composer'
+type Layout = ViewProps['layout']
+
+const android = Platform.OS === 'android'
+
+export const TOP_INSET = TOUCH + 14
+
+const glassSupported = isLiquidGlassSupported && !BDChrome.reduceTransparency()
+const shadows = !android || BDChrome.osVersion() >= 31
+
+let step: 0 | 1 | 2 | 3 = 0
+
+export function setGlassStep(next: 0 | 1 | 2 | 3) {
+  step = next
+}
+
+export function chromeMode(screen: Screen): 'glass' | 'solid' {
+  return glassSupported && (step < 2 || (step === 2 && screen === 'other')) ? 'glass' : 'solid'
+}
+
+const shadow = (alpha: number) => (shadows ? [{ offsetX: 0, offsetY: 8, blurRadius: 24, color: `rgba(0,0,0,${alpha})` }] : [])
+
+const channels = (hex: string) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16))
+
+const mix = (top: string, bottom: string, share: number) => {
+  const under = channels(bottom)
+  return `#${channels(top).map((value, i) => Math.round(value * share + under[i]! * (1 - share)).toString(16).padStart(2, '0')).join('')}`
+}
+
+const faded = (alpha: number) => `rgba(${channels(color.bg).join(',')},${alpha})`
+
+const cornerOf = (shape: Shape) => (shape === 'composer' ? radius.composer : android ? radius.input : TOUCH / 2)
+
+function usePress(onPress: (() => void) | undefined, scales: boolean) {
+  const tap = useMemo(() => new TapGestureRecognizer(), [])
+  const press = useMemo(() => {
+    const recognizer = new LongPressGestureRecognizer()
+    recognizer.minimumPressDuration = 0
+    recognizer.shouldRecognizeSimultaneouslyWith = () => true
+    recognizer.onLongPress = ({ state }, view) => {
+      if (state === GestureRecognizerState.Changed || (state === GestureRecognizerState.Began && BDChrome.reduceMotion())) return
+      const to = state === GestureRecognizerState.Began ? motion.pressScale : 1
+      view.animateSpring(motion.spring, motion.damping, () => view.setScale(to, to, 1)).startAnimation()
+    }
+    return recognizer
+  }, [])
+  tap.onTap = () => onPress?.()
+  if (!onPress) return []
+  return scales && !android ? [tap, press] : [tap]
+}
+
+export function Icon({ name, size, color: tint }: { name: IconName; size: number; color: string }) {
+  return <Image image={icons[android && name === 'back' ? 'arrow-left' : name]} resizeMode="contain" style={{ tintColor: tint }} layout={{ width: size, height: size }} />
+}
+
+export function Appear({ children }: { children: ReactNode }) {
+  const ref = useRef<ViewRef>(null)
+  useLayoutEffect(() => {
+    const view = ref.current
+    if (!view) return
+    view.opacity = 0
+    if (!BDChrome.reduceMotion()) view.setScale(motion.appearScale, motion.appearScale, 1)
+    const show = () => {
+      view.opacity = 1
+      view.setScale(1, 1, 1)
+    }
+    const animator = android ? view.animate(motion.appear, AnimationCurve.EaseOut, show) : view.animateSpring(motion.spring, motion.damping, show)
+    animator.startAnimation()
+  }, [])
+  return <View ref={ref}>{children}</View>
+}
+
+const TopScreen = createContext<Screen | null>(null)
+
+export function Float({ shape, children, layout, onPress }: { shape: Shape; children?: ReactNode; layout?: Layout; onPress?: () => void }) {
+  const screen = useContext(TopScreen)
+  const glass = screen ? chromeMode(screen) === 'glass' : step === 0 && chromeMode('chat') === 'glass'
+  const gestures = usePress(onPress, !glass)
+  const cornerRadius = cornerOf(shape)
+  const composer = shape === 'composer'
+  const content: Layout = {
+    minHeight: composer ? 52 : TOUCH,
+    ...(shape === 'circle' ? { width: TOUCH, height: TOUCH } : {}),
+    ...(composer ? {} : { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }),
+    ...layout,
+  }
+  return (
+    <View gestureRecognizers={gestures} style={{ cornerRadius, boxShadow: shadow(glass ? 0.35 : 0.45) }}>
+      {!glass ? (
+        <View style={{ background: color.surface2, borderColor: color.edge, cornerRadius }} layout={{ ...content, borderWidth: 1 }}>{children}</View>
+      ) : composer ? (
+        <View layout={content}>
+          <LiquidGlassView style={{ cornerRadius }} layout={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }} />
+          {children}
+        </View>
+      ) : (
+        <LiquidGlassView interactive={onPress !== undefined} style={{ cornerRadius }} layout={content}>{children}</LiquidGlassView>
+      )}
+    </View>
+  )
+}
+
+export function TopFade({ screen }: { screen: Screen }) {
+  const { top } = useSafeAreaInsets()
+  const height = top + 86
+  const alphas = chromeMode(screen) === 'glass' ? [0.97, 0.94, 0.72, 0] : [1, 1, 0.86, 0]
+  return (
+    <View
+      isUserInteractionEnabled={false}
+      style={{ background: { type: 'linear-gradient', colors: alphas.map(faded), locations: [0, top / height, (top + 52) / height, 1] } }}
+      layout={{ position: 'absolute', top: 0, left: 0, right: 0, height }}
+    />
+  )
+}
+
+export function BottomFade({ height = 150 }: { height?: 120 | 150 }) {
+  const [alpha, at] = height === 120 ? [0.9, 0.78] : [0.92, 0.72]
+  return (
+    <View
+      isUserInteractionEnabled={false}
+      style={{ background: { type: 'linear-gradient', colors: [faded(0), faded(alpha), faded(alpha)], locations: [0, at, 1] } }}
+      layout={{ position: 'absolute', bottom: 0, left: 0, right: 0, height }}
+    />
+  )
+}
+
+export function TopItems({ screen, children }: { screen: Screen; children: ReactNode }) {
+  const safe = useSafeAreaInsets()
+  const row: Layout = { position: 'absolute', top: safe.top + space.xs, left: safe.left + space.md, right: safe.right + space.md, flexDirection: 'row', alignItems: 'center', gap: space.sm }
+  return (
+    <TopScreen.Provider value={screen}>
+      <TopFade screen={screen} />
+      {chromeMode(screen) === 'glass' ? (
+        <LiquidGlassContainerView spacing={space.xs} layout={row}>{children}</LiquidGlassContainerView>
+      ) : (
+        <View layout={row}>{children}</View>
+      )}
+    </TopScreen.Provider>
+  )
+}
+
+export function IconButton({ icon, label, onPress, disabled }: { icon: IconName; label: string; onPress: () => void; disabled?: boolean }) {
+  return (
+    <Accessible label={label} role="button" disabled={disabled} ripple={color.ripple} style={{ cornerRadius: cornerOf('circle') }}>
+      <Float shape="circle" onPress={disabled ? undefined : onPress}>
+        <Icon name={icon} size={20} color={disabled ? color.off : color.text} />
+      </Float>
+    </Accessible>
+  )
+}
+
+const avatarSizes = { 36: { corner: 10, glyph: 13 }, 32: { corner: 9, glyph: 12 }, 28: { corner: 8, glyph: 11 } }
+
+export function Avatar({ project, size, state, live }: { project: Project | null | undefined; size: 36 | 32 | 28; state?: { word: string; tint: string }; live: boolean }) {
+  const tint = live ? orgColor(project?.org) : color.dim
+  const { corner, glyph } = avatarSizes[size]
+  const needsYou = live && (state?.tint === stateColor.permission || state?.tint === stateColor.needsYou)
+  return (
+    <View layout={{ width: size, height: size }}>
+      <View style={{ background: mix(tint, color.bg, 0.18), cornerRadius: corner }} layout={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+        <Text fontSize={glyph} fontWeight={weight('bold')} color={tint}>{techGlyph(project)}</Text>
+      </View>
+      {state && (
+        <View style={{ background: needsYou ? color.surface3 : color.surface, cornerRadius: radius.pill }} layout={{ position: 'absolute', right: -5, bottom: -5, width: 16, height: 16, alignItems: 'center', justifyContent: 'center' }}>
+          {live && state.tint === stateColor.working ? (
+            <Accessible label="Working" role="image">
+              <Spinner color={color.cyan} size={14} lineWidth={2} animating />
+            </Accessible>
+          ) : (
+            <View style={{ background: live ? state.tint : color.dim, cornerRadius: radius.pill }} layout={{ width: 12, height: 12 }} />
+          )}
+        </View>
+      )}
+    </View>
+  )
+}
+
+const linkWords: Record<Link, string> = {
+  connecting: 'Connecting…',
+  live: 'Live',
+  stale: 'Connecting… showing saved data',
+  offline: 'Offline',
+  unpaired: 'Not paired',
+  'app-too-old': 'Update the app',
+  'server-too-old': 'Update the server',
+}
+
+function linkLook(link: Link, savedAt: number | null) {
+  const saved = link !== 'live' && savedAt ? `saved ${new Date(savedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''
+  const blocked = link === 'unpaired' || link === 'app-too-old' || link === 'server-too-old'
+  const connecting = link === 'connecting' || link === 'stale'
+  return {
+    words: blocked ? linkWords[link] : [connecting ? linkWords.connecting : linkWords[link], saved].filter(Boolean).join(connecting ? ' ' : ' · '),
+    spoken: [linkWords[link], saved].filter(Boolean).join(' · '),
+    blocked,
+    dot: link === 'live' ? color.green : blocked ? color.red : color.dim,
+  }
+}
+
+function LinkDot({ link, tint, size }: { link: Link; tint: string; size: number }) {
+  if (link === 'offline') return <Icon name="wifi-off" size={12} color={color.muted} />
+  return <View style={{ background: tint, cornerRadius: radius.pill }} layout={{ width: size, height: size }} />
+}
+
+const NAME_LENGTH = 18
+
+export function TitleCapsule({ title, project, link, savedAt, onPress }: { title: string; project: Project | null | undefined; link: Link; savedAt: number | null; onPress?: () => void }) {
+  const { words, spoken, blocked, dot } = linkLook(link, savedAt)
+  const live = link === 'live'
+  const name = project && project.name.length > NAME_LENGTH ? `${project.name.slice(0, NAME_LENGTH - 1)}…` : project?.name
+  const label = [onPress ? 'Menu' : null, title, project?.name, spoken].filter(Boolean).join(', ')
+  return (
+    <Accessible label={label} role={onPress ? 'button' : 'text'} ripple={onPress ? color.ripple : undefined} style={{ cornerRadius: cornerOf('capsule') }} layout={{ flex: 1 }}>
+      <Float shape="capsule" onPress={onPress} layout={{ gap: 10, paddingLeft: space.sm, paddingRight: space.md }}>
+        <Avatar project={project} size={28} live={live} />
+        <View layout={{ flex: 1 }}>
+          <Text {...type.capsule} color={color.text} numberOfLines={1}>{title}</Text>
+          <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 5, height: type.capsuleSub.lineHeight, overflow: 'hidden' }}>
+            {live && name ? (
+              <>
+                <RichText runs={[{ text: name, code: true }]} size={type.capsuleSub.fontSize} lineHeight={type.capsuleSub.lineHeight} color={color.muted} isUserInteractionEnabled={false} />
+                <Text {...type.capsuleSub} color={color.muted}>·</Text>
+              </>
+            ) : null}
+            <LinkDot link={link} tint={dot} size={6} />
+            <Text {...type.capsuleSub} color={blocked ? color.red : color.muted} numberOfLines={1} layout={{ flexShrink: 1 }}>{words}</Text>
+          </View>
+        </View>
+        {onPress && <Icon name="chevron-down" size={14} color={color.dim} />}
+      </Float>
+    </Accessible>
+  )
+}
+
+export function LiveCapsule({ link, savedAt, mark: marked }: { link: Link; savedAt: number | null; mark?: boolean }) {
+  const { words, spoken, blocked, dot } = linkLook(link, savedAt)
+  return (
+    <Accessible label={spoken} role="text" style={{ cornerRadius: cornerOf('capsule') }}>
+      <Float shape="capsule" layout={{ gap: space.sm, paddingLeft: marked ? 9 : 14, paddingRight: 14 }}>
+        {marked && <Image image={mark} resizeMode="cover" style={{ cornerRadius: 8 }} layout={{ width: 26, height: 26 }} />}
+        <LinkDot link={link} tint={dot} size={7} />
+        <Text {...type.callout} fontWeight={weight('semibold')} color={blocked ? color.red : color.text} numberOfLines={1}>{words}</Text>
+      </Float>
+    </Accessible>
+  )
+}
+
+export function NextCapsule({ count, word, onPress }: { count: number; word?: string; onPress: () => void }) {
+  if (count === 0) return null
+  return (
+    <Accessible label={`Next waiting chat, ${count}`} role="button" ripple={color.ripple} style={{ cornerRadius: cornerOf('capsule') }}>
+      <Float shape="capsule" onPress={onPress} layout={{ gap: 6, paddingLeft: 11, paddingRight: space.sm }}>
+        <View style={{ background: color.amber, cornerRadius: radius.tag }} layout={{ minWidth: 22, minHeight: 22, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' }}>
+          <Text fontSize={13} fontWeight={weight('bold')} color={color.onAmber}>{String(count)}</Text>
+        </View>
+        {word ? <Text {...type.callout} fontWeight={weight('semibold')} color={color.text}>{word}</Text> : null}
+        <Icon name="chevron-right" size={14} color={color.text} />
+      </Float>
+    </Accessible>
+  )
+}
+
+const buttonLooks = {
+  primary: { background: color.primary, ink: color.onPrimary, ring: undefined },
+  secondary: { background: color.surface3, ink: color.text, ring: color.line2 },
+  ghost: { background: undefined, ink: color.text, ring: color.line2 },
+  danger: { background: color.redSoft, ink: color.red, ring: undefined },
+}
+
+export function PillButton({ title, kind, size = 52, icon, busy, disabled, onPress }: {
+  title: string
+  kind: 'primary' | 'secondary' | 'ghost' | 'danger'
+  size?: 56 | 52 | 44 | 36
+  icon?: IconName
+  busy?: string | false
+  disabled?: boolean
+  onPress: () => void
+}) {
+  const off = disabled === true || Boolean(busy)
+  const floating = size === 56
+  const cornerRadius = floating && android ? radius.input : size / 2
+  const look = off ? { background: color.fill, ink: color.off, ring: undefined } : buttonLooks[kind]
+  const font = size >= 52 ? type.rowTitle : size === 44 ? type.capsule : type.sub
+  const gestures = usePress(off ? undefined : onPress, floating)
+  return (
+    <Accessible label={busy || title} role="button" disabled={off} ripple={kind === 'primary' ? color.rippleOnPrimary : color.ripple} style={{ cornerRadius }}>
+      <View gestureRecognizers={gestures} style={{ cornerRadius, boxShadow: floating && kind === 'primary' && !off ? shadow(0.5) : [] }} layout={{ minHeight: Math.max(size, TOUCH), justifyContent: 'center' }}>
+        <View
+          style={{ background: look.background, borderColor: look.ring, cornerRadius }}
+          layout={{
+            minHeight: size,
+            borderWidth: look.ring ? 1 : 0,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: space.sm,
+            paddingLeft: floating && icon ? 18 : 14,
+            paddingRight: floating && icon ? space.xl : 14,
+          }}
+        >
+          {icon && <Icon name={icon} size={size >= 52 ? 20 : 18} color={look.ink} />}
+          <Text {...font} fontWeight={weight(size === 36 ? 'semibold' : 'bold')} color={look.ink} numberOfLines={1}>{busy || title}</Text>
+        </View>
+      </View>
+    </Accessible>
+  )
+}
+
+export function Tag({ word, color: fill }: { word: string; color: string }) {
+  return (
+    <View style={{ background: fill, cornerRadius: radius.tag }} layout={{ minHeight: 22, paddingHorizontal: space.sm, alignItems: 'center', justifyContent: 'center' }}>
+      <Text {...type.caption} fontWeight={weight('bold')} color={fill === color.amber ? color.onAmber : color.onOrange}>{word}</Text>
+    </View>
+  )
+}
+
+const fields = { card: { height: 48, corner: radius.field, padding: 14 }, connect: { height: 56, corner: radius.input, padding: space.lg }, search: { height: 48, corner: radius.input, padding: 14 } }
+
+export function Field({ variant = 'card', icon, placeholder, defaultValue, multiline, disabled, error, onTextChanged, ref }: {
+  variant?: 'card' | 'connect' | 'search'
+  icon?: IconName
+  placeholder: string
+  defaultValue?: string
+  multiline?: boolean
+  disabled?: boolean
+  error?: string | null
+  onTextChanged: (text: string) => void
+  ref?: Ref<TextInputRef>
+}) {
+  const { height, corner, padding } = fields[variant]
+  const input = useRef<TextInputRef>(null)
+  const keyboard = useKeyboardInset()
+  const [focused, setFocused] = useState(false)
+  useImperativeHandle(ref, () => input.current!, [])
+  useEffect(() => {
+    if (keyboard === 0) {
+      setFocused(false)
+      return
+    }
+    const check = () => setFocused(input.current?.isFocused ?? false)
+    check()
+    const timer = setInterval(check, 150)
+    return () => clearInterval(timer)
+  }, [keyboard])
+  const bad = error !== undefined && error !== null
+  return (
+    <View layout={{ gap: space.xs }}>
+      <View
+        style={{ background: color.fill, borderColor: bad ? color.red : focused ? color.accent : color.line, cornerRadius: corner }}
+        layout={{ minHeight: multiline ? 72 : height, borderWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: padding }}
+      >
+        {icon && <Icon name={icon} size={18} color={color.dim} />}
+        <TextInput
+          ref={input}
+          multiline={multiline}
+          placeholder={placeholder}
+          defaultValue={defaultValue}
+          isUserInteractionEnabled={!disabled}
+          onTextChanged={(change) => onTextChanged(change.text)}
+          style={{ background: 'transparent' }}
+          layout={{ flex: 1, height: (multiline ? 72 : height) - 2 }}
+        />
+      </View>
+      {error ? <Text {...type.sub} color={color.red} layout={{ paddingHorizontal: space.xs }}>{error}</Text> : null}
+    </View>
+  )
+}
+
+const LastRow = createContext(false)
+
+export function Group({ children }: { children: ReactNode }) {
+  const rows = Children.toArray(children)
+  return (
+    <View style={{ background: color.surface, borderColor: color.line, cornerRadius: radius.card }} layout={{ borderWidth: 1, overflow: 'hidden' }}>
+      {rows.map((row, i) => <LastRow.Provider key={isValidElement(row) ? row.key : i} value={i === rows.length - 1}>{row}</LastRow.Provider>)}
+    </View>
+  )
+}
+
+function useRowFill() {
+  const [down, setDown] = useState(false)
+  const hold = useMemo(() => {
+    const recognizer = new LongPressGestureRecognizer()
+    const start = { x: 0, y: 0 }
+    const spot = (view: ViewSpec) => {
+      const at = recognizer.location(view)
+      const frame = view.getFrameInWindow()
+      return { x: frame.x + at.x, y: frame.y + at.y }
+    }
+    recognizer.minimumPressDuration = motion.pressFill
+    recognizer.shouldRecognizeSimultaneouslyWith = () => true
+    recognizer.onLongPress = ({ state }, view) => {
+      if (state === GestureRecognizerState.Began) {
+        Object.assign(start, spot(view))
+        setDown(true)
+      } else if (state !== GestureRecognizerState.Changed || Math.hypot(spot(view).x - start.x, spot(view).y - start.y) > 8) {
+        setDown(false)
+      }
+    }
+    return recognizer
+  }, [])
+  return { down, hold }
+}
+
+export function GroupRow({ label, icon, leading, value, chevron, selected, disabled, danger, mono, last, onPress }: {
+  label: string
+  icon?: IconName
+  leading?: ReactNode
+  value?: string
+  chevron?: boolean
+  selected?: boolean
+  disabled?: boolean
+  danger?: boolean
+  mono?: boolean
+  last?: boolean
+  onPress?: () => void
+}) {
+  const lastInGroup = useContext(LastRow)
+  const tap = useMemo(() => new TapGestureRecognizer(), [])
+  const { down, hold } = useRowFill()
+  tap.onTap = () => onPress?.()
+  const ink = disabled ? color.off : danger ? color.red : color.text
+  const gestures = !onPress || disabled ? [] : android ? [tap] : [tap, hold]
+  return (
+    <Accessible label={value ? `${label}, ${value}` : label} role={onPress ? 'button' : 'text'} disabled={disabled} selected={selected} ripple={onPress ? color.ripple : undefined}>
+      <View
+        gestureRecognizers={gestures}
+        style={{ background: selected ? color.accentSoft : down ? color.fill : undefined }}
+        layout={{ minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: leading ? space.md : 14, paddingLeft: leading ? space.md : space.lg }}
+      >
+        {leading ?? (icon && <Icon name={icon} size={20} color={ink} />)}
+        <View layout={{ flex: 1, alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingRight: space.lg }}>
+          <View layout={{ flex: 1 }}>
+            {mono ? (
+              <RichText runs={[{ text: label, code: true }]} size={15} lineHeight={type.rowTitle.lineHeight} color={ink} isUserInteractionEnabled={false} />
+            ) : (
+              <Text {...type.rowTitle} fontWeight={weight('medium')} color={ink} numberOfLines={1}>{label}</Text>
+            )}
+          </View>
+          {value ? <Text {...type.sub} color={color.dim} numberOfLines={1}>{value}</Text> : null}
+          {chevron && <Icon name="chevron-right" size={16} color={color.dim} />}
+          {selected && <Icon name="check" size={18} color={color.accent} />}
+          {!(last ?? lastInGroup) && <View style={{ background: color.line }} layout={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 1 }} />}
+        </View>
+      </View>
+    </Accessible>
+  )
+}
+
+export function SectionLabel({ title, inset = 20 }: { title: string; inset?: number }) {
+  return (
+    <Accessible label={title} role="header">
+      <View layout={{ paddingTop: 20, paddingBottom: space.sm, paddingHorizontal: inset }}>
+        <Text {...type.caption} color={color.dim} numberOfLines={1}>{title.toUpperCase()}</Text>
+      </View>
+    </Accessible>
+  )
+}
+
+const demoLook = { background: color.demoFill, borderColor: color.demoEdge, cornerRadius: cornerOf('capsule') }
+
+export function DemoMark({ short, onLeave }: { short?: boolean; onLeave: () => void }) {
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    if (!open) return
+    const timer = setTimeout(() => setOpen(false), 4000)
+    return () => clearTimeout(timer)
+  }, [open])
+  const word = <Text {...type.callout} fontWeight={weight('bold')} color={color.amber}>Demo</Text>
+  if (short && !open) {
+    return (
+      <Accessible label="Demo" role="button" ripple={color.ripple} style={{ cornerRadius: cornerOf('capsule') }}>
+        <Press onTap={() => setOpen(true)} style={demoLook} layout={{ minHeight: TOUCH, minWidth: TOUCH, borderWidth: 1, paddingHorizontal: space.lg, alignItems: 'center', justifyContent: 'center' }}>
+          {word}
+        </Press>
+      </Accessible>
+    )
+  }
+  return (
+    <View style={demoLook} layout={{ minHeight: TOUCH, borderWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 14, paddingRight: 6 }}>
+      {word}
+      <Accessible label="Leave demo" role="button" ripple={color.ripple} style={{ cornerRadius: radius.input }}>
+        <Press onTap={onLeave} layout={{ height: TOUCH - 2, justifyContent: 'center' }}>
+          <View style={{ background: color.panel2, cornerRadius: radius.input }} layout={{ minHeight: 32, paddingHorizontal: space.md, justifyContent: 'center' }}>
+            <Text {...type.callout} fontWeight={weight('semibold')} color={color.text}>Leave demo</Text>
+          </View>
+        </Press>
+      </Accessible>
+    </View>
+  )
+}
+
+export function Banner({ words, onRetry, onBrowser }: { words: string; onRetry: () => void; onBrowser?: () => void }) {
+  return (
+    <Appear>
+      <View
+        style={{ background: color.surface2, borderColor: color.redEdge, cornerRadius: radius.card, boxShadow: shadow(0.45) }}
+        layout={{ marginTop: space.sm, marginHorizontal: space.md, borderWidth: 1, paddingHorizontal: space.lg, paddingVertical: 14, gap: space.md }}
+      >
+        <View layout={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+          <Icon name="alert" size={18} color={color.red} />
+          <Text {...type.rowTitle} fontWeight={weight('bold')} color={color.red} layout={{ flexShrink: 1 }}>{words}</Text>
+        </View>
+        <View layout={{ flexDirection: 'row', gap: 10 }}>
+          <View layout={{ flex: 1 }}>
+            <PillButton title="Try again" kind="secondary" size={44} onPress={onRetry} />
+          </View>
+          {onBrowser && (
+            <View layout={{ flex: 1 }}>
+              <PillButton title="Open in browser" kind="ghost" size={44} onPress={onBrowser} />
+            </View>
+          )}
+        </View>
+      </View>
+    </Appear>
+  )
+}
