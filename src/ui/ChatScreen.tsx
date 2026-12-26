@@ -55,6 +55,34 @@ function Middle({ show, error, onRetry }: { show: Chrome['middle']; error: strin
   )
 }
 
+const REMOVED_AFTER_MS = 2000
+
+function useRemoved(missing: boolean): boolean {
+  const [removed, setRemoved] = useState(false)
+  useEffect(() => {
+    if (!missing) {
+      setRemoved(false)
+      return
+    }
+    const timer = setTimeout(() => setRemoved(true), REMOVED_AFTER_MS)
+    return () => clearTimeout(timer)
+  }, [missing])
+  return missing && removed
+}
+
+function Removed({ onBack }: { onBack: () => void }) {
+  const safe = useSafeAreaInsets()
+  return (
+    <View
+      style={{ background: color.surface2, borderColor: color.line2, cornerRadius: radius.card }}
+      layout={{ marginLeft: safe.left + space.md, marginRight: safe.right + space.md, marginBottom: 6, borderWidth: 1, padding: space.lg, gap: space.md }}
+    >
+      <Text {...type.rowTitle} color={color.text} textAlign="center">This chat no longer exists</Text>
+      <PillButton title="Back to chats" kind="primary" size={44} onPress={onBack} />
+    </View>
+  )
+}
+
 function UnderItems({ banner, chip, error, onRetry, onBrowser, onOlder }: {
   banner: string | null
   chip: Chrome['chip']
@@ -138,11 +166,17 @@ export function ChatScreen({ name, ports, server, connection, chat, api, outbox,
 
   const session = sessions.find((s) => s.name === name)
   const projects = dash?.projects ?? []
-  const title = session ? chatName(session, projects).title : 'Chat'
+  const removed = useRemoved(dash !== null && !session && connection.link() === 'live')
+  const [seen, setSeen] = useState<string | null>(null)
+  const current = session ? chatName(session, projects).title : null
+  const title = current ?? seen ?? 'Chat'
   const next = nextWaiting(sessions, projects, name)
-  const { banner, middle, chip, right, toEnd } = chromeOf({ state, rows: rows.length, following, demo: !!onLeaveDemo, waiting: next.count })
+  const { banner, middle, chip, right, toEnd } = chromeOf({ state, removed, rows: rows.length, following, demo: !!onLeaveDemo, waiting: next.count })
 
   useEffect(() => onTitle(title), [title])
+  useEffect(() => {
+    if (current !== null) setSeen(current)
+  }, [current])
 
   const renderers = useMemo(() => {
     const run = (work: Promise<WriteResult>) => {
@@ -218,7 +252,8 @@ export function ChatScreen({ name, ports, server, connection, chat, api, outbox,
             project={projects.find((one) => one.id === session?.project)}
             link={state.link}
             savedAt={state.savedAt}
-            onPress={onLeaveDemo ? undefined : () => {
+            removed={removed}
+            onPress={onLeaveDemo || removed ? undefined : () => {
               Keyboard.dismiss()
               onMenu()
             }}
@@ -236,22 +271,24 @@ export function ChatScreen({ name, ports, server, connection, chat, api, outbox,
         </TopItems>
         {toEnd && <ToEnd working={state.working} onPress={() => setFollowing(true)} />}
         <View layout={{ position: 'absolute', right: 0, bottom: 0, left: 0 }}>
-          <Composer
-            key={name}
-            session={name}
-            chat={chat}
-            outbox={outbox}
-            attachments={attachments}
-            dictation={dictation}
-            media={media}
-            working={state.working}
-            demo={!!onLeaveDemo}
-            problem={notice}
-            onSend={() => {
-              setNotice(null)
-              setFollowing(true)
-            }}
-          />
+          {removed ? <Removed onBack={onBack} /> : (
+            <Composer
+              key={name}
+              session={name}
+              chat={chat}
+              outbox={outbox}
+              attachments={attachments}
+              dictation={dictation}
+              media={media}
+              working={state.working}
+              demo={!!onLeaveDemo}
+              problem={notice}
+              onSend={() => {
+                setNotice(null)
+                setFollowing(true)
+              }}
+            />
+          )}
         </View>
       </View>
     </KeyboardInset>

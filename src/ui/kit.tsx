@@ -235,9 +235,9 @@ export function LinkState({ link, savedAt }: { link: Link; savedAt: number | nul
 
 const NAME_LENGTH = 18
 
-export function TitleCapsule({ title, project, link, savedAt, onPress }: { title: string; project: Project | null | undefined; link: Link; savedAt: number | null; onPress?: () => void }) {
-  const { words, spoken, blocked, dot } = linkLook(link, savedAt)
-  const live = link === 'live'
+export function TitleCapsule({ title, project, link, savedAt, removed = false, onPress }: { title: string; project: Project | null | undefined; link: Link; savedAt: number | null; removed?: boolean; onPress?: () => void }) {
+  const { words, spoken, blocked, dot } = removed ? { words: 'Removed', spoken: 'Removed', blocked: false, dot: color.dim } : linkLook(link, savedAt)
+  const live = link === 'live' && !removed
   const name = project && project.name.length > NAME_LENGTH ? `${project.name.slice(0, NAME_LENGTH - 1)}…` : project?.name
   const label = [onPress ? 'Menu' : null, title, project?.name, spoken].filter(Boolean).join(', ')
   return (

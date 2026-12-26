@@ -33,8 +33,9 @@ export interface Chrome {
   toEnd: boolean
 }
 
-export function chromeOf({ state, rows, following, demo, waiting }: {
+export function chromeOf({ state, removed = false, rows, following, demo, waiting }: {
   state: Pick<ChatState, 'link' | 'loaded' | 'error' | 'older' | 'working'>
+  removed?: boolean
   rows: number
   following: boolean
   demo: boolean
@@ -43,12 +44,12 @@ export function chromeOf({ state, rows, following, demo, waiting }: {
   const banner = blocked[state.link] ?? null
   const bare = rows <= 1
   const failed = state.error !== null
-  const middle = !bare || (state.loaded && state.working) ? null : state.loaded ? 'empty' : banner !== null ? null : failed ? 'error' : 'loading'
+  const middle = removed || !bare || (state.loaded && state.working) ? null : state.loaded ? 'empty' : banner !== null ? null : failed ? 'error' : 'loading'
   const older = state.older === 'loading' || state.older === 'failed' ? state.older : null
   return {
     banner,
     middle,
-    chip: banner !== null ? null : failed && middle !== 'error' ? 'error' : older,
+    chip: banner !== null || removed ? null : failed && middle !== 'error' ? 'error' : older,
     right: demo ? 'demo' : state.link === 'live' && waiting > 0 ? 'next' : null,
     toEnd: !following && !bare,
   }

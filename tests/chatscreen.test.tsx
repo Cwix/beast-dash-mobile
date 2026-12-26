@@ -26,7 +26,7 @@ mock.module('nitro-links', () => ({ Linking: {} }))
 mock.module('app-bdtext', () => ({ RichText: 'RichText' }))
 mock.module('app-bdchrome', () => ({
   Accessible: 'Accessible', Spinner: 'Spinner',
-  BDChrome: { osVersion: () => 26, fontScale: () => 1, reduceMotion: () => false, reduceTransparency: () => false, haptic },
+  BDChrome: { osVersion: () => 26, fontScale: () => 1, reduceMotion: () => false, reduceTransparency: () => false, haptic, caretToEnd: () => {} },
 }))
 mock.module('nitro-ui-renderer/hybrids', () => ({ ImageLoader: class {} }))
 mock.module('nitro-ui-renderer', () => ({
@@ -80,7 +80,7 @@ afterEach(() => {
 const S = 'claude-demo'
 const item = (more: Partial<OutboxItem> = {}) => ({ id: '1', text: 'hi', mode: 'now', state: 'sent', error: null, ...more }) as OutboxItem
 
-function phone({ state: first, waiting = 0, demo = false, draft = '', attached = 0, uploads = false }: { state?: Partial<ChatState>; waiting?: number; demo?: boolean; draft?: string; attached?: number; uploads?: boolean } = {}) {
+function phone({ state: first, waiting = 0, demo = false, draft = '', attached = 0, uploads = false, removed = false }: { state?: Partial<ChatState>; waiting?: number; demo?: boolean; draft?: string; attached?: number; uploads?: boolean; removed?: boolean } = {}) {
   const listeners = new Set<() => void>()
   const changed = () => {
     for (const listener of [...listeners]) listener()
@@ -100,11 +100,12 @@ function phone({ state: first, waiting = 0, demo = false, draft = '', attached =
     send: mock(async (_: string, __: string) => item()),
     stop: mock(async () => {}), older: mock(async () => {}), cancel: mock(nothing), back: mock(nothing), menu: mock(nothing), next: mock((_: string) => {}), retry: mock(nothing), leave: mock(nothing),
   }
-  const sessions = [{ name: S }, ...Array.from({ length: waiting }, (_, i) => ({ name: `other-${i}`, claude: { state: 'permission' } }))]
+  const dash = removed ? { projects: [] } : null
+  const sessions = [...(removed ? [] : [{ name: S }]), ...Array.from({ length: waiting }, (_, i) => ({ name: `other-${i}`, claude: { state: 'permission' } }))]
   const quiet = { phase: 'idle', lang: 'en', startedAt: null, note: null, error: null, canRetry: false, serbian: null }
   const props = {
     name: S, ports: {}, server: { url: 'https://beast.invalid', token: '' }, api: {}, asks: {}, media: {}, copy: nothing,
-    connection: { subscribe, sessions: () => sessions, state: () => null, retry: calls.retry },
+    connection: { subscribe, sessions: () => sessions, state: () => dash, link: () => 'live', retry: calls.retry },
     chat: { subscribe, state: () => state, open: nothing, close: nothing, older: calls.older, send: calls.send, stop: calls.stop },
     outbox: { draft: () => text, setDraft: (_: string, value: string) => { text = value; changed() }, subscribe },
     attachments: {
@@ -157,6 +158,19 @@ function phone({ state: first, waiting = 0, demo = false, draft = '', attached =
     flush,
   }
 }
+
+describe('a chat that was removed', () => {
+  test('says so after a moment and leads back to the list', async () => {
+    const p = phone({ removed: true, state: { link: 'stale' } })
+    expect(p.says('This chat no longer exists')).toBe(false)
+    await wait(2100)
+    p.flush()
+    expect(p.says('This chat no longer exists')).toBe(true)
+    expect(p.names()).not.toContain('Send')
+    p.tap('Back to chats')
+    expect(p.calls.back).toHaveBeenCalledTimes(1)
+  })
+})
 
 describe('the composer', () => {
   test('one tap on Send sends once, a hold queues', async () => {
