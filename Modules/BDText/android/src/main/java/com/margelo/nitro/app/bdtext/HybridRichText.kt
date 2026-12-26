@@ -1,13 +1,14 @@
 package com.margelo.nitro.app.bdtext
 
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.method.ArrowKeyMovementMethod
 import android.text.method.LinkMovementMethod
-import android.text.style.BackgroundColorSpan
 import android.text.style.ClickableSpan
+import android.text.style.ForegroundColorSpan
 import android.text.style.RelativeSizeSpan
 import android.text.style.StrikethroughSpan
 import android.text.style.StyleSpan
@@ -36,6 +37,8 @@ private constructor(
     AndroidHost.register(this)
   }
 
+  private val defaultLinkColors = textView.linkTextColors
+  private var codeTextColor: Int? = null
   private var needsTextUpdate = true
 
   override var runs: Array<RichTextRun> = emptyArray()
@@ -65,6 +68,27 @@ private constructor(
       textView.setTextColor(nativeColor)
     }
 
+  override var codeColor: Double? = null
+    set(value) {
+      codeTextColor = value?.let(ViewState::colorToArgb)
+      field = value
+      needsTextUpdate = true
+    }
+
+  override var codeSize: Double? = null
+    set(value) {
+      require(value == null || (value.isFinite() && value > 0)) { "codeSize must be positive and finite." }
+      field = value
+      needsTextUpdate = true
+    }
+
+  override var linkColor: Double? = null
+    set(value) {
+      val nativeColors = value?.let { ColorStateList.valueOf(ViewState.colorToArgb(it)) }
+      field = value
+      textView.setLinkTextColor(nativeColors ?: defaultLinkColors)
+    }
+
   override var selectable: Boolean = false
     set(value) {
       field = value
@@ -87,11 +111,12 @@ private constructor(
 
   private fun showText() {
     val isCodeBlock = runs.all { it.code == true }
+    val codeScale = ((codeSize ?: if (isCodeBlock) size else size * 0.9) / size).toFloat()
     val content = SpannableStringBuilder()
     for (run in runs) {
       val start = content.length
       content.append(run.text)
-      for (span in spans(run, inline = !isCodeBlock)) {
+      for (span in spans(run, codeScale)) {
         content.setSpan(span, start, content.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
       }
     }
@@ -110,7 +135,7 @@ private constructor(
     needsTextUpdate = false
   }
 
-  private fun spans(run: RichTextRun, inline: Boolean): List<Any> = buildList {
+  private fun spans(run: RichTextRun, codeScale: Float): List<Any> = buildList {
     val bold = if (run.bold == true) Typeface.BOLD else Typeface.NORMAL
     val italic = if (run.italic == true) Typeface.ITALIC else Typeface.NORMAL
     val style = bold or italic
@@ -118,10 +143,8 @@ private constructor(
     if (run.strike == true) add(StrikethroughSpan())
     if (run.code == true) {
       add(TypefaceSpan("monospace"))
-    }
-    if (run.code == true && inline) {
-      add(RelativeSizeSpan(0.9f))
-      add(BackgroundColorSpan(ViewState.colorToArgb(0x78787829.toDouble())))
+      add(RelativeSizeSpan(codeScale))
+      codeTextColor?.let { add(ForegroundColorSpan(it)) }
     }
     run.link?.let { link ->
       add(object : ClickableSpan() {

@@ -12,6 +12,9 @@ export declare class RichText extends View {
   size: number
   lineHeight: number | undefined
   color: number
+  codeColor: number | undefined
+  codeSize: number | undefined
+  linkColor: number | undefined
   selectable: boolean
   onLink: ((link: string) => void) | undefined
 }
