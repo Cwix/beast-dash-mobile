@@ -17,6 +17,7 @@
   "dependencies": {
     "app-bdmedia": "workspace:*",
     "app-bdplatform": "workspace:*",
+    "app-bdpush": "workspace:*",
     "nitro-ui-core": "0.8.0",
     "nitro-ui-renderer": "0.8.0",
     "nitro-ui-navigation": "0.8.0",

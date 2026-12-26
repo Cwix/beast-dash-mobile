@@ -1,0 +1,12 @@
+{
+  "environment": "bare",
+  "cxxNamespace": ["app", "bdpush"],
+  "apple": {
+    "moduleName": "BDPush"
+  },
+  "android": {
+    "namespace": ["app", "bdpush"],
+    "cxxLibName": "BDPush"
+  },
+  "ignorePaths": ["**/node_modules", "**/.build", "**/.swiftpm"]
+}

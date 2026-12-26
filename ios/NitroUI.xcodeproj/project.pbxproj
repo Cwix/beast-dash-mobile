@@ -61,9 +61,26 @@
 			);
 			target = BDA000013100000000000010 /* BeastPush */;
 		};
+		BDA00001310000000000000D /* Exceptions for "App" folder in "BeastTests" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Answer.swift,
+				PushEnvironment.swift,
+				ServerSecret.swift,
+			);
+			target = BDA000013100000000000020 /* BeastTests */;
+		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
+		BDA00001310000000000000C /* App */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				BDA00001310000000000000D /* Exceptions for "App" folder in "BeastTests" target */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
 		B85AA9EA305B1D50002C8DF6 /* NitroUI */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
@@ -108,6 +125,7 @@
 				B8A55E023070000000000002 /* NitroUIFramework.c */,
 				B8A55E023070000000000001 /* NitroUIImages.xcassets */,
 				B85AA9EA305B1D50002C8DF6 /* NitroUI */,
+				BDA00001310000000000000C /* App */,
 				BDA000013100000000000007 /* Push */,
 				BDA000013100000000000008 /* Shared */,
 				BDA000013100000000000009 /* Tests */,
@@ -146,6 +164,8 @@
 			);
 			fileSystemSynchronizedGroups = (
 				B85AA9EA305B1D50002C8DF6 /* NitroUI */,
+				BDA00001310000000000000C /* App */,
+				BDA000013100000000000008 /* Shared */,
 			);
 			name = "NitroUI";
 			packageProductDependencies = (
