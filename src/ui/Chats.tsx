@@ -1,21 +1,17 @@
 import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Accessible, BDChrome, Spinner } from 'app-bdchrome'
 import { RichText } from 'app-bdtext'
-import { Platform } from 'nitro-ui-core'
-import {
-  GestureRecognizerState, List, ListDataSource, LongPressGestureRecognizer, TapGestureRecognizer, Text, useSafeAreaInsets, View,
-  type ListItem, type ListRenderers, type ViewSpec,
-} from 'nitro-ui-renderer'
+import { List, ListDataSource, TapGestureRecognizer, Text, useSafeAreaInsets, View, type ListItem, type ListRenderers } from 'nitro-ui-renderer'
 import { commandOf } from '../core/ask'
 import type { Connection, Link, PendingRequest, Project, Server, Session } from '../core/contract'
 import { DEMO_SERVER } from '../core/demo'
 import { dashboardUrl } from '../core/newchat'
-import { Avatar, Banner, BottomFade, DemoMark, IconButton, LiveCapsule, NextCapsule, PillButton, SectionLabel, Tag, TOP_INSET, TopItems } from './kit'
+import { Avatar, Banner, BottomFade, DemoMark, IconButton, LiveCapsule, NextCapsule, PillButton, SectionLabel, Tag, TOP_INSET, TopItems, useRowFill } from './kit'
 import { listOrder, needsYou, nextWaiting, stateOf, type ChatInfo } from './next'
 import { openLink } from './rows/actions'
 import { Button, Label } from './rows/parts'
 import { techGlyph, weight } from './rows/tokens'
-import { color, motion, radius, size, space, TOUCH, type } from './theme'
+import { color, radius, size, space, TOUCH, type } from './theme'
 
 export { listOrder, stateOf } from './next'
 
@@ -23,8 +19,6 @@ const NEW_CHAT = /^claude-chat-\d{6}-\d{4}/
 const NAME_LENGTH = 18
 const PREVIEW_LENGTH = 160
 const BOTTOM_INSET = 150
-
-const android = Platform.OS === 'android'
 
 export function ageText(since: number | null | undefined, now: number): string {
   if (!since) return ''
@@ -183,34 +177,9 @@ export function sameItem(before: { data: object }, after: { data: object }): boo
   return Object.entries(before.data).every(([key, value]) => typeof value === 'function' || (typeof value === 'object' && value !== null) || next[key] === value)
 }
 
-function useRowFill() {
-  const [down, setDown] = useState(false)
-  const hold = useMemo(() => {
-    const recognizer = new LongPressGestureRecognizer()
-    const start = { x: 0, y: 0 }
-    const spot = (view: ViewSpec) => {
-      const at = recognizer.location(view)
-      const frame = view.getFrameInWindow()
-      return { x: frame.x + at.x, y: frame.y + at.y }
-    }
-    recognizer.minimumPressDuration = motion.pressFill
-    recognizer.shouldRecognizeSimultaneouslyWith = () => true
-    recognizer.onLongPress = ({ state }, view) => {
-      if (state === GestureRecognizerState.Began) {
-        Object.assign(start, spot(view))
-        setDown(true)
-      } else if (state !== GestureRecognizerState.Changed || Math.hypot(spot(view).x - start.x, spot(view).y - start.y) > 8) {
-        setDown(false)
-      }
-    }
-    return recognizer
-  }, [])
-  return { down, hold }
-}
-
 function ChatRow({ title, where, word, tint, preview, age, project, live, need, first, last, open }: ChatData) {
   const tap = useMemo(() => new TapGestureRecognizer(), [])
-  const { down, hold } = useRowFill()
+  const { fill, holds } = useRowFill()
   tap.onTap = () => open()
   const loud = live && need
   const corners = {
@@ -227,8 +196,8 @@ function ChatRow({ title, where, word, tint, preview, age, project, live, need, 
     <View layout={{ paddingHorizontal: space.md }}>
       <Accessible label={[title, word, where, age].filter(Boolean).join(', ')} role="button" ripple={color.ripple} style={corners}>
         <View
-          gestureRecognizers={android ? [tap] : [tap, hold]}
-          style={{ background: down ? color.fill : loud ? color.surface3 : color.surface, ...corners }}
+          gestureRecognizers={[tap, ...holds]}
+          style={{ background: fill ?? (loud ? color.surface3 : color.surface), ...corners }}
           layout={{ minHeight: 66, flexDirection: 'row', alignItems: 'center', gap: space.md, paddingLeft: 14, overflow: 'hidden' }}
         >
           <View
