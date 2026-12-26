@@ -47,7 +47,7 @@ export function Settings({ server, connection, appVersion, push, disconnect, onL
   return (
     <View style={{ background: color.bg }} layout={{ flex: 1 }}>
       <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never">
-        <ScrollViewContent layout={{ paddingTop: safe.top + TOP_INSET, paddingHorizontal: space.md, paddingBottom: space.xl }}>
+        <ScrollViewContent layout={{ paddingTop: safe.top + TOP_INSET, paddingLeft: safe.left + space.md, paddingRight: safe.right + space.md, paddingBottom: space.xl }}>
           <Accessible label="Settings" role="header">
             <Text {...type.display} color={color.text} layout={{ paddingHorizontal: space.xs, paddingBottom: space.lg }}>Settings</Text>
           </Accessible>
