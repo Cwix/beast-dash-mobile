@@ -47,7 +47,7 @@ index 7a200d3..278024f 100644
    }
  
 diff --git a/Sources/NitroUIRenderer/Components/List/NativeListCollectionView.swift b/Sources/NitroUIRenderer/Components/List/NativeListCollectionView.swift
-index 56befd2..4a241b1 100644
+index 56befd2..2c03ea6 100644
 --- a/Sources/NitroUIRenderer/Components/List/NativeListCollectionView.swift
 +++ b/Sources/NitroUIRenderer/Components/List/NativeListCollectionView.swift
 @@ -6,6 +6,10 @@ internal import UIKit
@@ -130,7 +130,7 @@ index 56befd2..4a241b1 100644
      let insets = flowLayout.sectionInset
      let extent: CGFloat
      let desired: CGFloat
-@@ -114,21 +134,174 @@ final class NativeListCollectionView: UICollectionView, UICollectionViewDelegate
+@@ -114,21 +134,176 @@ final class NativeListCollectionView: UICollectionView, UICollectionViewDelegate
          desired = attributes.frame.minX - insets.left - shift
        }
      } else {
@@ -253,7 +253,9 @@ index 56befd2..4a241b1 100644
 +
 +  /// The offset that keeps the held row in place during an update.
 +  func heldOffset() -> CGFloat? {
-+    guard isUpdating, !isPinnedToEnd, let start = positionBeforeUpdate else { return nil }
++    guard isUpdating else { return nil }
++    if isPinnedToEnd { return isTracking || isDecelerating ? nil : endOffset }
++    guard let start = positionBeforeUpdate else { return nil }
 +    return offset(holding: start)
 +  }
 +
@@ -312,7 +314,7 @@ index 56befd2..4a241b1 100644
      }
    }
  
-@@ -148,6 +321,10 @@ final class NativeListCollectionView: UICollectionView, UICollectionViewDelegate
+@@ -148,6 +323,10 @@ final class NativeListCollectionView: UICollectionView, UICollectionViewDelegate
      let nextCrossAxisSize = max(0, availableSize)
      let crossAxisChanged = crossAxisSize != nextCrossAxisSize
      crossAxisSize = nextCrossAxisSize
@@ -323,7 +325,7 @@ index 56befd2..4a241b1 100644
      if flowLayout.sectionInset != contentPadding {
        flowLayout.sectionInset = contentPadding
      }
-@@ -196,6 +373,7 @@ final class NativeListCollectionView: UICollectionView, UICollectionViewDelegate
+@@ -196,6 +375,7 @@ final class NativeListCollectionView: UICollectionView, UICollectionViewDelegate
        nativeSnapshot.appendItems(identifiers)
        nativeSnapshot.reconfigureItems(reconfiguredIds)
        snapshot = target
@@ -331,7 +333,7 @@ index 56befd2..4a241b1 100644
        cellRenderer = renderer
        onApplied = completion
        animated = shouldAnimate
-@@ -207,11 +385,12 @@ final class NativeListCollectionView: UICollectionView, UICollectionViewDelegate
+@@ -207,11 +387,12 @@ final class NativeListCollectionView: UICollectionView, UICollectionViewDelegate
        animated = false
      }
      if crossAxisChanged {
@@ -345,7 +347,7 @@ index 56befd2..4a241b1 100644
      layoutIfNeeded()
    }
  
-@@ -221,8 +400,9 @@ final class NativeListCollectionView: UICollectionView, UICollectionViewDelegate
+@@ -221,8 +402,9 @@ final class NativeListCollectionView: UICollectionView, UICollectionViewDelegate
          guard let cell = visibleCell as? NativeListCell, let itemId = cell.itemId else { continue }
          bind(cell, itemId: itemId)
        }
@@ -356,7 +358,7 @@ index 56befd2..4a241b1 100644
      layoutIfNeeded()
    }
  
-@@ -230,6 +410,14 @@ final class NativeListCollectionView: UICollectionView, UICollectionViewDelegate
+@@ -230,6 +412,14 @@ final class NativeListCollectionView: UICollectionView, UICollectionViewDelegate
      guard bindingCell !== cell else { return }
      let mainAxisChanged = isHorizontal ? size.width != previousSize.width : size.height != previousSize.height
      guard mainAxisChanged else { return }
@@ -371,7 +373,7 @@ index 56befd2..4a241b1 100644
      if LayoutRequests.shared.isRunning {
        // A native view resized the cell outside a React commit. The row has to get its new size in the commit that
        // draws the cell's new content. UIKit sizes the cells in its next layout, after this pass.
-@@ -252,9 +440,13 @@ final class NativeListCollectionView: UICollectionView, UICollectionViewDelegate
+@@ -252,9 +442,13 @@ final class NativeListCollectionView: UICollectionView, UICollectionViewDelegate
        itemsById = snapshot.itemsById
        indices = snapshot.indices
        renderableIds = Set(snapshot.indices.keys)
@@ -385,7 +387,7 @@ index 56befd2..4a241b1 100644
      }
      let completion = onApplied
      onApplied = nil
-@@ -302,6 +494,7 @@ final class NativeListCollectionView: UICollectionView, UICollectionViewDelegate
+@@ -302,6 +496,7 @@ final class NativeListCollectionView: UICollectionView, UICollectionViewDelegate
      } catch {
        UncaughtErrorReporter.report(.uiCallback, error)
      }
