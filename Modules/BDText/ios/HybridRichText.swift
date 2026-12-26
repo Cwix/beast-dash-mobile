@@ -40,6 +40,9 @@ final class HybridRichText: HybridRichTextSpec {
   var size: Double = 17 { didSet { needsTextUpdate = true } }
   var lineHeight: Double? { didSet { needsTextUpdate = true } }
   var color: Double = 0x000000ff { didSet { needsTextUpdate = true } }
+  var codeColor: Double? { didSet { needsTextUpdate = true } }
+  var codeSize: Double? { didSet { needsTextUpdate = true } }
+  var linkColor: Double? { didSet { needsTextUpdate = true } }
 
   var selectable = false {
     didSet { view.selectsText = selectable }
@@ -60,6 +63,11 @@ final class HybridRichText: HybridRichTextSpec {
     guard size.isFinite && size > 0 else {
       throw RuntimeError("size must be a positive, finite number.")
     }
+    if let codeSize {
+      guard codeSize.isFinite && codeSize > 0 else {
+        throw RuntimeError("codeSize must be a positive, finite number.")
+      }
+    }
     let paragraph = NSMutableParagraphStyle()
     if let lineHeight {
       guard lineHeight.isFinite && lineHeight > 0 else {
@@ -69,19 +77,19 @@ final class HybridRichText: HybridRichTextSpec {
       paragraph.maximumLineHeight = lineHeight
     }
     let textColor = try UIColor(rgba: color)
+    let codeTextColor = try codeColor.map(UIColor.init(rgba:)) ?? textColor
+    view.linkTextAttributes = try linkColor.map { [.foregroundColor: try UIColor(rgba: $0)] }
     let isCodeBlock = runs.allSatisfy { $0.code == true }
+    let codeFontSize = codeSize ?? (isCodeBlock ? size : size * 0.9)
     let content = NSMutableAttributedString()
     for run in runs {
       var attributes: [NSAttributedString.Key: Any] = [
-        .font: font(for: run, inline: !isCodeBlock),
-        .foregroundColor: textColor,
+        .font: font(for: run, codeSize: codeFontSize),
+        .foregroundColor: run.code == true ? codeTextColor : textColor,
         .paragraphStyle: paragraph,
       ]
       if run.strike == true {
         attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
-      }
-      if run.code == true && !isCodeBlock {
-        attributes[.backgroundColor] = UIColor(rgba: UInt32(0x78787829))
       }
       if let link = run.link {
         attributes[.link] = link
@@ -93,10 +101,10 @@ final class HybridRichText: HybridRichTextSpec {
     needsTextUpdate = false
   }
 
-  private func font(for run: RichTextRun, inline: Bool) -> UIFont {
+  private func font(for run: RichTextRun, codeSize: Double) -> UIFont {
     let weight: UIFont.Weight = run.bold == true ? .semibold : .regular
     let base = run.code == true
-      ? UIFont.monospacedSystemFont(ofSize: inline ? size * 0.9 : size, weight: weight)
+      ? UIFont.monospacedSystemFont(ofSize: codeSize, weight: weight)
       : UIFont.systemFont(ofSize: size, weight: weight)
     guard run.italic == true else { return base }
     let traits = base.fontDescriptor.symbolicTraits.union(.traitItalic)
