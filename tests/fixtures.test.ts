@@ -172,6 +172,13 @@ describe('fixture server', () => {
     expect(await posts()).toHaveLength(1);
   });
 
+  test('a lost answer says why in plain words, not with the exception of the platform', async () => {
+    const late = createApi({ http: () => new Promise(() => {}), after: (_, fn) => ports.after(1, fn) }, { url, token: TOKEN });
+    expect(await late.state()).toEqual({ ok: false, failure: 'lost', status: null, error: 'The server did not answer in time' });
+    const offline = createApi({ ...ports, http: () => Promise.reject(new Error('NetworkExceptionImpl: ERR_INTERNET_DISCONNECTED')) }, { url, token: TOKEN });
+    expect(await offline.state()).toEqual({ ok: false, failure: 'lost', status: null, error: 'No connection to the server' });
+  });
+
   test('_lost takes the message once and drops the connection', async () => {
     await flip('lost');
     good(await api.watching('phone-1', IDLE, true));

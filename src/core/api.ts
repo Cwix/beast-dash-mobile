@@ -83,9 +83,10 @@ export function createApi(ports: Pick<Ports, 'http' | 'after'>, server: Pick<Ser
   const call = async <T>(request: HttpRequest, ms = ANSWER_MS): Promise<Reply<T>> => {
     const abort = new AbortController();
     let cancel = () => {};
-    const late = new Promise<never>((_, reject) => {
+    const lost = (error: string): Reply<T> => ({ ok: false, failure: 'lost', status: null, error });
+    const late = new Promise<Reply<T>>(resolve => {
       cancel = ports.after(ms, () => {
-        reject(new Error('The server did not answer in time'));
+        resolve(lost('The server did not answer in time'));
         abort.abort();
       });
     });
@@ -95,8 +96,8 @@ export function createApi(ports: Pick<Ports, 'http' | 'after'>, server: Pick<Ser
     };
     try {
       return await Promise.race([exchange(), late]);
-    } catch (error) {
-      return { ok: false, failure: 'lost', status: null, error: error instanceof Error ? error.message : String(error) };
+    } catch {
+      return lost('No connection to the server');
     } finally {
       cancel();
     }
