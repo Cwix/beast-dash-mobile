@@ -19,7 +19,7 @@ export interface ParsedPush extends PushPayload {
 }
 
 export interface NativePush {
-  register(): Promise<PushStatus>;
+  register(ask: boolean): Promise<PushStatus>;
   unregister(): Promise<PushStatus>;
   takeOpened(): string | undefined;
   onOpened(fn: () => void): () => void;
@@ -50,6 +50,7 @@ export const REGISTER_MS = 6 * 3600e3;
 export const RETRY_MS = 60e3;
 
 const WANTED = 'push.wanted';
+const ASKED = 'push.asked';
 const SESSION = /^[\w.-]{1,64}$/;
 
 const text = (value: unknown) => (typeof value === 'string' && value ? value : undefined);
@@ -126,14 +127,15 @@ export function createPush({ native, kv, phase, now, open }: PushOptions): PushC
     return next;
   };
 
-  const register = (): Promise<PushStatus> => {
+  const register = (ask: boolean): Promise<PushStatus> => {
     const asked = offAsked;
     return run(running, async () => {
       if (offDone > asked) return current;
       nextAt = now() + RETRY_MS;
       let status: PushStatus;
       try {
-        status = await native.register();
+        if (ask) kv.set(ASKED, '1');
+        status = await native.register(ask);
       } catch (error) {
         if (offDone > asked) return current;
         throw error;
@@ -162,7 +164,7 @@ export function createPush({ native, kv, phase, now, open }: PushOptions): PushC
 
   const refresh = () => {
     if (!ready || running || phase.current() !== 'active' || kv.get(WANTED) !== '1') return;
-    if (now() >= nextAt || nextAt - now() > REGISTER_MS) void register();
+    if (now() >= nextAt || nextAt - now() > REGISTER_MS) void register(kv.get(ASKED) !== '1');
   };
 
   const openPending = () => {
@@ -209,7 +211,7 @@ export function createPush({ native, kv, phase, now, open }: PushOptions): PushC
     },
     enable() {
       kv.set(WANTED, '1');
-      return register();
+      return register(true);
     },
     disable() {
       kv.set(WANTED, '0');

@@ -50,14 +50,16 @@ const pushTo = (session: string) => JSON.stringify({ title: 't', body: 'b', url:
 
 function rig(saved: Record<string, string> = {}) {
   const calls: string[] = [];
+  const asks: number[] = [];
   const opened: (string | null)[] = [];
   const kv = new Map(Object.entries(saved));
   const phaseListeners = new Set<(phase: Phase) => void>();
   const nativeListeners = new Set<() => void>();
   const world = { now: 1000, phase: 'active' as Phase, pending: undefined as string | undefined, status: { state: 'on', message: '' } as PushStatus };
   const native: NativePush = {
-    async register() {
+    async register(ask) {
       calls.push('register');
+      if (ask) asks.push(world.now);
       return world.status;
     },
     async unregister() {
@@ -95,6 +97,7 @@ function rig(saved: Record<string, string> = {}) {
     make,
     world,
     calls,
+    asks,
     opened,
     tap(json: string) {
       world.pending = json;
@@ -283,6 +286,30 @@ describe('registration', () => {
     push.showChat('claude-a');
     await settle();
     expect(registered()).toBe(2);
+  });
+
+  test('the permission is asked for once, then only by the button', async () => {
+    const { push, make, world, asks, registered } = rig();
+    world.status = { state: 'denied', message: 'off in the phone settings' };
+    push.setReady(true);
+    push.showChat('claude-a');
+    await settle();
+    expect(asks).toHaveLength(1);
+    world.now += RETRY_MS;
+    push.showChat('claude-b');
+    await settle();
+    const next = make();
+    next.setReady(true);
+    next.showChat('claude-a');
+    await settle();
+    expect(registered()).toBe(3);
+    expect(asks).toHaveLength(1);
+    await next.forget();
+    next.showChat('claude-a');
+    await settle();
+    expect(asks).toHaveLength(1);
+    await next.enable();
+    expect(asks).toHaveLength(2);
   });
 
   test('a phone without Play services says so and is not asked at every chat', async () => {

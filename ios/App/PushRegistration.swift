@@ -13,10 +13,11 @@ final class PushRegistration {
     private var token: String?
     private var waiting: [UUID: CheckedContinuation<String?, Never>] = [:]
 
-    func register() async -> PushResult {
+    func register(ask: Bool) async -> PushResult {
         guard let server = ServerSecret.read() else { return PushResult(state: "off", message: "Pair this phone first.") }
-        let granted = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
-        guard granted == true else { return PushResult(state: "denied", message: "Notifications are turned off for this app in the phone settings.") }
+        let center = UNUserNotificationCenter.current()
+        let granted = ask ? (try? await center.requestAuthorization(options: [.alert, .sound])) == true : await center.notificationSettings().authorizationStatus == .authorized
+        guard granted else { return PushResult(state: "denied", message: "Notifications are turned off for this app in the phone settings.") }
         guard let key = DeviceKey.readOrCreate() else { return PushResult(state: "failed", message: "The push key could not be read from the keychain.") }
         guard let token = await freshToken() else { return PushResult(state: "failed", message: "Apple did not give this phone a push token.") }
         let failure = await server.post("push-ios-subscribe", body: [

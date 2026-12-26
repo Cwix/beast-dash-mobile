@@ -15,7 +15,7 @@ export interface PushStatus {
 export declare class BDPush extends HybridObject {
   public constructor()
 
-  registerPhone(): Promise<PushStatus>
+  registerPhone(ask: boolean): Promise<PushStatus>
   unregisterPhone(): Promise<PushStatus>
 
   takeOpened(): string | undefined

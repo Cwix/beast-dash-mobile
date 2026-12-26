@@ -29,8 +29,8 @@ internal object PushRegistration {
   private val turn = Mutex()
   @Volatile private var waiting: CompletableDeferred<PushStatus>? = null
 
-  suspend fun register(context: Context): PushStatus = withContext(Dispatchers.IO) {
-    turn.withLock { subscribe(context) }
+  suspend fun register(context: Context, ask: Boolean): PushStatus = withContext(Dispatchers.IO) {
+    turn.withLock { subscribe(context, ask) }
   }
 
   suspend fun unregister(context: Context): PushStatus = withContext(Dispatchers.IO) {
@@ -74,10 +74,10 @@ internal object PushRegistration {
     if (endpoint != null) scope.launch { unsubscribe(context, server, endpoint) }
   }
 
-  private suspend fun subscribe(context: Context): PushStatus {
+  private suspend fun subscribe(context: Context, ask: Boolean): PushStatus {
     val server = ServerSecret.read(context) ?: return PushStatus(PushState.OFF, "Pair this phone first.")
     if (context.packageName !in UnifiedPush.getDistributors(context)) return PushStatus(PushState.UNAVAILABLE, NO_PLAY)
-    NotificationPermission.ask(context)
+    if (ask) NotificationPermission.ask(context)
     if (!PushNotifications.allowed(context)) {
       return PushStatus(PushState.DENIED, "Notifications are turned off for this app in the phone settings.")
     }

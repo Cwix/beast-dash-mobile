@@ -35,7 +35,7 @@ final class PushCenter: NSObject {
         var answer = ["id": id]
         switch name {
         case "register":
-            Task { finish(id, await registration.register()) }
+            Task { finish(id, await registration.register(ask: value != nil)) }
         case "unregister":
             Task {
                 let result = await registration.unregister()

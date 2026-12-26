@@ -8,7 +8,7 @@ describe('BDPush', () => {
   beforeEach(() => new BDPlatform().writeSecret('server', undefined))
 
   it('does not register before the phone is paired', async () => {
-    expect(await push.registerPhone()).toEqual({ state: 'off', message: 'Pair this phone first.' })
+    expect(await push.registerPhone(true)).toEqual({ state: 'off', message: 'Pair this phone first.' })
   })
 
   it('is off after unregister', async () => {

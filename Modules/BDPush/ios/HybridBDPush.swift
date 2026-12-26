@@ -4,8 +4,8 @@ internal import NitroModules
 final class HybridBDPush: HybridBDPushSpec {
   private let bridge = PushBridge()
 
-  func registerPhone() throws -> any Promise<PushStatus> {
-    return status(of: "register")
+  func registerPhone(ask: Bool) throws -> any Promise<PushStatus> {
+    return status(of: "register", value: ask ? "ask" : nil)
   }
 
   func unregisterPhone() throws -> any Promise<PushStatus> {
@@ -29,9 +29,9 @@ final class HybridBDPush: HybridBDPushSpec {
     bridge.ask("clear", value: session)
   }
 
-  private func status(of name: String) -> any Promise<PushStatus> {
+  private func status(of name: String, value: String? = nil) -> any Promise<PushStatus> {
     let promise: any Promise<PushStatus> = .pending()
-    bridge.status(of: name) { promise.resolve(result: $0) }
+    bridge.status(of: name, value: value) { promise.resolve(result: $0) }
     return promise
   }
 }

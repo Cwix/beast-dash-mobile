@@ -24,10 +24,10 @@ final class PushBridge {
     for observer in observers { center.removeObserver(observer) }
   }
 
-  func status(of name: String, done: @escaping (PushStatus) -> Void) {
+  func status(of name: String, value: String?, done: @escaping (PushStatus) -> Void) {
     let id = UUID().uuidString
     waiting[id] = done
-    if ask(name, id: id) == nil {
+    if ask(name, value: value, id: id) == nil {
       waiting[id] = nil
       done(PushStatus(state: .failed, message: "This build of the app has no push support."))
     }

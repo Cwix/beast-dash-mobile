@@ -6,7 +6,7 @@ import { ports } from './ports'
 const bridge = new BDPush()
 
 const native: NativePush = {
-  register: () => bridge.registerPhone(),
+  register: ask => bridge.registerPhone(ask),
   unregister: () => bridge.unregisterPhone(),
   takeOpened: () => bridge.takeOpened(),
   onOpened(fn) {

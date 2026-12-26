@@ -7,7 +7,7 @@ import com.margelo.nitro.renderer.AndroidHost
 class HybridBDPush : HybridBDPushSpec() {
   private val context = AndroidHost.context.applicationContext
 
-  override fun registerPhone(): Promise<PushStatus> = Promise.async { PushRegistration.register(context) }
+  override fun registerPhone(ask: Boolean): Promise<PushStatus> = Promise.async { PushRegistration.register(context, ask) }
 
   override fun unregisterPhone(): Promise<PushStatus> = Promise.async { PushRegistration.unregister(context) }
 
