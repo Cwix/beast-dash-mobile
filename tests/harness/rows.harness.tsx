@@ -5,14 +5,15 @@ import type { Run } from '../../src/core/contract'
 import { blocksOf } from '../../src/core/markdown'
 import type { RowActions } from '../../src/ui/rows/actions'
 import { BlockView } from '../../src/ui/rows/Blocks'
-import { User } from '../../src/ui/rows/Messages'
+import { User } from '../../src/ui/rows/Turns'
 import { Rich } from '../../src/ui/rows/parts'
 
 const COLUMN = 340
 const SHARE = 0.84
-const MARKER = 16
-const GAP = 8
-const BAR = 3
+const INDENT = 16
+const MARKER = 22
+const QUOTE_GAP = 12
+const BAR = 2
 const LONG = 'Fix the form on the page with the prices, then read the last three reports and write what changed in each of them'
 
 const actions: RowActions = {
@@ -47,10 +48,10 @@ const inAnswer = (text: string) => sizeOf(blocks(text), { width: COLUMN })
 const message = (text: string) => sizeOf(<User id="u" data={{ turnId: 't', text, ts: null, queued: false }} actions={actions} />, { width: COLUMN })
 
 const items: Record<string, { text: string; before: number }> = {
-  'a numbered item': { text: '1. Fix the form', before: MARKER + GAP },
-  'a bullet': { text: '- Fix the form', before: MARKER + GAP },
-  'a checkbox': { text: '- [ ] Fix the form', before: MARKER + GAP },
-  'a quote': { text: '> Fix the form', before: BAR + GAP },
+  'a numbered item': { text: '1. Fix the form', before: MARKER },
+  'a bullet': { text: '- Fix the form', before: MARKER },
+  'a checkbox': { text: '- [ ] Fix the form', before: MARKER },
+  'a quote': { text: '> Fix the form', before: BAR + QUOTE_GAP },
 }
 
 describe('a user message', () => {
@@ -75,7 +76,7 @@ describe('a user message', () => {
   it('a nested item keeps its indent and one line each', async () => {
     const plain = await words('Fix the form')
     const block = await inMessage('1. One\n   - Fix the form')
-    expect(Math.abs(block.width - MARKER * 2 - GAP - plain.width)).toBeLessThan(4)
+    expect(Math.abs(block.width - INDENT - MARKER - plain.width)).toBeLessThan(4)
     expect(Math.abs(block.height - plain.height * 2)).toBeLessThan(2)
   })
 

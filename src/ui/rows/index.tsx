@@ -3,35 +3,37 @@ import { View, type ListRenderers } from 'nitro-ui-renderer'
 import type { Block, Row, RowData } from '../../core/contract'
 import { copyTextOf } from '../../core/rows'
 import type { RowActions } from './actions'
-import { BlockView } from './Blocks'
-import { End, Event, Outbox, User } from './Messages'
+import { BlockView, copy } from './Blocks'
+import { End, Outbox } from './Messages'
 import { Press } from './parts'
 import { space } from './tokens'
 import { Tools } from './Tools'
+import { Event, User } from './Turns'
 
 export type { RowActions } from './actions'
 
 const framed = (children: ReactNode, gap: number = space.xs) => <View layout={{ paddingHorizontal: space.lg, paddingVertical: gap }}>{children}</View>
 
 export function rowRenderers(actions: RowActions): ListRenderers<RowData> {
-  const held = ({ key, data }: { key: string; data: Block }, gap: number = space.xs) => (
-    <Press key={key} onHold={() => actions.copy(copyTextOf({ key, kind: data.kind, hash: '', data } as Row))} layout={{ paddingHorizontal: space.lg, paddingVertical: gap }}>
+  const held = ({ key, data }: { key: string; data: Block }, top: number, bottom: number = top) => (
+    <Press key={key} onHold={() => copy(actions, copyTextOf({ key, kind: data.kind, hash: '', data } as Row))} layout={{ paddingHorizontal: space.lg, paddingTop: top, paddingBottom: bottom }}>
       <BlockView id={key} block={data} actions={actions} />
     </Press>
   )
-  const block = ({ item }: { item: { key: string; data: Block } }) => held(item)
+  const text = ({ item }: { item: { key: string; data: Block } }) => held(item, 5)
+  const framedBlock = ({ item }: { item: { key: string; data: Block } }) => held(item, 6)
   return {
     user: ({ item }) => framed(<User key={item.key} id={item.key} data={item.data} actions={actions} />, space.sm),
-    para: block,
-    heading: block,
+    para: text,
+    heading: ({ item }) => held(item, 14, space.xs),
     list: ({ item }) => held(item, 1),
-    quote: block,
-    code: block,
-    table: block,
-    image: block,
-    divider: block,
+    quote: text,
+    code: framedBlock,
+    table: framedBlock,
+    image: framedBlock,
+    divider: ({ item }) => held(item, 0),
     tools: ({ item }) => framed(<Tools key={item.key} id={item.key} data={item.data} actions={actions} />, 0),
-    event: ({ item }) => framed(<Event key={item.key} id={item.key} data={item.data} actions={actions} />),
+    event: ({ item }) => framed(<Event key={item.key} id={item.key} data={item.data} actions={actions} />, 6),
     ask: ({ item }) => framed(actions.renderAsk(item.data)),
     outbox: ({ item }) => framed(<Outbox key={item.key} id={item.key} data={item.data} actions={actions} />, space.sm),
     end: ({ item }) => framed(<End key={item.key} data={item.data} />),

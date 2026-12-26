@@ -1,18 +1,25 @@
-import { useEffect, useState } from 'react'
-import { View } from 'nitro-ui-renderer'
+import { useEffect, useState, type ReactNode } from 'react'
+import { Accessible, Spinner } from 'app-bdchrome'
+import { Text, View } from 'nitro-ui-renderer'
 import type { Hunk, ToolDetail, ToolsRow, ToolStep } from '../../core/contract'
 import { blocksOf } from '../../core/markdown'
 import { groupSummary, toolLook, type ToolCat } from '../../core/rows'
+import type { IconName } from '../icons'
+import { Icon } from '../kit'
 import type { RowActions } from './actions'
-import { BlockView } from './Blocks'
-import { Button, Label, Mono, Panel, Press } from './parts'
-import { color, size, space, TOUCH } from './tokens'
+import { BlockView, copy, Machine, RowButton } from './Blocks'
+import { Mono, Panel, Press } from './parts'
+import { color, radius, space, TOUCH, type, weight } from './tokens'
 import { useOpen } from './useOpen'
 
 const DETAIL_LINES = 300
+const CUT_LINES = 40
 const DETAILS = 64
+const STEP_INDENT = 26
 
-const glyph: Record<ToolCat, string> = { cmd: '$', read: '◱', edit: '✎', search: '⌕', agent: '✦', web: '↗', other: '⚙' }
+const toolIcons: Record<ToolCat, IconName> = { cmd: 'terminal', read: 'read', edit: 'pencil', search: 'search', agent: 'agent', web: 'globe', other: 'tool' }
+
+const diffFills: Record<string, string> = { '+': color.diffAdded, '-': color.diffRemoved }
 
 const running = (t: ToolStep) => !t.done && !t.stale
 
@@ -22,8 +29,6 @@ const capped = (text: string): string => {
   const lines = text.split('\n')
   return lines.length > DETAIL_LINES ? `${lines.slice(0, DETAIL_LINES).join('\n')}\n…` : text
 }
-
-const tintOf = (sign: string) => (sign === '+' ? color.green : sign === '-' ? color.red : color.muted)
 
 function parts(hunks: Hunk[]): { sign: string; text: string }[] {
   const out: { sign: string; text: string }[] = []
@@ -41,11 +46,20 @@ function parts(hunks: Hunk[]): { sign: string; text: string }[] {
   return out
 }
 
-function Output({ text, tint = color.muted }: { text: string; tint?: string }) {
+function Note({ text, tint = color.dim, lines }: { text: string; tint?: string; lines?: number }) {
+  return <Text {...type.sub} color={tint} numberOfLines={lines ?? 0} ellipsizeMode="tail">{text}</Text>
+}
+
+function Output({ id, text, tint = color.muted }: { id: string; text: string; tint?: string }) {
+  const [all, toggle] = useOpen(`all:${id}`)
+  const shown = capped(text)
+  const lines = shown.split('\n')
+  const cut = !all && lines.length > CUT_LINES
   return (
-    <Panel>
-      <Mono text={capped(text)} fontSize={size.xs} tint={tint} />
-    </Panel>
+    <>
+      <Mono text={cut ? lines.slice(0, CUT_LINES).join('\n') : shown} color={tint} />
+      {cut ? <RowButton title={`Show ${lines.length - CUT_LINES} more lines`} onTap={toggle} /> : null}
+    </>
   )
 }
 
@@ -53,36 +67,61 @@ function Detail({ id, detail, actions }: { id: string; detail: ToolDetail; actio
   if (detail.name === 'Bash' || detail.name === 'PowerShell') {
     return (
       <View layout={{ gap: space.xs }}>
-        <Output text={`$ ${detail.cmd ?? ''}`} tint={color.text} />
-        {detail.out ? <Output text={detail.out} /> : <Label>{detail.done ? 'no output' : 'running…'}</Label>}
+        <Panel>
+          <Output id={`${id}:cmd`} text={`$ ${detail.cmd ?? ''}`} tint={color.text} />
+          {detail.out ? <Output id={`${id}:out`} text={detail.out} /> : null}
+        </Panel>
+        {detail.out ? null : <Note text={detail.done ? 'no output' : 'running…'} />}
       </View>
     )
   }
   if (detail.hunks) {
     return (
       <View layout={{ gap: space.xs }}>
-        {detail.file ? <Label lines={1}>{detail.file}</Label> : null}
+        {detail.file ? <Note text={detail.file} lines={1} /> : null}
         <Panel>
-          {parts(detail.hunks).map((p, i) => <Mono key={i} text={p.text} fontSize={size.xs} tint={tintOf(p.sign)} />)}
+          {parts(detail.hunks).map((p, i) => (
+            <View key={i} style={{ background: diffFills[p.sign] }}>
+              <Mono text={p.text} color={p.sign === ' ' ? color.muted : color.text} />
+            </View>
+          ))}
         </Panel>
-        {detail.more ? <Label>… more changes not shown</Label> : null}
-        {detail.out ? <Output text={detail.out} tint={color.text} /> : null}
+        {detail.more ? <Note text="… more changes not shown" /> : null}
+        {detail.out ? (
+          <Panel>
+            <Output id={`${id}:out`} text={detail.out} tint={color.text} />
+          </Panel>
+        ) : null}
       </View>
     )
   }
   if (detail.name === 'Agent' || detail.name === 'Task') {
     return (
       <View layout={{ gap: space.xs }}>
-        {detail.prompt ? <Output text={detail.prompt} /> : null}
-        {detail.out ? blocksOf(capped(detail.out)).map((b, i) => <BlockView key={i} id={`${id}:${i}`} block={b} actions={actions} />) : <Label>working…</Label>}
+        {detail.prompt ? (
+          <Panel>
+            <View layout={{ paddingHorizontal: space.md, paddingVertical: space.sm }}>
+              <Note text={capped(detail.prompt)} tint={color.muted} />
+            </View>
+          </Panel>
+        ) : null}
+        {detail.out ? blocksOf(capped(detail.out)).map((b, i) => <BlockView key={i} id={`${id}:${i}`} block={b} actions={actions} fontSize={type.sub.fontSize} />) : <Note text="working…" />}
       </View>
     )
   }
   if (detail.qa) return <Answers items={detail.qa.map(x => ({ q: x.q, a: x.a || '—' }))} />
   return (
     <View layout={{ gap: space.xs }}>
-      {detail.input && detail.input !== '{}' ? <Output text={detail.input} /> : null}
-      {detail.out ? <Output text={detail.out} /> : detail.image ? <Label>image</Label> : null}
+      {detail.input && detail.input !== '{}' ? (
+        <Panel>
+          <Output id={`${id}:in`} text={detail.input} />
+        </Panel>
+      ) : null}
+      {detail.out ? (
+        <Panel>
+          <Output id={`${id}:out`} text={detail.out} />
+        </Panel>
+      ) : detail.image ? <Note text="image" /> : null}
     </View>
   )
 }
@@ -90,6 +129,7 @@ function Detail({ id, detail, actions }: { id: string; detail: ToolDetail; actio
 function Loaded({ step, actions }: { step: ToolStep; actions: RowActions }) {
   const [detail, setDetail] = useState<ToolDetail | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     let current = true
     const known = details.get(step.id)
@@ -110,64 +150,112 @@ function Loaded({ step, actions }: { step: ToolStep; actions: RowActions }) {
     return () => {
       current = false
     }
-  }, [step.id, step.done])
-  if (detail?.id !== step.id) return <Label>{error ?? 'loading…'}</Label>
-  return <Detail id={step.id} detail={detail} actions={actions} />
-}
-
-function Line({ icon, label, sub, meta, tint, onTap, onHold }: { icon: string; label: string; sub?: string; meta?: string; tint: string; onTap: () => void; onHold: () => void }) {
-  return (
-    <Press onTap={onTap} onHold={onHold} layout={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: TOUCH }}>
-      <Label fontSize={size.sm}>{icon}</Label>
-      <View layout={{ flex: 1 }}>
-        <Label fontSize={size.md} tint={tint} lines={1}>{label}</Label>
-        {sub ? <Label fontSize={size.xs} lines={1}>{sub}</Label> : null}
+  }, [step.id, step.done, attempt])
+  if (detail?.id === step.id) return <Detail id={step.id} detail={detail} actions={actions} />
+  if (error === null) {
+    return (
+      <View layout={{ minHeight: TOUCH, alignItems: 'flex-start', justifyContent: 'center' }}>
+        <Accessible label="Loading" role="image">
+          <Spinner color={color.dim} size={14} lineWidth={2} animating />
+        </Accessible>
       </View>
-      {meta ? <Label fontSize={size.xs} lines={1}>{meta}</Label> : null}
-    </Press>
+    )
+  }
+  return (
+    <View layout={{ alignItems: 'flex-start' }}>
+      <Note text="Couldn't load the details" tint={color.red} />
+      <Note text={error} />
+      <RowButton title="Try again" onTap={() => setAttempt(attempt + 1)} />
+    </View>
   )
 }
 
-function Tool({ step, actions }: { step: ToolStep; actions: RowActions }) {
+function Rail({ children }: { children: ReactNode }) {
+  return (
+    <View layout={{ paddingLeft: space.md + 1 }}>
+      <View style={{ background: color.line2 }} layout={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: 1 }} />
+      {children}
+    </View>
+  )
+}
+
+const spinner = <Spinner color={color.cyan} size={14} lineWidth={2} animating />
+
+function Line({ lead, label, meta, trail, tint, strong, spoken, inset, onTap, onHold }: { lead: ReactNode; label: string; meta: string; trail?: ReactNode; tint: string; strong: boolean; spoken: string; inset?: number; onTap: () => void; onHold: () => void }) {
+  return (
+    <Accessible label={spoken} role="button" ripple={color.ripple} style={{ cornerRadius: radius.md }}>
+      <Press onTap={onTap} onHold={onHold} layout={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: TOUCH, paddingLeft: inset }}>
+        <View layout={{ width: 16, alignItems: 'center' }}>{lead}</View>
+        <Text {...type.callout} fontWeight={weight(strong ? 'semibold' : 'regular')} color={tint} numberOfLines={1} ellipsizeMode="tail" layout={{ flex: 1 }}>{label}</Text>
+        {meta ? <Machine text={meta} /> : null}
+        {trail}
+      </Press>
+    </Accessible>
+  )
+}
+
+function Tool({ step, actions, inset }: { step: ToolStep; actions: RowActions; inset?: number }) {
   const [open, toggle] = useOpen(`tool:${step.id}`)
   const look = toolLook(step)
+  const busy = running(step)
   const changed = [step.add ? `+${step.add}` : '', step.del ? `−${step.del}` : ''].filter(Boolean).join(' ')
-  const meta = [changed, look.meta, step.error ? '✕' : running(step) ? '…' : ''].filter(Boolean).join(' · ')
+  const meta = [changed, look.meta, step.error ? '✕' : ''].filter(Boolean).join(' · ')
   return (
     <View>
-      <Line icon={glyph[look.cat]} label={look.label} sub={look.sub} meta={meta} tint={step.error ? color.red : running(step) ? color.text : color.muted} onTap={toggle} onHold={() => actions.copy(step.cmd || look.label)} />
-      {open ? <Loaded step={step} actions={actions} /> : null}
+      <Line
+        lead={busy && !step.error ? spinner : <Icon name={toolIcons[look.cat]} size={16} color={step.error ? color.red : color.tool} />}
+        label={look.label}
+        meta={meta}
+        trail={<Icon name={open ? 'chevron-down' : 'chevron-right'} size={14} color={color.dim} />}
+        tint={step.error ? color.red : busy ? color.text : color.muted}
+        strong={busy}
+        spoken={[look.label, changed, look.meta, step.error ? 'Failed' : busy ? 'Working' : ''].filter(Boolean).join(', ')}
+        inset={inset}
+        onTap={toggle}
+        onHold={() => copy(actions, step.cmd || look.label)}
+      />
+      {open ? (
+        <View layout={{ paddingLeft: inset }}>
+          <Loaded step={step} actions={actions} />
+        </View>
+      ) : null}
+    </View>
+  )
+}
+
+function Card({ children, gap }: { children: ReactNode; gap: number }) {
+  return (
+    <View layout={{ marginVertical: space.xs }}>
+      <Panel background={color.surface} corner={radius.field}>
+        <View layout={{ padding: space.md, gap }}>{children}</View>
+      </Panel>
     </View>
   )
 }
 
 function Answers({ items }: { items: { q: string; a: string }[] }) {
   return (
-    <Panel background={color.panel}>
-      <View layout={{ padding: space.md, gap: space.sm }}>
-        {items.map((x, i) => (
-          <View key={i}>
-            <Label fontSize={size.md} tint={color.text} weight="semibold">{x.q}</Label>
-            <Label fontSize={size.md} tint={color.amber}>{x.a}</Label>
-          </View>
-        ))}
-      </View>
-    </Panel>
+    <Card gap={space.sm}>
+      {items.map((x, i) => (
+        <View key={i}>
+          <Text {...type.callout} fontWeight={weight('semibold')} color={color.text}>{x.q}</Text>
+          <Text {...type.callout} color={color.amber}>{x.a}</Text>
+        </View>
+      ))}
+    </Card>
   )
 }
 
 function Todos({ todos }: { todos: NonNullable<ToolStep['todos']> }) {
   return (
-    <Panel background={color.panel}>
-      <View layout={{ padding: space.md, gap: space.xs }}>
-        {todos.map((t, i) => (
-          <View key={i} layout={{ flexDirection: 'row', gap: space.sm }}>
-            <Label fontSize={size.md} tint={t.s === 'completed' ? color.green : color.cyan}>{t.s === 'completed' ? '✓' : t.s === 'in_progress' ? '→' : '○'}</Label>
-            <Label fontSize={size.md} tint={t.s === 'completed' ? color.dim : t.s === 'in_progress' ? color.text : color.muted}>{t.c}</Label>
-          </View>
-        ))}
-      </View>
-    </Panel>
+    <Card gap={space.xs}>
+      {todos.map((t, i) => (
+        <View key={i} layout={{ flexDirection: 'row', gap: space.sm }}>
+          <Text {...type.callout} color={t.s === 'completed' ? color.green : color.cyan}>{t.s === 'completed' ? '✓' : t.s === 'in_progress' ? '→' : '○'}</Text>
+          <Text {...type.callout} color={t.s === 'completed' ? color.dim : t.s === 'in_progress' ? color.text : color.muted} layout={{ flexShrink: 1 }}>{t.c}</Text>
+        </View>
+      ))}
+    </Card>
   )
 }
 
@@ -178,19 +266,36 @@ export function Tools({ id, data, actions }: { id: string; data: ToolsRow; actio
   if (data.steps.length === 1) {
     if (first.name === 'AskUserQuestion') return <Answers items={(first.qs ?? []).map((q, i) => ({ q, a: first.answers ? first.answers[i] || '—' : first.done ? '—' : 'waiting for your answer…' }))} />
     if (first.name === 'TodoWrite' && first.todos) return <Todos todos={first.todos} />
-    return <Tool key={first.id} step={first} actions={actions} />
+    return (
+      <Rail>
+        <Tool key={first.id} step={first} actions={actions} />
+      </Rail>
+    )
   }
-  const current = data.live ? data.steps.filter(running).pop() : undefined
+  const current = data.live && !open ? data.steps.filter(running).pop() : undefined
   const failed = data.steps.some(t => t.error)
+  const label = current ? toolLook(current).label : groupSummary(data.steps)
+  const count = `${data.steps.length} steps`
   return (
-    <View>
-      <Line icon="≡" label={groupSummary(data.steps)} sub={current ? toolLook(current).label : ''} meta={`${data.steps.length} steps${failed ? ' · ✕' : ''}${data.live ? ' · …' : ''}`} tint={data.live ? color.text : color.muted} onTap={toggle} onHold={() => actions.copy(data.steps.map(t => t.cmd || toolLook(t).label).join('\n'))} />
+    <Rail>
+      <Line
+        lead={current ? spinner : <Icon name={open ? 'chevron-down' : 'chevron-right'} size={16} color={failed ? color.red : color.dim} />}
+        label={label}
+        meta={failed ? `${count} · ✕` : count}
+        tint={failed ? color.red : color.text}
+        strong
+        spoken={[label, count, failed ? 'Failed' : '', data.live ? 'Working' : ''].filter(Boolean).join(', ')}
+        onTap={toggle}
+        onHold={() => copy(actions, data.steps.map(t => t.cmd || toolLook(t).label).join('\n'))}
+      />
       {open ? (
-        <View layout={{ marginLeft: space.md, paddingLeft: space.sm }}>
-          {data.steps.map(step => <Tool key={step.id} step={step} actions={actions} />)}
-          <Button title="Close" tint={color.dim} onTap={toggle} />
+        <View>
+          {data.steps.map(step => <Tool key={step.id} step={step} actions={actions} inset={STEP_INDENT} />)}
+          <View layout={{ alignItems: 'flex-start' }}>
+            <RowButton title="Close" tint={color.dim} onTap={toggle} />
+          </View>
         </View>
       ) : null}
-    </View>
+    </Rail>
   )
 }

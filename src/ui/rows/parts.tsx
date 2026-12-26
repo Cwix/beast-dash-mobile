@@ -59,6 +59,6 @@ export function Mono({ text, fontSize, tint, size: points = fontSize ?? type.mon
   )
 }
 
-export function Panel({ children, background = color.code }: { children: ReactNode; background?: string }) {
-  return <View style={{ background, cornerRadius: radius.md }} layout={{ overflow: 'hidden' }}>{children}</View>
+export function Panel({ children, background = color.code, corner = radius.md }: { children: ReactNode; background?: string; corner?: number }) {
+  return <View style={{ background, borderColor: color.line, cornerRadius: corner }} layout={{ borderWidth: 1, overflow: 'hidden' }}>{children}</View>
 }

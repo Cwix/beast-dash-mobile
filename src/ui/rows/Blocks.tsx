@@ -1,14 +1,20 @@
-import { Image, View } from 'nitro-ui-renderer'
+import { useEffect, useState } from 'react'
+import { Accessible, BDChrome, Spinner } from 'app-bdchrome'
+import { RichText } from 'app-bdtext'
+import { Image, Text, View } from 'nitro-ui-renderer'
 import { ImageLoader } from 'nitro-ui-renderer/hybrids'
 import type { Block, CodeBlock, ImageBlock, Run, TableBlock } from '../../core/contract'
+import type { IconName } from '../icons'
+import { Icon } from '../kit'
 import { openLink, type RowActions } from './actions'
-import { Button, Label, Mono, Panel, Press, Rich, Sideways } from './parts'
-import { color, radius, size, space } from './tokens'
+import { Mono, Panel, Press, Rich, Sideways } from './parts'
+import { color, MONO_ADVANCE, radius, space, TOUCH, type } from './tokens'
 import { useOpen } from './useOpen'
 
-const CODE_LINES = 200
+const CODE_LINES = 40
 const TABLE_ROWS = 60
 const INDENT = 16
+const MARKER = 22
 const CELL_MIN = 56
 const CELL_MAX = 260
 const PICTURE_HEIGHT = 200
@@ -16,98 +22,182 @@ const PICTURES = 32
 
 const indent = (depth = 0) => ({ marginLeft: depth * INDENT })
 
+export function copy(actions: RowActions, text: string) {
+  BDChrome.haptic('light')
+  actions.copy(text)
+}
+
+export function Machine({ text, font = type.monoSm, tint = color.dim }: { text: string; font?: { fontSize: number; lineHeight: number }; tint?: string }) {
+  return <RichText runs={[{ text, code: true }]} size={font.fontSize} lineHeight={font.lineHeight} color={tint} selectable={false} isUserInteractionEnabled={false} />
+}
+
+export function RowButton({ title, icon, tint = color.muted, onTap }: { title: string; icon?: IconName; tint?: string; onTap: () => void }) {
+  return (
+    <Accessible label={title} role="button" ripple={color.ripple} style={{ cornerRadius: radius.md }}>
+      <Press onTap={onTap} layout={{ minHeight: TOUCH, minWidth: TOUCH, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: space.sm }}>
+        {icon && <Icon name={icon} size={14} color={tint} />}
+        <Text {...type.caption} color={tint}>{title}</Text>
+      </Press>
+    </Accessible>
+  )
+}
+
+function Head({ lang, title, onTap }: { lang: string; title: string; onTap: () => void }) {
+  return (
+    <>
+      <View layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm, paddingLeft: space.md, paddingRight: space.xs }}>
+        {lang ? <Machine text={lang} /> : <View />}
+        <RowButton title={title} icon="copy" onTap={onTap} />
+      </View>
+      <View style={{ background: color.line }} layout={{ height: 1 }} />
+    </>
+  )
+}
+
 function Code({ id, block, actions }: { id: string; block: CodeBlock; actions: RowActions }) {
   const [all, toggle] = useOpen(id)
   const lines = block.text.split('\n')
   const cut = !all && lines.length > CODE_LINES
   return (
     <View layout={indent(block.depth)}>
-      <Panel>
-        <View layout={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: space.md }}>
-          <Label fontSize={size.xs}>{block.lang ?? ''}</Label>
-          <Button title="Copy" onTap={() => actions.copy(block.text)} />
-        </View>
+      <Panel corner={radius.field}>
+        <Head lang={block.lang ?? ''} title="Copy" onTap={() => copy(actions, block.text)} />
         <Mono text={cut ? lines.slice(0, CODE_LINES).join('\n') : block.text} />
-        {cut ? <Button title={`Show ${lines.length - CODE_LINES} more lines`} onTap={toggle} /> : null}
+        {cut ? <RowButton title={`Show ${lines.length - CODE_LINES} more lines`} onTap={toggle} /> : null}
       </Panel>
     </View>
   )
 }
 
-const length = (runs: Run[]) => runs.reduce((n, r) => n + r.text.length, 0)
+const widthOf = (runs: Run[]) => runs.reduce((n, r) => n + r.text.length * (r.code ? type.monoIn.fontSize * MONO_ADVANCE : type.sub.fontSize * 0.55), 0)
 
 function Table({ id, block, actions }: { id: string; block: TableBlock; actions: RowActions }) {
   const [all, toggle] = useOpen(id)
   const rows = [block.head, ...block.rows]
   const widths = block.head.map((_, i) => {
-    const chars = rows.reduce((n, r) => Math.max(n, length(r[i] ?? [])), 1)
-    return Math.min(CELL_MAX, Math.max(CELL_MIN, Math.ceil(chars * size.md * 0.55) + space.sm * 2))
+    const widest = rows.reduce((n, r) => Math.max(n, widthOf(r[i] ?? [])), 0)
+    return Math.min(CELL_MAX, Math.max(CELL_MIN, Math.ceil(widest) + space.sm * 2))
   })
   const cut = !all && block.rows.length > TABLE_ROWS
   const text = () => rows.map(r => r.map(c => c.map(x => x.text).join('')).join('\t')).join('\n')
   return (
-    <View>
+    <Panel corner={radius.field}>
+      <Head lang="" title="Copy table" onTap={() => copy(actions, text())} />
       <Sideways width={widths.reduce((n, w) => n + w, 0)}>
         {(cut ? rows.slice(0, TABLE_ROWS + 1) : rows).map((cells, y) => (
-          <View key={y} layout={{ flexDirection: 'row' }} style={{ background: y === 0 ? color.fill : undefined }}>
+          <View key={y} layout={{ flexDirection: 'row' }}>
             {widths.map((width, x) => (
-              <View key={x} layout={{ width, paddingHorizontal: space.sm, paddingVertical: space.xs, borderWidth: 0.5 }} style={{ borderColor: color.line2 }}>
-                <Rich runs={(cells[x] ?? []).map(r => ({ ...r, bold: r.bold || y === 0 }))} />
+              <View key={x} layout={{ width, paddingHorizontal: space.sm, paddingVertical: space.xs, borderWidth: 0.5 }} style={{ borderColor: color.line }}>
+                <Rich runs={(cells[x] ?? []).map(r => ({ ...r, bold: r.bold || y === 0 }))} fontSize={type.sub.fontSize} />
               </View>
             ))}
           </View>
         ))}
       </Sideways>
-      <View layout={{ flexDirection: 'row' }}>
-        <Button title="Copy table" onTap={() => actions.copy(text())} />
-        {cut ? <Button title={`Show ${block.rows.length - TABLE_ROWS} more rows`} onTap={toggle} /> : null}
-      </View>
-    </View>
+      {cut ? <RowButton title={`Show ${block.rows.length - TABLE_ROWS} more rows`} onTap={toggle} /> : null}
+    </Panel>
   )
 }
 
-const pictures = new WeakMap<RowActions['loadImage'], Map<string, ImageLoader>>()
+type PictureLoad = { loader: ImageLoader; state: 'loading' | 'loaded' | 'failed'; watchers: Set<() => void> }
 
-function loaderFor(src: string, load: RowActions['loadImage']): ImageLoader {
-  const known = pictures.get(load) ?? new Map<string, ImageLoader>()
+const pictures = new WeakMap<RowActions['loadImage'], Map<string, PictureLoad>>()
+
+function pictureOf(src: string, load: RowActions['loadImage']): PictureLoad {
+  const known = pictures.get(load) ?? new Map<string, PictureLoad>()
   pictures.set(load, known)
-  const loader = known.get(src) ?? new ImageLoader(() => load(src))
-  known.set(src, loader)
+  const cached = known.get(src)
+  if (cached) return cached
+  const settle = (state: PictureLoad['state']) => {
+    picture.state = state
+    for (const watch of picture.watchers) watch()
+  }
+  const loader = new ImageLoader(() => load(src).then(
+    bytes => {
+      settle('loaded')
+      return bytes
+    },
+    (error: Error) => {
+      settle('failed')
+      throw error
+    },
+  ))
+  const picture: PictureLoad = { loader, state: 'loading', watchers: new Set() }
+  known.set(src, picture)
   if (known.size > PICTURES) known.delete(known.keys().next().value!)
-  return loader
+  return picture
 }
+
+const cover = { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center', gap: space.xs } as const
 
 function Picture({ block, actions }: { block: ImageBlock; actions: RowActions }) {
   const link = block.link
+  const picture = pictureOf(block.src, actions.loadImage)
+  const [state, setState] = useState(picture.state)
+  useEffect(() => {
+    const watch = () => setState(picture.state)
+    watch()
+    picture.watchers.add(watch)
+    return () => {
+      picture.watchers.delete(watch)
+    }
+  }, [picture])
+  const failed = state === 'failed'
+  const retry = () => {
+    pictures.get(actions.loadImage)?.delete(block.src)
+    setState('loading')
+  }
   return (
-    <Press onTap={link ? () => openLink(link) : undefined} onHold={() => actions.copy(block.src)}>
-      <Image image={loaderFor(block.src, actions.loadImage)} recyclingKey={block.src} resizeMode="contain" style={{ cornerRadius: radius.md }} layout={{ height: PICTURE_HEIGHT, minWidth: PICTURE_HEIGHT, alignSelf: 'stretch' }} />
-      <Label fontSize={size.xs} lines={1}>{block.alt || block.src}</Label>
+    <Press onTap={link && !failed ? () => openLink(link) : undefined} onHold={() => copy(actions, block.src)} layout={{ gap: space.xs }}>
+      <View style={{ background: state === 'loaded' ? undefined : color.fill, borderColor: color.line, cornerRadius: radius.field }} layout={{ height: PICTURE_HEIGHT, minWidth: PICTURE_HEIGHT, alignSelf: 'stretch', borderWidth: 1, overflow: 'hidden' }}>
+        <Accessible label={block.alt || 'Image'} role={link ? 'button' : 'image'} hidden={failed} layout={{ flex: 1 }}>
+          <Image image={picture.loader} recyclingKey={block.src} resizeMode="contain" style={{ cornerRadius: radius.field }} layout={{ flex: 1 }} />
+        </Accessible>
+        {state === 'loading' ? (
+          <View isUserInteractionEnabled={false} layout={cover}>
+            <Accessible label="Loading" role="image">
+              <Spinner color={color.dim} size={20} lineWidth={2} animating />
+            </Accessible>
+          </View>
+        ) : null}
+        {failed ? (
+          <View layout={cover}>
+            <Icon name="alert" size={20} color={color.red} />
+            <Text {...type.sub} color={color.muted}>Couldn't load the image</Text>
+            <RowButton title="Try again" onTap={retry} />
+          </View>
+        ) : null}
+      </View>
+      <Text {...type.sub} color={color.dim} numberOfLines={1} ellipsizeMode="tail">{block.alt || block.src}</Text>
     </Press>
   )
 }
 
-export function BlockView({ id, block, actions, tint }: { id: string; block: Block; actions: RowActions; tint?: string }) {
+export function BlockView({ id, block, actions, tint, fontSize }: { id: string; block: Block; actions: RowActions; tint?: string; fontSize?: number }) {
   if (block.kind === 'para') {
     return (
       <View layout={indent(block.depth)}>
-        <Rich runs={block.runs} tint={tint} />
+        <Rich runs={block.runs} tint={tint} fontSize={fontSize} />
       </View>
     )
   }
   if (block.kind === 'heading') {
-    return <Rich runs={block.runs.map(r => ({ ...r, bold: true }))} fontSize={block.level === 1 ? size.xl : block.level === 2 ? size.lg : size.md} tint={tint} />
+    return <Rich runs={block.runs.map(r => ({ ...r, bold: true }))} fontSize={block.level <= 2 ? type.headline.fontSize : type.rowTitle.fontSize} tint={tint} />
   }
   if (block.kind === 'list') {
     return (
       <View>
         {block.items.map((item, i) => (
-          <View key={i} layout={{ flexDirection: 'row', gap: space.sm, ...indent(item.depth) }}>
-            <View layout={{ minWidth: INDENT }}>
-              <Label fontSize={size.md} tint={color.muted}>{item.checked === null ? item.marker : item.checked ? '☑' : '☐'}</Label>
+          <View key={i} layout={{ flexDirection: 'row', ...indent(item.depth) }}>
+            <View layout={{ minWidth: MARKER, paddingRight: space.xs }}>
+              {item.checked === null ? (
+                <Machine text={item.marker} font={{ fontSize: type.mono.fontSize, lineHeight: type.body.lineHeight }} />
+              ) : (
+                <Text {...type.body} color={color.dim}>{item.checked ? '☑' : '☐'}</Text>
+              )}
             </View>
             <View layout={{ flexShrink: 1 }}>
-              <Rich runs={item.runs} tint={tint} />
+              <Rich runs={item.runs} tint={tint} fontSize={fontSize} />
             </View>
           </View>
         ))}
@@ -116,10 +206,10 @@ export function BlockView({ id, block, actions, tint }: { id: string; block: Blo
   }
   if (block.kind === 'quote') {
     return (
-      <View layout={{ flexDirection: 'row', gap: space.sm, ...indent(block.depth) }}>
-        <View layout={{ width: 3 }} style={{ background: color.line2, cornerRadius: 2 }} />
+      <View layout={{ flexDirection: 'row', gap: space.md, ...indent(block.depth) }}>
+        <View layout={{ width: 2 }} style={{ background: color.line2 }} />
         <View layout={{ flexGrow: 1, flexShrink: 1 }}>
-          {block.blocks.map((inner, i) => <BlockView key={i} id={`${id}:${i}`} block={inner} actions={actions} tint={color.muted} />)}
+          {block.blocks.map((inner, i) => <BlockView key={i} id={`${id}:${i}`} block={inner} actions={actions} tint={color.muted} fontSize={fontSize} />)}
         </View>
       </View>
     )
@@ -127,5 +217,5 @@ export function BlockView({ id, block, actions, tint }: { id: string; block: Blo
   if (block.kind === 'code') return <Code id={id} block={block} actions={actions} />
   if (block.kind === 'table') return <Table id={id} block={block} actions={actions} />
   if (block.kind === 'image') return <Picture block={block} actions={actions} />
-  return <View layout={{ height: 1, marginVertical: space.sm }} style={{ background: color.line2 }} />
+  return <View layout={{ height: 1, marginVertical: space.md }} style={{ background: color.line }} />
 }

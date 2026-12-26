@@ -1,0 +1,63 @@
+import { Platform } from 'nitro-ui-core'
+import { View, type ViewProps } from 'nitro-ui-renderer'
+import type { EventRow, UserRow } from '../../core/contract'
+import { blocksOf } from '../../core/markdown'
+import { Icon } from '../kit'
+import type { RowActions } from './actions'
+import { BlockView, copy, Machine, RowButton } from './Blocks'
+import { Mono, Panel, Press } from './parts'
+import { color, radius, space, type } from './tokens'
+import { useOpen } from './useOpen'
+
+const tightCorner: NonNullable<ViewProps['style']> = Platform.OS === 'android' ? { maskedCorners: ['topLeft', 'topRight', 'bottomLeft'] } : {}
+
+const clock = (ts: number | null): string => (ts ? new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '')
+
+export function User({ id, data, actions }: { id: string; data: UserRow; actions: RowActions }) {
+  const note = [data.queued ? 'Steer' : '', clock(data.ts)].filter(Boolean).join(' · ')
+  return (
+    <View layout={{ gap: space.xs }}>
+      <Press onHold={() => copy(actions, data.text)} layout={{ alignSelf: 'flex-end', maxWidth: '84%', paddingHorizontal: 14, paddingVertical: 10, gap: space.xs, borderWidth: 1 }} style={{ background: color.user, borderColor: color.userEdge, cornerRadius: radius.bubble, ...tightCorner }}>
+        {blocksOf(data.text).map((b, i) => <BlockView key={i} id={`${id}:${i}`} block={b} actions={actions} />)}
+      </Press>
+      {note ? (
+        <View layout={{ alignSelf: 'flex-end', paddingRight: space.xs }}>
+          <Machine text={note} font={type.monoXs} />
+        </View>
+      ) : null}
+    </View>
+  )
+}
+
+export function Event({ id, data, actions }: { id: string; data: EventRow; actions: RowActions }) {
+  const [open, toggle] = useOpen(id)
+  if (data.tone === 'shell') {
+    return (
+      <View layout={{ alignSelf: 'stretch', gap: space.xs }}>
+        <Panel>
+          <Press onHold={() => copy(actions, data.text)}>
+            <Mono text={data.text} />
+          </Press>
+          {open ? <Mono text={data.out} color={color.muted} /> : null}
+        </Panel>
+        {data.out ? (
+          <View layout={{ alignItems: 'flex-start' }}>
+            <RowButton title={open ? 'Hide output' : 'Output'} tint={color.dim} onTap={toggle} />
+          </View>
+        ) : null}
+      </View>
+    )
+  }
+  const failed = data.tone === 'error'
+  const tint = failed ? color.red : color.dim
+  return (
+    <Press onHold={() => copy(actions, data.text)} layout={{ flexDirection: 'row', gap: 6 }}>
+      <View layout={{ height: type.monoSm.lineHeight, justifyContent: 'center' }}>
+        <Icon name={failed ? 'alert' : data.text.startsWith('you stopped') ? 'stop' : 'clock'} size={12} color={tint} />
+      </View>
+      <View layout={{ flexShrink: 1 }}>
+        <Machine text={[data.text, clock(data.ts)].filter(Boolean).join(' · ')} tint={tint} />
+      </View>
+    </Press>
+  )
+}
