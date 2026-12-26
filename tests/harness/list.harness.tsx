@@ -121,6 +121,7 @@ async function largest(distance: () => number, change: (count: number) => void) 
   for (let count = 1; count <= KEYBOARD_FRAMES + 10; count++) {
     if (count <= KEYBOARD_FRAMES) change(count)
     await frame()
+    await frame()
     const now = Math.abs(distance())
     missing = Number.isNaN(now) ? missing + 1 : 0
     if (missing > 1) return Infinity
@@ -153,7 +154,9 @@ describe('the list with a keyboard', () => {
   it('keeps the end in sight while it gets shorter and taller', async () => {
     await open(true)
     expect(await largest(() => belowList('end'), shrink)).toBeLessThanOrEqual(1)
+    expect(belowList('end')).toBeCloseTo(0, 0)
     expect(await largest(() => belowList('end'), grow)).toBeLessThanOrEqual(1)
+    expect(belowList('end')).toBeCloseTo(0, 0)
     expect(chat.following).toBe(true)
   }, TIMEOUT)
 
@@ -169,9 +172,9 @@ describe('the list with a keyboard', () => {
     it(`keeps the end above the keyboard of the ${name}`, async () => {
       await open(true)
       await openKeyboard(inputs[name]!)
-      expect(Math.abs(belowList('end'))).toBeLessThanOrEqual(1)
+      expect(belowList('end')).toBeCloseTo(0, 0)
       await closeKeyboard()
-      expect(Math.abs(belowList('end'))).toBeLessThanOrEqual(1)
+      expect(belowList('end')).toBeCloseTo(0, 0)
       expect(chat.following).toBe(true)
     }, TIMEOUT)
   }
