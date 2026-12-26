@@ -13,13 +13,21 @@ const tightCorner: NonNullable<ViewProps['style']> = Platform.OS === 'android' ?
 
 const clock = (ts: number | null): string => (ts ? new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '')
 
+export function Bubble({ id, text, actions, fill = color.user, edge = color.userEdge, faded }: { id: string; text: string; actions: RowActions; fill?: string; edge?: string; faded?: boolean }) {
+  return (
+    <Press onHold={() => copy(actions, text)} layout={{ alignSelf: 'flex-end', maxWidth: '84%', paddingHorizontal: 14, paddingVertical: 10, borderWidth: 1 }} style={{ background: fill, borderColor: edge, cornerRadius: radius.bubble, ...tightCorner }}>
+      <View layout={{ gap: space.xs }} style={{ opacity: faded ? 0.75 : 1 }}>
+        {blocksOf(text).map((b, i) => <BlockView key={i} id={`${id}:${i}`} block={b} actions={actions} />)}
+      </View>
+    </Press>
+  )
+}
+
 export function User({ id, data, actions }: { id: string; data: UserRow; actions: RowActions }) {
   const note = [data.queued ? 'Steer' : '', clock(data.ts)].filter(Boolean).join(' · ')
   return (
     <View layout={{ gap: space.xs }}>
-      <Press onHold={() => copy(actions, data.text)} layout={{ alignSelf: 'flex-end', maxWidth: '84%', paddingHorizontal: 14, paddingVertical: 10, gap: space.xs, borderWidth: 1 }} style={{ background: color.user, borderColor: color.userEdge, cornerRadius: radius.bubble, ...tightCorner }}>
-        {blocksOf(data.text).map((b, i) => <BlockView key={i} id={`${id}:${i}`} block={b} actions={actions} />)}
-      </Press>
+      <Bubble id={id} text={data.text} actions={actions} />
       {note ? (
         <View layout={{ alignSelf: 'flex-end', paddingRight: space.xs }}>
           <Machine text={note} font={type.monoXs} />

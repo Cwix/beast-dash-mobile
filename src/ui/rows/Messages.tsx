@@ -1,81 +1,52 @@
 import { useEffect, useState } from 'react'
 import { View } from 'nitro-ui-renderer'
-import type { EndRow, EventRow, OutboxRow, UserRow } from '../../core/contract'
-import { blocksOf } from '../../core/markdown'
+import type { EndRow, OutboxRow } from '../../core/contract'
 import { durationText } from '../../core/rows'
+import { Icon, PillButton } from '../kit'
 import type { RowActions } from './actions'
-import { BlockView } from './Blocks'
-import { Button, Label, Mono, Panel, Press } from './parts'
-import { color, radius, size, space } from './tokens'
-import { useOpen } from './useOpen'
+import { Machine } from './Blocks'
+import { Label } from './parts'
+import { color, space, type } from './tokens'
+import { Bubble } from './Turns'
 
-const clock = (ts: number | null): string => (ts ? new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '')
+const states = { sending: 'sending…', sent: 'sent', failed: 'Not sent', unconfirmed: 'Not confirmed' }
 
-function Bubble({ id, text, note, faded, actions }: { id: string; text: string; note: string; faded?: boolean; actions: RowActions }) {
-  return (
-    <Press onHold={() => actions.copy(text)} layout={{ alignSelf: 'flex-end', maxWidth: '84%', paddingHorizontal: space.md, paddingVertical: space.sm, gap: space.xs, borderWidth: 1 }} style={{ background: color.panel2, borderColor: color.line, cornerRadius: radius.lg, opacity: faded ? 0.65 : 1 }}>
-      {blocksOf(text).map((b, i) => <BlockView key={i} id={`${id}:${i}`} block={b} actions={actions} />)}
-      {note ? (
-        <View layout={{ alignSelf: 'flex-end' }}>
-          <Label fontSize={size.xxs}>{note}</Label>
-        </View>
-      ) : null}
-    </Press>
-  )
-}
+const tints = { sending: color.dim, sent: color.dim, failed: color.red, unconfirmed: color.amber }
 
-export function User({ id, data, actions }: { id: string; data: UserRow; actions: RowActions }) {
-  return <Bubble id={id} text={data.text} note={[data.queued ? 'Steer' : '', clock(data.ts)].filter(Boolean).join(' · ')} actions={actions} />
-}
-
-export function Event({ id, data, actions }: { id: string; data: EventRow; actions: RowActions }) {
-  const [open, toggle] = useOpen(id)
-  if (data.tone === 'shell') {
-    return (
-      <View layout={{ alignSelf: 'stretch', gap: space.xs }}>
-        <Panel>
-          <Press onHold={() => actions.copy(data.text)}>
-            <Mono text={data.text} fontSize={size.xs} />
-          </Press>
-          {open ? <Mono text={data.out} fontSize={size.xs} tint={color.muted} /> : null}
-        </Panel>
-        {data.out ? <Button title={open ? 'Hide output' : 'Output'} tint={color.dim} onTap={toggle} /> : null}
-      </View>
-    )
-  }
-  return (
-    <Press onHold={() => actions.copy(data.text)} layout={{ alignSelf: 'center', maxWidth: '92%', paddingHorizontal: space.md, paddingVertical: space.xs }} style={{ background: color.fill, cornerRadius: radius.lg }}>
-      <Label tint={data.tone === 'error' ? color.red : color.muted}>{[data.text, clock(data.ts)].filter(Boolean).join('  ')}</Label>
-    </Press>
-  )
-}
-
-const states = { sending: 'sending…', sent: 'sent', failed: 'not sent', unconfirmed: 'Not confirmed' }
+const buttonRow = { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: space.sm } as const
 
 export function Outbox({ id, data, actions }: { id: string; data: OutboxRow; actions: RowActions }) {
   const { item } = data
   if (data.from === 'queued') {
     return (
       <View layout={{ gap: space.xs }}>
-        <Bubble id={id} text={item.text} note="queued" faded actions={actions} />
+        <Bubble id={id} text={item.text} fill={color.surface2} edge={color.line2} actions={actions} />
+        <View layout={{ flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: space.xs, paddingRight: space.xs }}>
+          <Icon name="clock" size={12} color={color.dim} />
+          <Machine text="queued" font={type.monoXs} />
+        </View>
         {data.item.from === 'schedule' ? (
-          <View layout={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
-            <Button title="Send now" onTap={() => actions.sendQueued(data.item.id)} />
-            <Button title="Edit" onTap={() => actions.editQueued(data.item)} />
-            <Button title="Remove" tint={color.red} onTap={() => actions.dequeue(data.item.id)} />
+          <View layout={buttonRow}>
+            <PillButton title="Remove" kind="secondary" size={36} onPress={() => actions.dequeue(data.item.id)} />
+            <PillButton title="Edit" kind="secondary" size={36} onPress={() => actions.editQueued(data.item)} />
+            <PillButton title="Send now" kind="secondary" size={36} onPress={() => actions.sendQueued(data.item.id)} />
           </View>
         ) : null}
       </View>
     )
   }
   const { state, error } = data.item
+  const pending = state === 'sending'
   return (
     <View layout={{ gap: space.xs }}>
-      <Bubble id={id} text={item.text} note={[states[state], error].filter(Boolean).join(' · ')} faded actions={actions} />
+      <Bubble id={id} text={item.text} fill={pending ? color.userPending : color.user} faded={pending} actions={actions} />
+      <View layout={{ alignSelf: 'flex-end', paddingRight: space.xs }}>
+        <Machine text={[states[state], error === states[state] ? null : error].filter(Boolean).join(' · ')} font={type.monoXs} tint={tints[state]} />
+      </View>
       {state === 'unconfirmed' ? (
-        <View layout={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
-          <Button title="Send again" onTap={() => actions.sendAgain(data.item)} />
-          <Button title="Discard" tint={color.red} onTap={() => actions.discard(data.item)} />
+        <View layout={buttonRow}>
+          <PillButton title="Discard" kind="secondary" size={36} onPress={() => actions.discard(data.item)} />
+          <PillButton title="Send again" kind="primary" size={36} onPress={() => actions.sendAgain(data.item)} />
         </View>
       ) : null}
     </View>
