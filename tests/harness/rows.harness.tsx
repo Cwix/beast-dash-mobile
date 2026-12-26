@@ -1,0 +1,107 @@
+import { createRef, type ReactNode } from 'react'
+import { describe, expect, it, render } from 'nitro-ui-harness'
+import { View, type ViewRef } from 'nitro-ui-renderer'
+import type { Run } from '../../src/core/contract'
+import { blocksOf } from '../../src/core/markdown'
+import type { RowActions } from '../../src/ui/rows/actions'
+import { BlockView } from '../../src/ui/rows/Blocks'
+import { User } from '../../src/ui/rows/Messages'
+import { Rich } from '../../src/ui/rows/parts'
+
+const COLUMN = 340
+const SHARE = 0.84
+const MARKER = 16
+const GAP = 8
+const BAR = 3
+const LONG = 'Fix the form on the page with the prices, then read the last three reports and write what changed in each of them'
+
+const actions: RowActions = {
+  copy: () => {},
+  loadImage: () => Promise.reject(new Error('no image')),
+  toolDetail: () => Promise.reject(new Error('no detail')),
+  sendQueued: () => {},
+  dequeue: () => {},
+  editQueued: () => {},
+  sendAgain: () => {},
+  discard: () => {},
+  renderAsk: () => null,
+}
+
+const sizeOf = async (children: ReactNode, layout: object = {}) => {
+  const ref = createRef<ViewRef>()
+  const { unmount } = await render(
+    <View layout={{ width: COLUMN, alignSelf: 'flex-start', alignItems: 'flex-start' }}>
+      <View ref={ref} layout={layout}>{children}</View>
+    </View>,
+  )
+  const { width, height } = ref.current!.getFrame()
+  await unmount()
+  return { width, height }
+}
+
+const blocks = (text: string) => blocksOf(text).map((b, i) => <BlockView key={i} id={`${i}`} block={b} actions={actions} />)
+const runsOf = (text: string): Run[] => [{ text }]
+const words = (text: string, layout?: object) => sizeOf(<Rich runs={runsOf(text)} />, layout)
+const inMessage = (text: string) => sizeOf(blocks(text), { maxWidth: COLUMN * SHARE })
+const inAnswer = (text: string) => sizeOf(blocks(text), { width: COLUMN })
+const message = (text: string) => sizeOf(<User id="u" data={{ turnId: 't', text, ts: null, queued: false }} actions={actions} />, { width: COLUMN })
+
+const items: Record<string, { text: string; before: number }> = {
+  'a numbered item': { text: '1. Fix the form', before: MARKER + GAP },
+  'a bullet': { text: '- Fix the form', before: MARKER + GAP },
+  'a checkbox': { text: '- [ ] Fix the form', before: MARKER + GAP },
+  'a quote': { text: '> Fix the form', before: BAR + GAP },
+}
+
+describe('a user message', () => {
+  for (const [name, { text, before }] of Object.entries(items)) {
+    it(`${name} is as wide as its text, on one line`, async () => {
+      const plain = await words('Fix the form')
+      const block = await inMessage(text)
+      expect(Math.abs(block.width - before - plain.width)).toBeLessThan(4)
+      expect(Math.abs(block.height - plain.height)).toBeLessThan(2)
+      expect(Math.abs((await message(text)).height - (await message('Fix the form')).height)).toBeLessThan(2)
+    })
+
+    it(`${name} that is long wraps at the widest message`, async () => {
+      const long = text.replace('Fix the form', LONG)
+      const room = COLUMN * SHARE - before
+      const block = await inMessage(long)
+      expect(block.width).toBeLessThan(COLUMN * SHARE + 1)
+      expect(Math.abs(block.height - (await words(LONG, { width: room })).height)).toBeLessThan(2)
+    })
+  }
+
+  it('a nested item keeps its indent and one line each', async () => {
+    const plain = await words('Fix the form')
+    const block = await inMessage('1. One\n   - Fix the form')
+    expect(Math.abs(block.width - MARKER * 2 - GAP - plain.width)).toBeLessThan(4)
+    expect(Math.abs(block.height - plain.height * 2)).toBeLessThan(2)
+  })
+
+  it('code is as wide as its longest line', async () => {
+    const line = 'const total = 12'
+    const block = await inMessage(`\`\`\`\n${line}\n\`\`\``)
+    expect(block.width).toBeGreaterThan(line.length * 6)
+  })
+
+  it('a table is as wide as its columns', async () => {
+    const block = await inMessage('| Name | Price |\n| --- | --- |\n| Tea | 12 |')
+    expect(block.width).toBeGreaterThan(110)
+  })
+
+  it('a picture has room', async () => {
+    const block = await inMessage('![a](/tmp/a.png)')
+    expect(block.width).toBeGreaterThan(110)
+  })
+})
+
+describe('an answer', () => {
+  for (const [name, { text, before }] of Object.entries(items)) {
+    it(`${name} takes the width that is left`, async () => {
+      const block = await inAnswer(text.replace('Fix the form', LONG))
+      expect(Math.abs(block.height - (await words(LONG, { width: COLUMN - before })).height)).toBeLessThan(2)
+      expect(Math.abs((await inAnswer(text)).height - (await words('Fix the form')).height)).toBeLessThan(2)
+    })
+  }
+})

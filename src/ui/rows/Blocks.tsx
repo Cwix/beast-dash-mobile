@@ -81,7 +81,7 @@ function Picture({ block, actions }: { block: ImageBlock; actions: RowActions })
   const link = block.link
   return (
     <Press onTap={link ? () => openLink(link) : undefined} onHold={() => actions.copy(block.src)}>
-      <Image image={loaderFor(block.src, actions.loadImage)} recyclingKey={block.src} resizeMode="contain" style={{ cornerRadius: radius.md }} layout={{ height: PICTURE_HEIGHT, alignSelf: 'stretch' }} />
+      <Image image={loaderFor(block.src, actions.loadImage)} recyclingKey={block.src} resizeMode="contain" style={{ cornerRadius: radius.md }} layout={{ height: PICTURE_HEIGHT, minWidth: PICTURE_HEIGHT, alignSelf: 'stretch' }} />
       <Label fontSize={size.xs} lines={1}>{block.alt || block.src}</Label>
     </Press>
   )
@@ -106,7 +106,7 @@ export function BlockView({ id, block, actions, tint }: { id: string; block: Blo
             <View layout={{ minWidth: INDENT }}>
               <Label fontSize={size.md} tint={color.muted}>{item.checked === null ? item.marker : item.checked ? '☑' : '☐'}</Label>
             </View>
-            <View layout={{ flex: 1 }}>
+            <View layout={{ flexShrink: 1 }}>
               <Rich runs={item.runs} tint={tint} />
             </View>
           </View>
@@ -118,7 +118,7 @@ export function BlockView({ id, block, actions, tint }: { id: string; block: Blo
     return (
       <View layout={{ flexDirection: 'row', gap: space.sm, ...indent(block.depth) }}>
         <View layout={{ width: 3 }} style={{ background: color.line2, cornerRadius: 2 }} />
-        <View layout={{ flex: 1 }}>
+        <View layout={{ flexGrow: 1, flexShrink: 1 }}>
           {block.blocks.map((inner, i) => <BlockView key={i} id={`${id}:${i}`} block={inner} actions={actions} tint={color.muted} />)}
         </View>
       </View>
