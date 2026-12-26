@@ -1,0 +1,13 @@
+diff --git a/android/src/main/java/com/margelo/nitro/networking/ResponseBytes.kt b/android/src/main/java/com/margelo/nitro/networking/ResponseBytes.kt
+index ee2d0df6af8f16356c5ce639aea78f35b7e39258..78c2fb448c86aa4f5261eb758e55b91073c87e97 100644
+--- a/android/src/main/java/com/margelo/nitro/networking/ResponseBytes.kt
++++ b/android/src/main/java/com/margelo/nitro/networking/ResponseBytes.kt
+@@ -15,7 +15,7 @@ internal class ResponseBytes private constructor(capacity: Int, private val decl
+   val size get() = buffer.position()
+   val isEmpty get() = size == 0
+ 
+-  fun readTarget(): ByteBuffer = if (!streaming && buffer.hasRemaining()) buffer else scratch
++  fun readTarget(): ByteBuffer = if (!streaming && declared >= 0 && buffer.hasRemaining()) buffer else scratch
+ 
+   fun isAccumulator(target: ByteBuffer) = target === buffer
+ 

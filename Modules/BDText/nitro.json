@@ -1,0 +1,22 @@
+{
+  "environment": "bare",
+  "cxxNamespace": [
+    "app",
+    "bdtext"
+  ],
+  "apple": {
+    "moduleName": "BDText"
+  },
+  "android": {
+    "namespace": [
+      "app",
+      "bdtext"
+    ],
+    "cxxLibName": "BDText"
+  },
+  "ignorePaths": [
+    "**/node_modules",
+    "**/.build",
+    "**/.swiftpm"
+  ]
+}
