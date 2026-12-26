@@ -1,0 +1,376 @@
+import { useEffect, useState, useSyncExternalStore } from 'react'
+import { BDMedia } from 'app-bdmedia'
+import { createNavigationContainerRef, type NavigationContainerRefWithCurrent } from '@react-navigation/core'
+import { createStackNavigator, NavigationContainer, useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
+import { useKeyboardInset, View } from 'nitro-ui-renderer'
+import { createApi, type Api } from '../core/api'
+import { asksOf, createAsks } from '../core/ask'
+import { createAttachments, type Attachments } from '../core/attachments'
+import { createCache } from '../core/cache'
+import { createChat, streamOver } from '../core/chat'
+import { createConnection } from '../core/connection'
+import type { Chat as ChatModel, Ports, Server, TranscriptPage } from '../core/contract'
+import { createDemo } from '../core/demo'
+import { createDictation, type Dictation, type Recorder } from '../core/dictation'
+import { createNewChat, disconnect, trackedKv } from '../core/newchat'
+import { createOutbox, createWrite, type Write } from '../core/outbox'
+import type { PushController, PushStatus } from '../core/push'
+import { copyText, ports } from '../platform/ports'
+import { push, usePush, type PushScreen } from '../platform/push'
+import type { Pickers } from './Attachments'
+import { ChatMenu } from './ChatMenu'
+import { Chats } from './Chats'
+import { ChatScreen } from './ChatScreen'
+import { Connect } from './Connect'
+import { KeyboardInset } from './KeyboardInset'
+import { NewChat } from './NewChat'
+import { Settings } from './Settings'
+import { color, space } from './theme'
+
+const APP_VERSION = '0.3.0'
+
+export type Routes = {
+  Chats: undefined
+  Chat: { name: string }
+  Menu: { name: string }
+  NewChat: undefined
+  Settings: undefined
+}
+
+export type Device = {
+  ports: Ports
+  media: Recorder & Pickers
+  copy: (text: string) => void
+  push: PushController
+  usePush: (screen: PushScreen) => void
+}
+
+const phone: Device = { ports, media: new BDMedia(), copy: copyText, push, usePush }
+
+const pushOff: PushStatus = { state: 'off', message: '' }
+const demoPush: PushController = {
+  start: () => () => {},
+  setReady: () => {},
+  showChat: () => {},
+  enable: async () => pushOff,
+  disable: async () => pushOff,
+  forget: async () => pushOff,
+  status: () => pushOff,
+  subscribe: () => () => {},
+}
+
+const Stack = createStackNavigator<Routes>()
+
+function createStore({ ports: base, media }: Device) {
+  const kv = trackedKv(base.kv)
+  const scoped = { ...base, kv }
+  const connection = createConnection(scoped)
+  let server: Server | null = null
+
+  const write: Write = (path, body) =>
+    server ? createWrite(scoped, server)(path, body) : Promise.resolve({ kind: 'unpaired', error: 'Not paired' })
+  const outbox = createOutbox({ ports: scoped, write, link: connection.link, onUnpaired: connection.retry })
+  const chats = new Map<string, { chat: ChatModel; api: Api }>()
+  const asks = createAsks({
+    ports: scoped,
+    write,
+    link: (session) => chats.get(session)?.chat.state().link ?? connection.link(),
+    onUnpaired: connection.retry,
+  })
+  const cache = createCache(kv)
+  const newChat = createNewChat({
+    kv,
+    api: { chatNew: (body) => createApi(scoped, server ?? { url: '', token: '' }).chatNew(body) },
+    link: connection.link,
+    keep: outbox.setDraft,
+    onUnpaired: connection.retry,
+  })
+  const attachments = new Map<string, Attachments>()
+  const dictations = new Map<string, Dictation>()
+
+  return {
+    kv,
+    ports: scoped,
+    connection,
+    write,
+    outbox,
+    asks,
+    newChat,
+    use(next: Server) {
+      server = next
+      chats.clear()
+    },
+    chatOf(name: string, on: Server) {
+      const known = chats.get(name)
+      if (known) return known
+      const api = createApi(scoped, on)
+      const chat = createChat(name, {
+        ports: scoped,
+        api,
+        connection,
+        stream: streamOver(scoped, on),
+        outbox,
+        ask: {
+          asks: (pending, secrets, problems) => {
+            const list = asksOf(name, pending, secrets, problems)
+            asks.set(name, list)
+            return list
+          },
+          answer: (one) => asks.answer(one.session, one.rid, one.decision, one.answers, one.message),
+        },
+        cache: {
+          read: (session) => cache.chat<TranscriptPage>(on.url, session),
+          write: (session, page, at) => cache.saveChat(on.url, session, page, at),
+        },
+      })
+      chats.set(name, { chat, api })
+      return { chat, api }
+    },
+    attachmentsOf(name: string) {
+      const known = attachments.get(name) ?? createAttachments(name, { media, server: () => server, newId: scoped.newId })
+      attachments.set(name, known)
+      return known
+    },
+    dictationOf(name: string) {
+      const known =
+        dictations.get(name) ??
+        createDictation(name, {
+          media,
+          ports: scoped,
+          server: () => server,
+          deliver: (text) => outbox.setDraft(name, [outbox.draft(name).trimEnd(), text].filter(Boolean).join(' ')),
+          replace: (before, after) => {
+            const draft = outbox.draft(name)
+            if (!draft.includes(before)) return false
+            outbox.setDraft(name, draft.replace(before, () => after))
+            return true
+          },
+        })
+      dictations.set(name, known)
+      return known
+    },
+    end() {
+      for (const { chat } of chats.values()) chat.close()
+      for (const dictation of dictations.values()) dictation.dispose()
+      for (const attached of attachments.values()) attached.clear()
+      dictations.clear()
+      attachments.clear()
+    },
+  }
+}
+
+type Store = ReturnType<typeof createStore>
+type Screen = { store: Store; server: Server; device: Device; onLeaveDemo?: () => void }
+
+function ChatRoute({ store, server, device, onLeaveDemo, name }: Screen & { name: string }) {
+  const navigation = useNavigation<StackNavigationProp<Routes>>()
+  const { chat, api } = store.chatOf(name, server)
+  return (
+    <ChatScreen
+      name={name}
+      ports={store.ports}
+      server={server}
+      connection={store.connection}
+      chat={chat}
+      api={api}
+      outbox={store.outbox}
+      asks={store.asks}
+      attachments={store.attachmentsOf(name)}
+      dictation={store.dictationOf(name)}
+      media={device.media}
+      copy={device.copy}
+      onTitle={(title) => navigation.setOptions({ title })}
+      onMenu={() => navigation.navigate('Menu', { name })}
+      onLeaveDemo={onLeaveDemo}
+    />
+  )
+}
+
+function MenuRoute({ store, server, device, name }: Screen & { name: string }) {
+  const navigation = useNavigation<StackNavigationProp<Routes>>()
+  const sessions = useSyncExternalStore(store.connection.subscribe, store.connection.sessions)
+  const link = useSyncExternalStore(store.connection.subscribe, store.connection.link)
+  const inset = useKeyboardInset()
+  const session = sessions.find((s) => s.name === name) ?? { name }
+  return (
+    <View style={{ background: color.bg }} layout={{ flex: 1, paddingTop: space.md, paddingBottom: inset }}>
+      <ChatMenu
+        server={server}
+        session={session}
+        turns={store.chatOf(name, server).chat.state().turns}
+        link={link}
+        write={store.write}
+        copy={device.copy}
+        onClose={navigation.goBack}
+      />
+    </View>
+  )
+}
+
+function ChatsRoute({ store, server, onLeaveDemo }: Screen) {
+  const navigation = useNavigation<StackNavigationProp<Routes>>()
+  return (
+    <Chats
+      connection={store.connection}
+      server={server}
+      onOpen={(name) => navigation.navigate('Chat', { name })}
+      onNewChat={() => navigation.navigate('NewChat')}
+      onSettings={() => navigation.navigate('Settings')}
+      onLeaveDemo={onLeaveDemo}
+    />
+  )
+}
+
+function NewChatRoute({ store }: Screen) {
+  const navigation = useNavigation<StackNavigationProp<Routes>>()
+  return (
+    <KeyboardInset keyboard={false}>
+      <NewChat connection={store.connection} creator={store.newChat} onOpen={(name) => navigation.replace('Chat', { name })} />
+    </KeyboardInset>
+  )
+}
+
+function Root({ device, navigation, onDisconnected, onDemo, onLeaveDemo }: {
+  device: Device
+  navigation?: NavigationContainerRefWithCurrent<Routes>
+  onDisconnected: () => void
+  onDemo?: () => void
+  onLeaveDemo?: () => void
+}) {
+  const [store] = useState(() => createStore(device))
+  const [server, setServer] = useState<Server | null | undefined>(undefined)
+  const [unpaired, setUnpaired] = useState(false)
+  const [own] = useState(() => createNavigationContainerRef<Routes>())
+  const [mounted, setMounted] = useState(false)
+  const [chat, setChat] = useState<string | null>(null)
+  const link = useSyncExternalStore(store.connection.subscribe, store.connection.link)
+  const container = navigation ?? own
+  const paired = !!server && !unpaired
+
+  if (link === 'unpaired' && !unpaired) setUnpaired(true)
+  if (link === 'live' && unpaired) setUnpaired(false)
+  if (!paired && mounted) setMounted(false)
+
+  device.usePush({
+    ready: paired && mounted,
+    chat: paired ? chat : null,
+    open: (session) => {
+      const list = { name: 'Chats' as const }
+      const routes = session ? [list, { name: 'Chat' as const, params: { name: session } }] : [list]
+      container.reset({ index: routes.length - 1, routes })
+    },
+  })
+
+  const track = () => {
+    const route = container.getCurrentRoute()
+    const params = route?.params as { name?: string } | undefined
+    setChat(params?.name ?? null)
+  }
+
+  const use = (next: Server) => {
+    store.use(next)
+    setServer(next)
+  }
+
+  useEffect(() => {
+    store.ports.secrets.read().then(
+      (saved) => {
+        if (saved) use(saved)
+        else setServer(null)
+        store.connection.start()
+      },
+      () => setServer(null),
+    )
+    return () => {
+      store.connection.stop()
+      store.end()
+    }
+  }, [store])
+
+  if (server === undefined) return <View style={{ background: color.bg }} layout={{ flex: 1 }} />
+
+  if (server === null || unpaired) {
+    return (
+      <Connect
+        ports={store.ports}
+        unpaired={server !== null}
+        onRetry={store.connection.retry}
+        onPaired={(next) => {
+          use(next)
+          setUnpaired(false)
+          store.connection.start()
+          store.connection.retry()
+        }}
+        onDemo={server === null ? onDemo : undefined}
+      />
+    )
+  }
+
+  const leaveDemo = onLeaveDemo && (() => {
+    store.end()
+    store.connection.stop()
+    onLeaveDemo()
+  })
+  const screen = { store, server, device, onLeaveDemo: leaveDemo }
+  const forget = async () => {
+    store.end()
+    await disconnect(store.ports, store.connection, device.push.forget)
+    onDisconnected()
+  }
+
+  return (
+    <NavigationContainer
+      ref={container}
+      onReady={() => {
+        setMounted(true)
+        track()
+      }}
+      onStateChange={track}
+    >
+      <Stack.Navigator screenOptions={{ headerTintColor: color.text }}>
+        <Stack.Screen name="Chats" options={{ title: 'Chats' }}>
+          {() => <ChatsRoute {...screen} />}
+        </Stack.Screen>
+        <Stack.Screen name="Chat" options={{ title: 'Chat' }}>
+          {({ route }) => <ChatRoute key={route.params.name} {...screen} name={route.params.name} />}
+        </Stack.Screen>
+        <Stack.Screen name="Menu" options={{ headerShown: false, presentation: 'modal', sheetAllowedDetents: [0.5, 1] }}>
+          {({ route }) => <MenuRoute {...screen} name={route.params.name} />}
+        </Stack.Screen>
+        <Stack.Screen name="NewChat" options={{ title: 'New chat' }}>
+          {() => <NewChatRoute {...screen} />}
+        </Stack.Screen>
+        <Stack.Screen name="Settings" options={{ title: 'Settings' }}>
+          {() => (
+            <KeyboardInset keyboard={false}>
+              <Settings server={server} connection={store.connection} appVersion={APP_VERSION} push={device.push} disconnect={forget} onLeaveDemo={leaveDemo} />
+            </KeyboardInset>
+          )}
+        </Stack.Screen>
+      </Stack.Navigator>
+    </NavigationContainer>
+  )
+}
+
+export function App({ device = phone, navigation }: { device?: Device; navigation?: NavigationContainerRefWithCurrent<Routes> }) {
+  const [generation, setGeneration] = useState(0)
+  const [demo, setDemo] = useState<{ device: Device; close: () => void } | null>(null)
+  const startDemo = () => {
+    const made = createDemo(device.ports)
+    setDemo({ device: { ...device, ports: made.ports, push: demoPush, usePush: () => {} }, close: made.close })
+  }
+  const leaveDemo = () => {
+    demo?.close()
+    setDemo(null)
+  }
+  return (
+    <Root
+      key={demo ? 'demo' : generation}
+      device={demo?.device ?? device}
+      navigation={navigation}
+      onDisconnected={() => setGeneration(generation + 1)}
+      onDemo={demo ? undefined : startDemo}
+      onLeaveDemo={demo ? leaveDemo : undefined}
+    />
+  )
+}
