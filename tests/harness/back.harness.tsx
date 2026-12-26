@@ -3,7 +3,7 @@ import { describe, expect, it, render, waitFor } from 'nitro-ui-harness'
 import type { Ports, Server, Session } from '../../src/core/contract'
 import type { PushStatus } from '../../src/core/push'
 import { App, type Device, type Routes } from '../../src/ui/App'
-import { listOrder } from '../../src/ui/Chats'
+import { listOrder, stateOf } from '../../src/ui/Chats'
 
 const server: Server = { url: 'http://127.0.0.1:9', token: 'harness', deviceId: 'harness', name: 'fixtures' }
 const off: PushStatus = { state: 'off', message: '' }
@@ -85,5 +85,12 @@ describe('back', () => {
     ]
     expect(listOrder(sessions('permission'), []).map((s) => s.name)).toEqual(listOrder(sessions('idle'), []).map((s) => s.name))
     expect(listOrder(sessions('idle'), []).map((s) => s.name)).toEqual(['a', 'b'])
+  })
+
+  it('says Answer for a question and Allow for a permission, with and without the status of the server', () => {
+    const claude = { state: 'permission' as const, ask: { rid: 'r', kind: 'question', at: 1 } }
+    expect(stateOf(claude).word).toBe('Answer')
+    expect(stateOf({ ...claude, status: { key: 'question' } } as typeof claude).word).toBe('Answer')
+    expect(stateOf({ ...claude, ask: { ...claude.ask, kind: 'permission' } }).word).toBe('Allow')
   })
 })

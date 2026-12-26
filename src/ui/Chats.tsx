@@ -43,7 +43,7 @@ export function stateOf(claude: ClaudeInfo): { word: string; tint: string } {
     idle: ['Idle', stateColor.idle],
     ended: ['Ended', stateColor.idle],
   }
-  const [word, tint] = looks[status?.key ?? fallbackKeys[claude.state] ?? 'unknown'] ?? ['—', stateColor.idle]
+  const [word, tint] = looks[status?.key ?? (claude.state === 'permission' && claude.ask?.kind === 'question' ? 'question' : fallbackKeys[claude.state]) ?? 'unknown'] ?? ['—', stateColor.idle]
   return { word, tint }
 }
 
