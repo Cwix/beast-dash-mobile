@@ -54,6 +54,8 @@ check_pages() {
 case "${1:-}" in
   harness)
     device
+    # A release build has the upload key's signature, and the debug build cannot replace it.
+    adb -s "$SERIAL" shell run-as "$APP_ID" true 2>/dev/null || adb -s "$SERIAL" uninstall "$APP_ID" >/dev/null || true
     bun run nitro-ui test --platform android --device "$SERIAL" "${@:2}"
     ;;
   release)
@@ -61,7 +63,7 @@ case "${1:-}" in
     APK="$(bun -e 'console.log((await Bun.file(".nitro/android/apks/release.json").json()).elements[0].outputFile)')"
     check_pages "$APK"
     device
-    adb -s "$SERIAL" install -r "$APK"
+    adb -s "$SERIAL" install -r "$APK" || { adb -s "$SERIAL" uninstall "$APP_ID"; adb -s "$SERIAL" install "$APK"; }
     adb -s "$SERIAL" shell am start -W -S -n "$APP_ID/.MainActivity"
     echo "Release APK: $APK"
     ;;

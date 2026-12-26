@@ -1,8 +1,14 @@
+import java.util.Properties
+
 plugins {
   id("com.android.application")
   id("org.jetbrains.kotlin.android")
   id("com.margelo.nitroui")
 }
+
+val signing = Properties()
+val signingFile = File(System.getProperty("user.home"), ".config/beast-dash-mobile/signing.properties")
+if (signingFile.exists()) signingFile.reader(Charsets.UTF_8).use { signing.load(it) }
 
 android {
   namespace = "com.milanblaz.beastdash"
@@ -15,14 +21,22 @@ android {
     versionCode = 26122601
     versionName = "1.0.0"
   }
+  signingConfigs {
+    if (signingFile.exists()) {
+      create("upload") {
+        storeFile = File(signing.getProperty("storeFile"))
+        storePassword = signing.getProperty("storePassword")
+        keyAlias = signing.getProperty("keyAlias")
+        keyPassword = signing.getProperty("keyPassword")
+      }
+    }
+  }
   buildTypes {
     getByName("release") {
       isMinifyEnabled = true
       isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-      // Caution! In production, you need to generate your own keystore file.
-      // See https://developer.android.com/studio/publish/app-signing.
-      signingConfig = signingConfigs.getByName("debug")
+      signingConfig = signingConfigs.findByName("upload")
     }
   }
 }
