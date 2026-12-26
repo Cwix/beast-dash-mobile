@@ -22,9 +22,9 @@ check() {
     codesign -d --entitlements - --xml "$bundle" 2>/dev/null > "$entitlements"
     value "$entitlements" aps-environment > /dev/null
     [ "$(value "$entitlements" keychain-access-groups:0)" = "$TEAM_ID.$APP_ID" ]
-    [ "$(value "$bundle/Info.plist" CFBundleShortVersionString)" = 1.0.0 ]
+    [ "$(value "$bundle/Info.plist" CFBundleShortVersionString)" = 0.3.0 ]
     [ "$(value "$bundle/Info.plist" CFBundleVersion)" = "$BUILD" ]
-    echo "Signed: $(value "$bundle/Info.plist" CFBundleIdentifier) 1.0.0 ($BUILD), push $(value "$entitlements" aps-environment), shared keychain group"
+    echo "Signed: $(value "$bundle/Info.plist" CFBundleIdentifier) 0.3.0 ($BUILD), push $(value "$entitlements" aps-environment), shared keychain group"
   done
   for key in NSAppTransportSecurity NSBonjourServices NSLocalNetworkUsageDescription; do
     if value "$APP/Info.plist" "$key" > /dev/null 2>&1; then

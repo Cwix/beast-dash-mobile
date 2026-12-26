@@ -16,7 +16,7 @@ NitroUI is newer than any model's training: take every name and command from the
 
 Do not change them: they cannot move after the first upload.
 
-- iOS bundle id `com.milanblaz.beastdash`, push extension `com.milanblaz.beastdash.push`, iOS 17.0 and up, version `1.0.0`. The build number of an upload is `date +%s`.
+- iOS bundle id `com.milanblaz.beastdash`, push extension `com.milanblaz.beastdash.push`, iOS 17.0 and up, version `0.3.0`. The build number of an upload is `date +%s`.
 - Android application id `com.milanblaz.beastdash`, min SDK 26, compile and target SDK 36, ABIs `arm64-v8a` and `x86_64`. `versionName` as on iOS, `versionCode` is `YYMMDDNN` and may only grow.
 
 ## Commands
