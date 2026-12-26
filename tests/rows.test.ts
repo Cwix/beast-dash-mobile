@@ -160,6 +160,11 @@ describe('tool wording', () => {
     expect(groupSummary([tool('1', 'Bash'), tool('2', 'Bash'), tool('3', 'Edit'), tool('4', 'Read'), tool('5', 'Grep'), tool('6', 'Skill'), tool('7', 'NewTool'), tool('8', 'Other')])).toBe('ran 2 commands · edited a file · read a file · searched · used a skill, NewTool +1')
   })
 
+  test('names a running tool by the text the live stream sends', () => {
+    const running = { Bash: 'Run the tests', Read: 'Read a.ts', Edit: 'Edit a.ts', Write: 'Write a.ts', NotebookEdit: 'NotebookEdit a.ipynb', Grep: 'Grep total', Glob: 'Glob *.ts', Agent: 'Agent: look around', WebSearch: 'Search bun test', WebFetch: 'Fetch example.com' }
+    for (const [name, what] of Object.entries(running)) expect(toolLook({ k: 'tool', id: '1', name, what, done: false }).label).toBe(what)
+  })
+
   test('writes durations', () => {
     expect([durationText(4000), durationText(125_000), durationText(3_720_000)]).toEqual(['4s', '2m 05s', '1h 2m'])
   })
