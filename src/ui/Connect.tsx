@@ -25,7 +25,7 @@ export function Connect({ ports, unpaired, known = '', onPaired, onRetry, onDemo
     Keyboard.dismiss()
     setBusy(true)
     setError(null)
-    pair(ports, address.current.replace(/\s+/g, ''), code.current, Platform.OS === 'ios' ? 'iPhone' : 'Android').then((result) => {
+    pair(ports, address.current, code.current, Platform.OS === 'ios' ? 'iPhone' : 'Android').then((result) => {
       setBusy(false)
       if ('error' in result) setError(result.message)
       else onPaired(result)
