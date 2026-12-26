@@ -3,10 +3,10 @@ import { useState } from 'react'
 const opened = new Set<string>()
 
 export function useOpen(id: string): [boolean, () => void] {
-  const [, setTurn] = useState(0)
+  const [open, setOpen] = useState(() => opened.has(id))
   const toggle = () => {
     if (!opened.delete(id)) opened.add(id)
-    setTurn(n => n + 1)
+    setOpen(opened.has(id))
   }
-  return [opened.has(id), toggle]
+  return [open, toggle]
 }
