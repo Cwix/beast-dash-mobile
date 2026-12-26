@@ -1,0 +1,44 @@
+internal import NitroModules
+internal import UIKit
+
+final class HybridBDChrome: HybridBDChromeSpec {
+  static func haptic(kind: HapticKind) throws {
+    switch kind {
+    case .light: UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    case .medium: UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+    case .success: UINotificationFeedbackGenerator().notificationOccurred(.success)
+    case .warning: UINotificationFeedbackGenerator().notificationOccurred(.warning)
+    }
+  }
+
+  static func osVersion() throws -> Double {
+    return Double(ProcessInfo.processInfo.operatingSystemVersion.majorVersion)
+  }
+
+  static func reduceMotion() throws -> Bool {
+    return UIAccessibility.isReduceMotionEnabled
+  }
+
+  static func reduceTransparency() throws -> Bool {
+    return UIAccessibility.isReduceTransparencyEnabled || UIAccessibility.isDarkerSystemColorsEnabled
+  }
+
+  static func fontScale() throws -> Double {
+    return UIFont.preferredFont(forTextStyle: .body).pointSize / 17
+  }
+
+  static func setSwipeBack(enabled: Bool) throws {
+    let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+    for stack in windows.compactMap(\.rootViewController).flatMap(stacks) {
+      stack.interactivePopGestureRecognizer?.isEnabled = enabled
+      if #available(iOS 26.0, *) {
+        stack.interactiveContentPopGestureRecognizer?.isEnabled = enabled
+      }
+    }
+  }
+
+  private static func stacks(in controller: UIViewController) -> [UINavigationController] {
+    let own = (controller as? UINavigationController).map { [$0] } ?? []
+    return own + controller.children.flatMap(stacks)
+  }
+}

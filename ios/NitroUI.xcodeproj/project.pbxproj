@@ -70,6 +70,14 @@
 			);
 			target = BDA000013100000000000020 /* BeastTests */;
 		};
+		BDC000013300000000000002 /* Exceptions for "BDChrome" folder in "BeastTests" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				AccessibleView.swift,
+				SpinnerView.swift,
+			);
+			target = BDA000013100000000000020 /* BeastTests */;
+		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -79,6 +87,15 @@
 				BDA00001310000000000000D /* Exceptions for "App" folder in "BeastTests" target */,
 			);
 			path = App;
+			sourceTree = "<group>";
+		};
+		BDC000013300000000000001 /* BDChrome */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				BDC000013300000000000002 /* Exceptions for "BDChrome" folder in "BeastTests" target */,
+			);
+			name = BDChrome;
+			path = ../Modules/BDChrome/ios;
 			sourceTree = "<group>";
 		};
 		B85AA9EA305B1D50002C8DF6 /* NitroUI */ = {
@@ -129,6 +146,7 @@
 				BDA000013100000000000007 /* Push */,
 				BDA000013100000000000008 /* Shared */,
 				BDA000013100000000000009 /* Tests */,
+				BDC000013300000000000001 /* BDChrome */,
 				B85AA9E9305B1D50002C8DF6 /* Products */,
 			);
 			sourceTree = "<group>";

@@ -1,0 +1,83 @@
+import { Accessible, BDChrome, Spinner, type AccessibleProps } from 'app-bdchrome'
+import { describe, expect, it, render } from 'nitro-ui-harness'
+import { LiquidGlassView } from 'nitro-ui-glass'
+import { TapGestureRecognizer, View, type ViewSpec } from 'nitro-ui-renderer'
+
+const size = (view: ViewSpec | null) => {
+  const frame = view!.getFrame()
+  return { width: Math.round(frame.width), height: Math.round(frame.height) }
+}
+
+describe('BDChrome', () => {
+  it('reads the system', () => {
+    expect(BDChrome.osVersion()).toBeGreaterThanOrEqual(17)
+    expect(Number.isInteger(BDChrome.osVersion())).toBe(true)
+    expect(typeof BDChrome.reduceMotion()).toBe('boolean')
+    expect(typeof BDChrome.reduceTransparency()).toBe('boolean')
+    expect(BDChrome.fontScale()).toBeGreaterThan(0.5)
+    expect(BDChrome.fontScale()).toBeLessThan(4)
+  })
+
+  it('takes every haptic and the swipe back', () => {
+    for (const kind of ['light', 'medium', 'success', 'warning'] as const) BDChrome.haptic(kind)
+    BDChrome.setSwipeBack(false)
+    BDChrome.setSwipeBack(true)
+  })
+})
+
+describe('Accessible', () => {
+  let outer: ViewSpec | null = null
+  let inner: ViewSpec | null = null
+  const tap = new TapGestureRecognizer()
+
+  const icon = (props: Partial<AccessibleProps>) => (
+    <View layout={{ flex: 1, alignItems: 'flex-start' }}>
+      <Accessible label="Send" role="button" {...props} ref={(view) => { outer = view }}>
+        <LiquidGlassView interactive>
+          <View ref={(view) => { inner = view }} gestureRecognizers={[tap]} layout={{ width: 44, height: 44 }} />
+        </LiquidGlassView>
+      </Accessible>
+    </View>
+  )
+
+  it('takes the size of its child', async () => {
+    await render(icon({}))
+    expect(size(outer)).toEqual({ width: 44, height: 44 })
+    expect(inner!.getFrameInWindow()).toEqual(outer!.getFrameInWindow())
+  })
+
+  it('takes new props and loses them again', async () => {
+    const { rerender } = await render(icon({}))
+    const roles: AccessibleProps['role'][] = ['button', 'header', 'image', 'text']
+    for (const role of roles) {
+      await rerender(icon({ role, label: role, disabled: true, selected: true, hidden: true, ripple: '#ffffff24', style: { cornerRadius: 16 } }))
+      await rerender(icon({ role }))
+    }
+    expect(size(outer)).toEqual({ width: 44, height: 44 })
+  })
+})
+
+describe('Spinner', () => {
+  let ring: ViewSpec | null = null
+
+  const spinner = (dp: number, animating: boolean, color = '#56b6f2') => (
+    <View layout={{ flex: 1, alignItems: 'flex-start' }}>
+      <Spinner color={color} size={dp} lineWidth={2} animating={animating} ref={(view) => { ring = view }} />
+    </View>
+  )
+
+  it('is as big as it is told', async () => {
+    const { rerender } = await render(spinner(14, true))
+    expect(size(ring)).toEqual({ width: 14, height: 14 })
+    await rerender(spinner(20, true, '#ff0000'))
+    expect(size(ring)).toEqual({ width: 20, height: 20 })
+  })
+
+  it('starts, stops and goes away', async () => {
+    const { rerender, unmount } = await render(spinner(14, false))
+    await rerender(spinner(14, true))
+    await rerender(spinner(14, false))
+    await rerender(spinner(14, true))
+    await unmount()
+  })
+})
