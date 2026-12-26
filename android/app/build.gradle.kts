@@ -19,7 +19,7 @@ android {
     minSdk = 26
     targetSdk = 36
     versionCode = 26122601
-    versionName = "1.0.0"
+    versionName = "0.3.0"
   }
   signingConfigs {
     if (signingFile.exists()) {
