@@ -1,57 +1,59 @@
-import { useLayoutEffect, useState, useSyncExternalStore } from 'react'
-import { List, ListDataSource, Text, TextInput, useKeyboardInset, View, type ListRenderers } from 'nitro-ui-renderer'
+import { memo, useState, useSyncExternalStore } from 'react'
+import { Accessible, BDChrome, Spinner } from 'app-bdchrome'
+import { useNavigation } from 'nitro-ui-navigation'
+import { ScrollView, ScrollViewContent, Text, TextInput, useKeyboardInset, useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import type { Connection, Project } from '../core/contract'
 import { findProjects, loginFor, loginName, projectName, projectsInOrder, type NewChat as Creator } from '../core/newchat'
-import { Tap } from './Attachments'
-import { color } from './theme'
+import { Avatar, BottomFade, Field, Group, GroupRow, IconButton, LiveCapsule, PillButton, SectionLabel, TOP_INSET, TopItems } from './kit'
+import { Press } from './rows/parts'
+import { color, radius, space, TOUCH, type } from './theme'
 
-type Choice = { label: string; selected: boolean; pick: () => void }
-type Rows = { project: Choice }
+const accountTints: Record<string, string> = { personal: color.green, company: color.accent }
 
-const renderers: ListRenderers<Rows> = {
-  project: ({ item }) => (
-    <View layout={{ paddingHorizontal: 12, paddingVertical: 3 }}>
-      <Tap label={item.data.label} color={item.data.selected ? color.accent : color.text} onPress={item.data.pick} />
-    </View>
-  ),
-}
-
-const createSource = () =>
-  new ListDataSource<Rows>({
-    isContentEqualByType: {
-      project: (before, after) => before.data.label === after.data.label && before.data.selected === after.data.selected,
-    },
-  })
+const ProjectRow = memo(function ProjectRow({ project, name, selected, live, onPick }: {
+  project: Project
+  name: string
+  selected: boolean
+  live: boolean
+  onPick: (id: string) => void
+}) {
+  return (
+    <GroupRow
+      label={name}
+      mono
+      leading={<Avatar project={project} size={32} live={live} />}
+      value={project.org ?? undefined}
+      selected={selected}
+      onPress={() => {
+        BDChrome.haptic('light')
+        onPick(project.id)
+      }}
+    />
+  )
+})
 
 export function NewChat({ connection, creator, onOpen }: { connection: Connection; creator: Creator; onOpen: (name: string) => void }) {
+  const navigation = useNavigation()
+  const safe = useSafeAreaInsets()
   const state = useSyncExternalStore(connection.subscribe, connection.state)
   const link = useSyncExternalStore(connection.subscribe, connection.link)
+  const savedAt = useSyncExternalStore(connection.subscribe, connection.savedAt)
   const inset = useKeyboardInset()
   const [query, setQuery] = useState('')
   const [picked, setPicked] = useState<string | null | undefined>(undefined)
   const [login, setLogin] = useState(creator.chosenLogin)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [source] = useState(createSource)
 
   const devRoot = state?.host.devRoot ?? ''
   const projects = projectsInOrder(state?.projects ?? [], state?.runtime.sessions ?? [], creator.recent())
   const project: Project | null = picked === null ? null : projects.find((p) => p.id === picked) ?? projects[0] ?? null
   const choice = state ? loginFor(state, project?.path ?? devRoot, login) : null
-
-  useLayoutEffect(() => {
-    const found = findProjects(projects, query, devRoot).map((p) => ({
-      type: 'project' as const,
-      key: p.id,
-      data: {
-        label: [projectName(p, projects, devRoot), p.org].filter(Boolean).join(' · '),
-        selected: p.id === project?.id,
-        pick: () => setPicked(p.id),
-      },
-    }))
-    const none = { type: 'project' as const, key: '', data: { label: 'No project', selected: !project, pick: () => setPicked(null) } }
-    source.replaceData(query.trim() ? found : [...found, none])
-  })
+  const found = findProjects(projects, query, devRoot)
+  const searching = query.trim() !== ''
+  const live = link === 'live'
+  const unconfirmed = creator.unconfirmed()
+  const failure = error ?? (unconfirmed ? 'Not confirmed. Check the list before you send again.' : null)
 
   const start = () => {
     if (!choice || busy) return
@@ -66,48 +68,105 @@ export function NewChat({ connection, creator, onOpen }: { connection: Connectio
 
   return (
     <View style={{ background: color.bg }} layout={{ flex: 1, paddingBottom: inset }}>
-      <View layout={{ padding: 12, gap: 8 }}>
-        <TextInput
-          multiline
-          placeholder="First message (optional)"
-          defaultValue={creator.draft()}
-          onTextChanged={(change) => creator.setDraft(change.text)}
-          style={{ background: color.fill, cornerRadius: 10 }}
-          layout={{ height: 96 }}
-        />
-        <TextInput
-          placeholder="Find a project…"
-          onTextChanged={(change) => setQuery(change.text)}
-          style={{ background: color.fill, cornerRadius: 10 }}
-          layout={{ height: 44 }}
-        />
-      </View>
-      <List dataSource={source} renderers={renderers} layout={{ flex: 1 }} />
-      <View layout={{ padding: 12, gap: 8 }}>
-        {state && choice && (state.host.accounts?.length ?? 0) > 1 && (
-          <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-            {choice.allowed.map((account) => (
-              <Tap
-                key={account}
-                label={loginName(state, account)}
-                color={account === choice.account ? color.accent : color.dim}
-                onPress={() => {
-                  creator.chooseLogin(account)
-                  setLogin(account)
-                }}
+      <View layout={{ flex: 1 }}>
+        <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never">
+          <ScrollViewContent layout={{ paddingTop: safe.top + TOP_INSET, paddingHorizontal: space.md, paddingBottom: 150 }}>
+            <Accessible label="New chat" role="header">
+              <Text {...type.display} color={color.text} layout={{ paddingHorizontal: space.xs, paddingBottom: space.lg }}>New chat</Text>
+            </Accessible>
+            <View style={{ background: color.surface, borderColor: color.line2, cornerRadius: radius.card }} layout={{ minHeight: 92, borderWidth: 1, paddingHorizontal: space.md }}>
+              <TextInput
+                multiline
+                placeholder="First message (optional)"
+                defaultValue={creator.draft()}
+                onTextChanged={(change) => creator.setDraft(change.text)}
+                style={{ background: 'transparent' }}
+                layout={{ height: 90 }}
               />
-            ))}
-          </View>
-        )}
-        {(error !== null || creator.unconfirmed()) && (
-          <Text color={color.red} fontSize={13}>{error ?? 'Not confirmed. Check the list before you send again.'}</Text>
-        )}
-        {link !== 'live' && <Text color={color.dim} fontSize={13}>Waiting for the server…</Text>}
-        <Tap
-          label={busy ? 'Opening…' : creator.unconfirmed() ? 'Send again' : `Start in ${project ? projectName(project, projects, devRoot) : 'no project'}`}
-          color={link === 'live' && !busy ? color.accent : color.dim}
-          onPress={start}
-        />
+            </View>
+            <SectionLabel title="Project" inset={space.sm} />
+            {state ? (
+              <View layout={{ gap: 10 }}>
+                <Field variant="search" icon="search" placeholder="Find a project…" onTextChanged={setQuery} />
+                {searching && found.length === 0 ? (
+                  <Text {...type.callout} color={color.dim} layout={{ paddingHorizontal: space.sm }}>No project matches.</Text>
+                ) : (
+                  <Group>
+                    {found.map((p) => (
+                      <ProjectRow key={p.id} project={p} name={projectName(p, projects, devRoot)} selected={p.id === project?.id} live={live} onPick={setPicked} />
+                    ))}
+                    {!searching && (
+                      <GroupRow
+                        key="no-project"
+                        label="No project"
+                        leading={<Avatar project={null} size={32} live={live} />}
+                        selected={!project}
+                        onPress={() => {
+                          BDChrome.haptic('light')
+                          setPicked(null)
+                        }}
+                      />
+                    )}
+                  </Group>
+                )}
+              </View>
+            ) : (
+              <View layout={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.sm, minHeight: TOUCH }}>
+                <Spinner color={color.dim} size={20} lineWidth={2} animating />
+                <Text {...type.callout} color={color.dim} layout={{ flexShrink: 1 }}>Waiting for the server…</Text>
+              </View>
+            )}
+            {state && choice && (state.host.accounts?.length ?? 0) > 1 && (
+              <>
+                <SectionLabel title="Account" inset={space.sm} />
+                <View layout={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
+                  {choice.allowed.map((account) => {
+                    const chosen = account === choice.account
+                    return (
+                      <Accessible key={account} label={loginName(state, account)} role="button" selected={chosen} ripple={color.ripple} style={{ cornerRadius: radius.pill }}>
+                        <Press
+                          onTap={() => {
+                            BDChrome.haptic('light')
+                            creator.chooseLogin(account)
+                            setLogin(account)
+                          }}
+                          layout={{ minHeight: TOUCH, justifyContent: 'center' }}
+                        >
+                          <View
+                            style={{ background: chosen ? color.accentSoft : undefined, borderColor: chosen ? color.accentEdge : color.line2, cornerRadius: radius.pill }}
+                            layout={{ minHeight: 40, borderWidth: 1, flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.lg }}
+                          >
+                            <View style={{ background: accountTints[account] ?? color.purple, cornerRadius: radius.pill }} layout={{ width: 8, height: 8 }} />
+                            <Text {...type.capsule} color={chosen ? color.text : color.muted}>{loginName(state, account)}</Text>
+                          </View>
+                        </Press>
+                      </Accessible>
+                    )
+                  })}
+                </View>
+              </>
+            )}
+          </ScrollViewContent>
+        </ScrollView>
+        <TopItems screen="other">
+          <IconButton icon="back" label="Back" onPress={() => navigation.goBack()} />
+          <View layout={{ flex: 1 }} />
+          <LiveCapsule link={link} savedAt={savedAt} />
+        </TopItems>
+        <BottomFade />
+        <View layout={{ position: 'absolute', left: space.md, right: space.md, bottom: space.sm, gap: space.sm }}>
+          {failure !== null && (
+            <Text {...type.sub} color={unconfirmed ? color.amber : color.red} layout={{ paddingHorizontal: space.xs }}>{failure}</Text>
+          )}
+          <PillButton
+            title={unconfirmed || error !== null ? 'Send again' : project ? `Start in ${projectName(project, projects, devRoot)}` : 'Start without a project'}
+            kind="primary"
+            size={56}
+            busy={busy && 'Opening…'}
+            disabled={!live || !choice}
+            onPress={start}
+          />
+        </View>
       </View>
     </View>
   )

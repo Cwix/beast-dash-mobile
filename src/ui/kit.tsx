@@ -220,6 +220,18 @@ function LinkDot({ link, tint, size }: { link: Link; tint: string; size: number 
   return <View style={{ background: tint, cornerRadius: radius.pill }} layout={{ width: size, height: size }} />
 }
 
+export function LinkState({ link, savedAt }: { link: Link; savedAt: number | null }) {
+  const { words, spoken, blocked, dot } = linkLook(link, savedAt)
+  return (
+    <Accessible label={spoken} role="text">
+      <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        <LinkDot link={link} tint={dot} size={6} />
+        <Text {...type.caption} fontWeight="regular" color={blocked ? color.red : color.muted} layout={{ flexShrink: 1 }}>{words}</Text>
+      </View>
+    </Accessible>
+  )
+}
+
 const NAME_LENGTH = 18
 
 export function TitleCapsule({ title, project, link, savedAt, onPress }: { title: string; project: Project | null | undefined; link: Link; savedAt: number | null; onPress?: () => void }) {
