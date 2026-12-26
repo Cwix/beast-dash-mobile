@@ -46,38 +46,39 @@ export function ChatList({ rows, renderers, onNearTop, following, onFollowingCha
   const frame = useRef<number>(undefined)
   const scroll = useRef({ offset: 0, movedUp: false, lowest: Infinity, asked: '' })
 
-  const isAtEnd = useCallback(() => {
-    if (viewport.current === null || end.current === null) return false
+  const whereIsEnd = useCallback(() => {
+    if (viewport.current === null || end.current === null) return 'below'
     const list = viewport.current.getFrameInWindow()
     const row = end.current.getFrameInWindow()
-    if (row.width === 0) return false
+    if (row.width === 0) return 'below'
     const distance = row.y + row.height - list.y - list.height
-    return distance <= END_TOLERANCE && (distance > -list.height / 2 || scroll.current.offset <= 0)
+    if (distance > END_TOLERANCE) return 'below'
+    return distance > -list.height / 2 || scroll.current.offset <= 0 ? 'visible' : 'unknown'
   }, [])
 
   const settle = useCallback(() => {
     const state = scroll.current
     idle.current = undefined
     state.asked = ''
-    if (isAtEnd()) {
+    if (whereIsEnd() === 'visible') {
       if (!latest.current.following) latest.current.onFollowingChange(true)
       else if (state.movedUp) setRequest((count) => count + 1)
     } else if (latest.current.following && !state.movedUp) {
       setRequest((count) => count + 1)
     }
     state.movedUp = false
-  }, [isAtEnd])
+  }, [whereIsEnd])
 
   const afterScroll = useCallback(() => {
     const state = scroll.current
     frame.current = undefined
     if (!state.movedUp) return
-    if (latest.current.following && !isAtEnd()) latest.current.onFollowingChange(false)
+    if (latest.current.following && whereIsEnd() === 'below') latest.current.onFollowingChange(false)
     const first = latest.current.rows[0]?.key ?? ''
     if (state.lowest >= NEAR_TOP_ROWS || state.asked === first) return
     state.asked = first
     latest.current.onNearTop()
-  }, [isAtEnd])
+  }, [whereIsEnd])
 
   const onScroll = useCallback(({ contentOffset }: ScrollEvent) => {
     const state = scroll.current
