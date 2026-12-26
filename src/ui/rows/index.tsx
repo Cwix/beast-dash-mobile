@@ -4,7 +4,8 @@ import type { Block, Row, RowData } from '../../core/contract'
 import { copyTextOf } from '../../core/rows'
 import type { RowActions } from './actions'
 import { BlockView, copy } from './Blocks'
-import { End, Outbox } from './Messages'
+import { End } from './End'
+import { Outbox } from './Messages'
 import { Press } from './parts'
 import { space } from './tokens'
 import { Tools } from './Tools'
@@ -36,6 +37,6 @@ export function rowRenderers(actions: RowActions): ListRenderers<RowData> {
     event: ({ item }) => framed(<Event key={item.key} id={item.key} data={item.data} actions={actions} />, 6),
     ask: ({ item }) => <View layout={{ paddingHorizontal: space.md, paddingVertical: space.sm }}>{actions.renderAsk(item.data)}</View>,
     outbox: ({ item }) => framed(<Outbox key={item.key} id={item.key} data={item.data} actions={actions} />, space.sm),
-    end: ({ item }) => framed(<End key={item.key} data={item.data} />),
+    end: ({ item }) => framed(<End key={item.key} data={item.data} />, 0),
   }
 }

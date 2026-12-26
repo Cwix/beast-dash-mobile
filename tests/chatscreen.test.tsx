@@ -1,0 +1,270 @@
+import { afterEach, describe, expect, mock, test } from 'bun:test'
+import { realpathSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import type { ComponentProps, ReactNode } from 'react'
+import type { Attachment } from '../src/core/attachments'
+import type { ChatState, OutboxItem } from '../src/core/contract'
+
+type Node = { type: string; props: Record<string, any>; children: Node[] }
+
+class Tap {
+  onTap?: () => void
+}
+class Hold {
+  onLongPress?: (event: { state: string }, view: unknown) => void
+}
+
+globalThis.requestAnimationFrame = (run) => Number(setTimeout(run, 1))
+globalThis.cancelAnimationFrame = clearTimeout
+
+const haptic = mock((_: string) => {})
+const dismiss = mock(() => {})
+
+mock.module('nitro-ui-core', () => ({ Platform: { OS: 'ios' } }))
+mock.module('nitro-ui-glass', () => ({ isLiquidGlassSupported: false, LiquidGlassContainerView: 'View', LiquidGlassView: 'View' }))
+mock.module('nitro-links', () => ({ Linking: {} }))
+mock.module('app-bdtext', () => ({ RichText: 'RichText' }))
+mock.module('app-bdchrome', () => ({
+  Accessible: 'Accessible', Spinner: 'Spinner',
+  BDChrome: { osVersion: () => 26, fontScale: () => 1, reduceMotion: () => false, reduceTransparency: () => false, haptic },
+}))
+mock.module('nitro-ui-renderer/hybrids', () => ({ ImageLoader: class {} }))
+mock.module('nitro-ui-renderer', () => ({
+  AnimationCurve: {}, GestureRecognizerState: { Began: 'began' }, Keyboard: { dismiss }, ListDataSource: class { replaceData() {} },
+  Image: 'Image', List: 'List', ScrollView: 'ScrollView', ScrollViewContent: 'ScrollViewContent', Text: 'Text', TextInput: 'TextInput', View: 'View',
+  LongPressGestureRecognizer: Hold, TapGestureRecognizer: Tap,
+  useKeyboardInset: () => 0, useSafeAreaInsets: () => ({ top: 59, right: 0, bottom: 34, left: 0 }), useViewSize: () => ({ ref: () => {}, size: { width: 390, height: 60 } }),
+}))
+
+const { ChatScreen } = await import('../src/ui/ChatScreen')
+const fromRenderer = createRequire(realpathSync(new URL('../node_modules/nitro-ui-renderer/package.json', import.meta.url).pathname))
+const createReconciler = fromRenderer('react-reconciler')
+
+const put = (parent: Node, child: Node, before?: Node) => {
+  const others = parent.children.filter(node => node !== child)
+  others.splice(before ? others.indexOf(before) : others.length, 0, child)
+  parent.children = others
+}
+const drop = (parent: Node, child: Node) => {
+  parent.children = parent.children.filter(node => node !== child)
+}
+const nothing = () => {}
+const animated = { animate: () => ({ startAnimation: nothing }), animateSpring: () => ({ startAnimation: nothing }), setScale: nothing }
+const reconciler = createReconciler({
+  supportsMutation: true, supportsMicrotasks: true, isPrimaryRenderer: true, noTimeout: -1, NotPendingTransition: null, HostTransitionContext: { $$typeof: Symbol.for('react.context'), _currentValue: null, _currentValue2: null },
+  createInstance: (type: string, props: Node['props']): Node => ({ type, props, children: [] }),
+  shouldSetTextContent: (type: string) => type === 'Text',
+  appendInitialChild: put, appendChild: put, appendChildToContainer: put, insertBefore: put, insertInContainerBefore: put,
+  removeChild: drop, removeChildFromContainer: drop,
+  clearContainer: (root: Node) => { root.children = [] },
+  commitUpdate: (node: Node, _type: string, _before: unknown, props: Node['props']) => { node.props = props },
+  finalizeInitialChildren: () => false, getRootHostContext: () => ({}), getChildHostContext: (parent: unknown) => parent,
+  getPublicInstance: (node: Node) => (node.type === 'TextInput' ? { text: '', setText: nothing } : animated),
+  prepareForCommit: () => null, resetAfterCommit: nothing, detachDeletedInstance: nothing, preparePortalMount: nothing,
+  scheduleTimeout: setTimeout, cancelTimeout: clearTimeout, scheduleMicrotask: queueMicrotask,
+  setCurrentUpdatePriority: nothing, getCurrentUpdatePriority: () => 2, resolveUpdatePriority: () => 2,
+  shouldAttemptEagerTransition: () => false, trackSchedulerEvent: nothing, resolveEventTimeStamp: () => -1.1, resolveEventType: () => null, requestPostPaintCallback: nothing,
+  maySuspendCommit: () => false, preloadInstance: () => true, startSuspendingCommit: nothing, suspendInstance: nothing, waitForCommitToBeReady: () => null,
+})
+
+const every = (node: Node): Node[] => [node, ...node.children.flatMap(every)]
+const wait = (ms = 5) => new Promise(resolve => setTimeout(resolve, ms))
+
+const open: (() => void)[] = []
+afterEach(() => {
+  for (const close of open.splice(0)) close()
+  haptic.mockClear()
+  dismiss.mockClear()
+})
+
+const S = 'claude-demo'
+const item = (more: Partial<OutboxItem> = {}) => ({ id: '1', text: 'hi', mode: 'now', state: 'sent', error: null, ...more }) as OutboxItem
+
+function phone({ state: first, waiting = 0, demo = false, draft = '', attached = 0, uploads = false }: { state?: Partial<ChatState>; waiting?: number; demo?: boolean; draft?: string; attached?: number; uploads?: boolean } = {}) {
+  const listeners = new Set<() => void>()
+  const changed = () => {
+    for (const listener of [...listeners]) listener()
+  }
+  const subscribe = (fn: () => void) => {
+    listeners.add(fn)
+    return () => void listeners.delete(fn)
+  }
+  let state = {
+    name: S, link: 'live', loaded: true, savedAt: null, error: null, sessionId: null, cwd: null, older: 'none', live: null, working: false, since: null, asks: [], queued: [], outbox: [],
+    turns: [{ id: 't1', role: 'user', text: 'Hello', ts: 1 }],
+    ...first,
+  } as unknown as ChatState
+  let text = draft
+  const files = Array.from({ length: attached }, (_, id) => ({ id: String(id), name: 'a.png', mime: 'image/png', size: 1, state: 'done', progress: 1 })) as unknown as Attachment[]
+  const calls = {
+    send: mock(async (_: string, __: string) => item()),
+    stop: mock(async () => {}), older: mock(async () => {}), cancel: mock(nothing), back: mock(nothing), menu: mock(nothing), next: mock((_: string) => {}), retry: mock(nothing), leave: mock(nothing),
+  }
+  const sessions = [{ name: S }]
+  const quiet = { phase: 'idle', lang: 'en', startedAt: null, note: null, error: null, canRetry: false, serbian: null }
+  const props = {
+    name: S, ports: {}, server: { url: 'https://beast.invalid', token: '' }, api: {}, asks: {}, media: {}, copy: nothing,
+    connection: { subscribe, sessions: () => sessions, state: () => null, retry: calls.retry },
+    chat: { subscribe, state: () => state, open: nothing, close: nothing, older: calls.older, send: calls.send, stop: calls.stop },
+    outbox: { draft: () => text, setDraft: (_: string, value: string) => { text = value; changed() }, subscribe },
+    attachments: {
+      subscribe, list: () => files, waiting: () => uploads, cancelSend: calls.cancel,
+      send: async (read: () => string, deliver: (message: string) => Promise<unknown>) => { await deliver(read().trim()); return { sent: true } },
+    },
+    dictation: { subscribe, state: () => quiet, interrupt: async () => {}, start: async () => {}, stop: async () => {} },
+    nextWaiting: () => ({ count: waiting, name: waiting ? 'other' : null }),
+    onTitle: nothing, onBack: calls.back, onMenu: calls.menu, onNext: calls.next, onLeaveDemo: demo ? calls.leave : undefined,
+  } as unknown as ComponentProps<typeof ChatScreen>
+
+  const root: Node = { type: 'root', props: {}, children: [] }
+  const fiber = reconciler.createContainer(root, 1, null, false, null, '', console.error, console.error, console.error, null)
+  const show = (element: ReactNode) => {
+    reconciler.updateContainerSync(element, fiber, null, null)
+    reconciler.flushSyncWork()
+    reconciler.flushPassiveEffects()
+  }
+  open.push(() => show(null))
+  show(<ChatScreen {...props} />)
+  const nodes = () => every(root)
+  const flush = () => {
+    reconciler.flushSyncWork()
+    reconciler.flushPassiveEffects()
+  }
+  const named = (label: string) => nodes().find(node => node.type === 'Accessible' && node.props.label === label)
+  const gestures = (label: string) => every(named(label)!).flatMap(node => (node.props.gestureRecognizers ?? []) as unknown[])
+  return {
+    calls,
+    names: () => nodes().filter(node => node.type === 'Accessible').map(node => node.props.label as string),
+    off: (label: string) => named(label)!.props.disabled as boolean,
+    says: (words: string) => nodes().some(node => node.type === 'Text' && node.props.children === words),
+    tap(label: string) {
+      for (const one of gestures(label)) if (one instanceof Tap) one.onTap?.()
+      flush()
+    },
+    hold(label: string) {
+      for (const one of gestures(label)) if (one instanceof Hold) one.onLongPress?.({ state: 'began' }, animated)
+      flush()
+    },
+    type(value: string) {
+      nodes().find(node => node.type === 'TextInput')!.props.onTextChanged({ text: value })
+      flush()
+    },
+    list: () => nodes().find(node => node.type === 'List')!,
+    set(more: Partial<ChatState>) {
+      state = { ...state, ...more }
+      changed()
+      flush()
+    },
+    flush,
+  }
+}
+
+describe('the composer', () => {
+  test('one tap on Send sends once, a hold queues', async () => {
+    const p = phone({ draft: 'hi' })
+    p.tap('Send')
+    await wait()
+    expect(p.calls.send.mock.calls).toEqual([['hi', 'now']])
+    expect(haptic.mock.calls).toEqual([['light']])
+    p.hold('Send')
+    await wait()
+    expect(p.calls.send.mock.calls).toEqual([['hi', 'now'], ['hi', 'queue']])
+    expect(haptic.mock.calls).toEqual([['light'], ['medium']])
+  })
+
+  test('nothing to send looks off and sends nothing', async () => {
+    const p = phone()
+    expect(p.off('Send')).toBe(true)
+    p.tap('Send')
+    p.hold('Send')
+    await wait()
+    expect(p.calls.send).not.toHaveBeenCalled()
+    expect(haptic).not.toHaveBeenCalled()
+    p.type('hi')
+    expect(p.off('Send')).toBe(false)
+    expect(phone({ attached: 1 }).off('Send')).toBe(false)
+  })
+
+  test('Stop and the hint show only while the chat works', () => {
+    const p = phone({ draft: 'hi' })
+    expect(p.names()).not.toContain('Stop')
+    expect(p.says('Hold Send to queue')).toBe(false)
+    p.set({ working: true })
+    expect(p.says('Hold Send to queue')).toBe(true)
+    p.tap('Stop')
+    expect(p.calls.stop).toHaveBeenCalledTimes(1)
+    expect(haptic.mock.calls).toEqual([['medium']])
+    p.type('')
+    expect(p.says('Hold Send to queue')).toBe(false)
+  })
+
+  test('Send becomes Cancel while uploads wait', () => {
+    const p = phone({ draft: 'hi', attached: 1, uploads: true })
+    expect(p.names()).not.toContain('Send')
+    p.tap('Cancel')
+    expect(p.calls.cancel).toHaveBeenCalledTimes(1)
+  })
+
+  test('a failed send says why', async () => {
+    const p = phone({ draft: 'hi' })
+    p.calls.send.mockResolvedValueOnce(item({ state: 'failed', error: 'No room' }))
+    p.tap('Send')
+    await wait()
+    p.flush()
+    expect(p.says('No room')).toBe(true)
+    p.type('hi there')
+    expect(p.says('No room')).toBe(false)
+  })
+})
+
+describe('the floating items', () => {
+  test('Back, Menu and Next do one thing each', () => {
+    const p = phone({ waiting: 2 })
+    p.tap('Back')
+    expect(p.calls.back).toHaveBeenCalledTimes(1)
+    p.tap(p.names().find(name => name.startsWith('Menu'))!)
+    expect(dismiss).toHaveBeenCalledTimes(1)
+    expect(p.calls.menu).toHaveBeenCalledTimes(1)
+    p.tap('Next waiting chat, 2')
+    expect(p.calls.next.mock.calls).toEqual([['other']])
+  })
+
+  test('the demo has its mark and no menu, attach or mic', () => {
+    const p = phone({ demo: true, waiting: 2 })
+    expect(p.names()).toContain('Demo')
+    expect(p.names().some(name => name.startsWith('Menu') || name.startsWith('Next'))).toBe(false)
+    expect(p.says('Attach') || p.names().includes('Attach')).toBe(false)
+    expect(p.says('Dictate') || p.names().includes('Dictate')).toBe(false)
+    p.tap('Demo')
+    p.tap('Leave demo')
+    expect(p.calls.leave).toHaveBeenCalledTimes(1)
+  })
+
+  test('the list starts under the items', () => {
+    expect(phone().list().props.contentPadding).toEqual({ top: 59 + 58 })
+  })
+
+  test('failed older messages are a button that asks again', () => {
+    const p = phone({ state: { older: 'failed' } })
+    p.tap("Couldn't load earlier messages · Try again")
+    expect(p.calls.older).toHaveBeenCalledTimes(1)
+  })
+})
+
+test('scrolling up shows the button to the end, and its tap follows the end again', async () => {
+  const p = phone()
+  expect(p.names()).not.toContain('Jump to latest')
+  p.list().props.onScroll({ contentOffset: { x: 0, y: 900 } })
+  p.list().props.onScroll({ contentOffset: { x: 0, y: 500 } })
+  await wait(30)
+  p.flush()
+  expect(p.names()).toContain('Jump to latest')
+  expect(p.list().props.anchorItem).toBeUndefined()
+  p.tap('Jump to latest')
+  expect(p.names()).not.toContain('Jump to latest')
+  expect(p.list().props.anchorItem).toMatchObject({ type: 'end', key: 'end' })
+})
+
+test('the list exists in every state of the chat', () => {
+  for (const state of [{ loaded: false, turns: [] }, { turns: [] }, { loaded: false, turns: [], error: 'HTTP 500' }]) expect(phone({ state }).list()).toBeDefined()
+})
