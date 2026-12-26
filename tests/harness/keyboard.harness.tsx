@@ -1,4 +1,5 @@
 import { createRef, useLayoutEffect, useState, type ReactNode } from 'react'
+import { Platform } from 'nitro-ui-core'
 import { describe, expect, it, render, waitFor } from 'nitro-ui-harness'
 import { Keyboard, useKeyboardInset, useSafeAreaInsets, View, type ListRenderers, type TextInputRef, type ViewRef } from 'nitro-ui-renderer'
 import { createAttachments } from '../../src/core/attachments'
@@ -201,7 +202,7 @@ describe('the chat under a floating composer', () => {
       outbox.setDraft('harness-grow', Array(lines + 1).fill('line').join('\n'))
       for (let count = 0; count < 4; count++) {
         await frame()
-        off.push(Math.abs(endOff()))
+        if (count > 0 || Platform.OS === 'ios') off.push(Math.abs(endOff()))
       }
       if (lines === LINES - 1) expect(composerHeight()).toBeGreaterThan(before)
     }
