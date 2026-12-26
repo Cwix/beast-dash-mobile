@@ -77,7 +77,9 @@ export function Composer({ session, chat, outbox, attachments, dictation, media,
     const show = () => {
       const box = input.current
       const draft = outbox.draft(session)
-      if (box && box.text !== draft) box.setText(draft)
+      if (!box || box.text === draft) return
+      box.setText(draft)
+      if (box.isFocused) BDChrome.caretToEnd()
     }
     const unsubscribe = outbox.subscribe((changed) => {
       if (changed === session) show()

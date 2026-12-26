@@ -1,7 +1,7 @@
 import { Accessible, BDChrome, Spinner, type AccessibleProps } from 'app-bdchrome'
-import { describe, expect, it, render } from 'nitro-ui-harness'
+import { describe, expect, it, render, waitFor } from 'nitro-ui-harness'
 import { LiquidGlassView } from 'nitro-ui-glass'
-import { TapGestureRecognizer, View, type ViewSpec } from 'nitro-ui-renderer'
+import { TapGestureRecognizer, TextInput, View, type TextInputRef, type ViewSpec } from 'nitro-ui-renderer'
 
 const size = (view: ViewSpec | null) => {
   const frame = view!.getFrame()
@@ -22,6 +22,18 @@ describe('BDChrome', () => {
     for (const kind of ['light', 'medium', 'success', 'warning'] as const) BDChrome.haptic(kind)
     BDChrome.setSwipeBack(false)
     BDChrome.setSwipeBack(true)
+  })
+
+  it('puts the caret behind a text that was set', async () => {
+    let input: TextInputRef | null = null
+    let caret = -1
+    await render(<TextInput multiline ref={(view) => { input = view }} onSelectionChanged={(change) => { caret = change.selectedTextRange?.start ?? -1 }} layout={{ height: 80 }} />)
+    input!.focus()
+    await waitFor(() => expect(input!.isFocused).toBe(true))
+    input!.setText('Hello there')
+    BDChrome.caretToEnd()
+    await waitFor(() => expect(caret).toBe(11))
+    input!.blur()
   })
 })
 

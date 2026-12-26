@@ -5,6 +5,7 @@ import android.content.ContextWrapper
 import android.os.Build
 import android.provider.Settings
 import android.view.HapticFeedbackConstants
+import android.widget.EditText
 import com.margelo.nitro.renderer.AndroidHost
 
 class HybridBDChrome : HybridBDChromeSpec() {
@@ -31,5 +32,11 @@ class HybridBDChrome : HybridBDChromeSpec() {
     override fun fontScale(): Double = 1.0
 
     override fun setSwipeBack(enabled: Boolean) {}
+
+    override fun caretToEnd() {
+      val activity = (AndroidHost.context as ContextWrapper).baseContext as? Activity ?: return
+      val editor = activity.currentFocus as? EditText ?: return
+      editor.setSelection(editor.length())
+    }
   }
 }
