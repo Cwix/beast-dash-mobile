@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Accessible, BDChrome, Spinner } from 'app-bdchrome'
 import { RichText } from 'app-bdtext'
 import { List, ListDataSource, TapGestureRecognizer, Text, useSafeAreaInsets, View, type ListItem, type ListRenderers } from 'nitro-ui-renderer'
@@ -9,9 +9,8 @@ import { dashboardUrl } from '../core/newchat'
 import { Avatar, Banner, BottomFade, DemoMark, IconButton, LiveCapsule, NextCapsule, PillButton, SectionLabel, Tag, TOP_INSET, TopItems, useRowFill } from './kit'
 import { listOrder, needsYou, nextWaiting, stateOf, type ChatInfo } from './next'
 import { openLink } from './rows/actions'
-import { Button, Label } from './rows/parts'
 import { techGlyph, weight } from './rows/tokens'
-import { color, radius, size, space, TOUCH, type } from './theme'
+import { color, radius, space, type } from './theme'
 
 export { listOrder, stateOf } from './next'
 
@@ -48,45 +47,6 @@ const linkWords: Record<Link, string> = {
   unpaired: 'Not paired',
   'app-too-old': 'Update the app',
   'server-too-old': 'Update the server',
-}
-
-export function LinkLine({ link, savedAt, server, session, onRetry, children }: {
-  link: Link
-  savedAt: number | null
-  server: Server
-  session?: string
-  onRetry: () => void
-  children?: ReactNode
-}) {
-  const outdated = link === 'app-too-old' || link === 'server-too-old'
-  const saved = link !== 'live' && savedAt ? `saved ${new Date(savedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''
-  return (
-    <View layout={{ paddingHorizontal: space.lg }}>
-      <View layout={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: TOUCH }}>
-        <View layout={{ flex: 1 }}>
-          <Label tint={outdated ? color.red : color.dim}>{[linkWords[link], saved].filter(Boolean).join(' · ')}</Label>
-        </View>
-        {children}
-      </View>
-      {outdated && (
-        <View layout={{ flexDirection: 'row', gap: space.sm }}>
-          <Button title="Try again" onTap={onRetry} />
-          {server.url !== DEMO_SERVER.url && <Button title="Open in browser" onTap={() => openLink(dashboardUrl(server, session))} />}
-        </View>
-      )}
-    </View>
-  )
-}
-
-export function DemoBar({ onLeave }: { onLeave: () => void }) {
-  return (
-    <View layout={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.lg, minHeight: TOUCH }}>
-      <View layout={{ flex: 1 }}>
-        <Label fontSize={size.md} tint={color.amber} weight="semibold">Demo</Label>
-      </View>
-      <Button title="Leave demo" onTap={onLeave} />
-    </View>
-  )
 }
 
 type ChatData = {

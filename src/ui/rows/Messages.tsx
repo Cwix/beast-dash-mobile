@@ -1,11 +1,8 @@
-import { useEffect, useState } from 'react'
 import { View } from 'nitro-ui-renderer'
-import type { EndRow, OutboxRow } from '../../core/contract'
-import { durationText } from '../../core/rows'
+import type { OutboxRow } from '../../core/contract'
 import { Icon, PillButton } from '../kit'
 import type { RowActions } from './actions'
 import { Machine } from './Blocks'
-import { Label } from './parts'
 import { color, space, type } from './tokens'
 import { Bubble } from './Turns'
 
@@ -49,22 +46,6 @@ export function Outbox({ id, data, actions }: { id: string; data: OutboxRow; act
           <PillButton title="Send again" kind="primary" size={36} onPress={() => actions.sendAgain(data.item)} />
         </View>
       ) : null}
-    </View>
-  )
-}
-
-export function End({ data }: { data: EndRow }) {
-  const [now, setNow] = useState(Date.now)
-  useEffect(() => {
-    if (!data.working) return
-    setNow(Date.now())
-    const timer = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(timer)
-  }, [data.working, data.since])
-  if (!data.working) return <View layout={{ height: space.sm }} />
-  return (
-    <View layout={{ paddingVertical: space.sm }}>
-      <Label tint={color.cyan}>{data.since ? `working · ${durationText(Math.max(0, now - data.since))}` : 'working…'}</Label>
     </View>
   )
 }

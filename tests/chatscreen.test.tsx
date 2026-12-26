@@ -100,7 +100,7 @@ function phone({ state: first, waiting = 0, demo = false, draft = '', attached =
     send: mock(async (_: string, __: string) => item()),
     stop: mock(async () => {}), older: mock(async () => {}), cancel: mock(nothing), back: mock(nothing), menu: mock(nothing), next: mock((_: string) => {}), retry: mock(nothing), leave: mock(nothing),
   }
-  const sessions = [{ name: S }]
+  const sessions = [{ name: S }, ...Array.from({ length: waiting }, (_, i) => ({ name: `other-${i}`, claude: { state: 'permission' } }))]
   const quiet = { phase: 'idle', lang: 'en', startedAt: null, note: null, error: null, canRetry: false, serbian: null }
   const props = {
     name: S, ports: {}, server: { url: 'https://beast.invalid', token: '' }, api: {}, asks: {}, media: {}, copy: nothing,
@@ -112,7 +112,6 @@ function phone({ state: first, waiting = 0, demo = false, draft = '', attached =
       send: async (read: () => string, deliver: (message: string) => Promise<unknown>) => { await deliver(read().trim()); return { sent: true } },
     },
     dictation: { subscribe, state: () => quiet, interrupt: async () => {}, start: async () => {}, stop: async () => {} },
-    nextWaiting: () => ({ count: waiting, name: waiting ? 'other' : null }),
     onTitle: nothing, onBack: calls.back, onMenu: calls.menu, onNext: calls.next, onLeaveDemo: demo ? calls.leave : undefined,
   } as unknown as ComponentProps<typeof ChatScreen>
 
@@ -226,7 +225,7 @@ describe('the floating items', () => {
     expect(dismiss).toHaveBeenCalledTimes(1)
     expect(p.calls.menu).toHaveBeenCalledTimes(1)
     p.tap('Next waiting chat, 2')
-    expect(p.calls.next.mock.calls).toEqual([['other']])
+    expect(p.calls.next.mock.calls).toEqual([['other-0']])
   })
 
   test('the demo has its mark and no menu, attach or mic', () => {

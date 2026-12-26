@@ -3,7 +3,7 @@ import { RichText } from 'app-bdtext'
 import { GestureRecognizerState, LongPressGestureRecognizer, ScrollView, ScrollViewContent, TapGestureRecognizer, Text, View, type ViewProps } from 'nitro-ui-renderer'
 import type { Run } from '../../core/contract'
 import { openLink } from './actions'
-import { color, line, MONO_ADVANCE, radius, size, space, TOUCH, type } from './tokens'
+import { color, line, MONO_ADVANCE, radius, size, space, type } from './tokens'
 
 export function Press({ onTap, onHold, children, ...props }: ViewProps & { onTap?: () => void; onHold?: () => void; children?: ReactNode }) {
   const tap = useMemo(() => new TapGestureRecognizer(), [])
@@ -30,14 +30,6 @@ export function Label({ children, fontSize = size.sm, tint = color.dim, weight, 
     <Text fontSize={fontSize} color={tint} fontWeight={weight ?? 'regular'} numberOfLines={lines ?? 0} ellipsizeMode="tail" layout={{ flexShrink: 1 }}>
       {children}
     </Text>
-  )
-}
-
-export function Button({ title, tint = color.accent, onTap }: { title: string; tint?: string; onTap: () => void }) {
-  return (
-    <Press onTap={onTap} layout={{ minHeight: TOUCH, minWidth: TOUCH, paddingHorizontal: space.sm, justifyContent: 'center', alignItems: 'center' }}>
-      <Label tint={tint} weight="medium">{title}</Label>
-    </Press>
   )
 }
 

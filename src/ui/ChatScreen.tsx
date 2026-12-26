@@ -4,7 +4,7 @@ import { Keyboard, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import type { Api } from '../core/api'
 import type { Asks } from '../core/ask'
 import type { Attachments } from '../core/attachments'
-import type { Chat, Connection, Ports, Project, Server, Session } from '../core/contract'
+import type { Chat, Connection, Ports, Server } from '../core/contract'
 import { DEMO_SERVER } from '../core/demo'
 import type { Dictation } from '../core/dictation'
 import { dashboardUrl } from '../core/newchat'
@@ -17,6 +17,7 @@ import { chatName } from './Chats'
 import { Chip, Composer } from './Composer'
 import { KeyboardInset } from './KeyboardInset'
 import { Appear, Banner, BottomFade, DemoMark, Icon, IconButton, NextCapsule, PillButton, TitleCapsule, TOP_INSET, TopItems } from './kit'
+import { nextWaiting } from './next'
 import { rowRenderers, type RowActions } from './rows'
 import { openLink } from './rows/actions'
 import { Ask, type AskActions } from './rows/Ask'
@@ -89,7 +90,7 @@ function UnderItems({ banner, chip, error, onRetry, onBrowser, onOlder }: {
   )
 }
 
-export function ChatScreen({ name, ports, server, connection, chat, api, outbox, asks, attachments, dictation, media, copy, nextWaiting, onTitle, onBack, onMenu, onNext, onLeaveDemo }: {
+export function ChatScreen({ name, ports, server, connection, chat, api, outbox, asks, attachments, dictation, media, copy, onTitle, onBack, onMenu, onNext, onLeaveDemo }: {
   name: string
   ports: Ports
   server: Server
@@ -102,7 +103,6 @@ export function ChatScreen({ name, ports, server, connection, chat, api, outbox,
   dictation: Dictation
   media: Pickers
   copy: (text: string) => void
-  nextWaiting?: (sessions: Session[], projects: Project[], except?: string) => { count: number; name: string | null }
   onTitle: (title: string) => void
   onBack: () => void
   onMenu: () => void
@@ -139,8 +139,8 @@ export function ChatScreen({ name, ports, server, connection, chat, api, outbox,
   const session = sessions.find((s) => s.name === name)
   const projects = dash?.projects ?? []
   const title = session ? chatName(session, projects).title : 'Chat'
-  const next = nextWaiting?.(sessions, projects, name)
-  const { banner, middle, chip, right, toEnd } = chromeOf({ state, rows: rows.length, following, demo: !!onLeaveDemo, waiting: next?.count ?? 0 })
+  const next = nextWaiting(sessions, projects, name)
+  const { banner, middle, chip, right, toEnd } = chromeOf({ state, rows: rows.length, following, demo: !!onLeaveDemo, waiting: next.count })
 
   useEffect(() => onTitle(title), [title])
 
@@ -224,7 +224,7 @@ export function ChatScreen({ name, ports, server, connection, chat, api, outbox,
             }}
           />
           {right === 'demo' && onLeaveDemo && <DemoMark short onLeave={onLeaveDemo} />}
-          {right === 'next' && next && (
+          {right === 'next' && (
             <NextCapsule
               count={next.count}
               onPress={() => {
