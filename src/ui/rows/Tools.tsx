@@ -267,7 +267,7 @@ export function Tools({ id, data, actions }: { id: string; data: ToolsRow; actio
   const [first] = data.steps
   if (!first) return null
   if (data.steps.length === 1) {
-    if (first.name === 'AskUserQuestion') return <Answers items={(first.qs ?? []).map((q, i) => ({ q, a: first.answers ? first.answers[i] || '—' : first.done ? '—' : 'waiting for your answer…' }))} />
+    if (first.name === 'AskUserQuestion') return <Answers items={(first.qs ?? []).map((q, i) => ({ q, a: first.answers ? first.answers[i] || '—' : first.done ? '—' : '…' }))} />
     if (first.name === 'TodoWrite' && first.todos) return <Todos todos={first.todos} />
     return (
       <Rail>
