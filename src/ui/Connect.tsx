@@ -7,14 +7,15 @@ import { KeyboardInset } from './KeyboardInset'
 import { Button, Label, Press } from './rows/parts'
 import { color, radius, size, space, TOUCH } from './theme'
 
-export function Connect({ ports, unpaired, onPaired, onRetry, onDemo }: {
+export function Connect({ ports, unpaired, known = '', onPaired, onRetry, onDemo }: {
   ports: Ports
   unpaired: boolean
+  known?: string
   onPaired: (server: Server) => void
   onRetry: () => void
   onDemo?: () => void
 }) {
-  const address = useRef('')
+  const address = useRef(known)
   const code = useRef('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -40,6 +41,7 @@ export function Connect({ ports, unpaired, onPaired, onRetry, onDemo }: {
         </Label>
         <TextInput
           placeholder="Address"
+          defaultValue={known}
           onTextChanged={(change) => {
             address.current = change.text
           }}

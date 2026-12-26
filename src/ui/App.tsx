@@ -190,6 +190,8 @@ function MenuRoute({ store, server, device, name }: Screen & { name: string }) {
   const navigation = useNavigation<StackNavigationProp<Routes>>()
   const sessions = useSyncExternalStore(store.connection.subscribe, store.connection.sessions)
   const link = useSyncExternalStore(store.connection.subscribe, store.connection.link)
+  const { chat } = store.chatOf(name, server)
+  const { turns } = useSyncExternalStore(chat.subscribe, chat.state)
   const inset = useKeyboardInset()
   const session = sessions.find((s) => s.name === name) ?? { name }
   return (
@@ -197,7 +199,7 @@ function MenuRoute({ store, server, device, name }: Screen & { name: string }) {
       <ChatMenu
         server={server}
         session={session}
-        turns={store.chatOf(name, server).chat.state().turns}
+        turns={turns}
         link={link}
         write={store.write}
         copy={device.copy}
@@ -294,6 +296,7 @@ function Root({ device, navigation, onDisconnected, onDemo, onLeaveDemo }: {
       <Connect
         ports={store.ports}
         unpaired={server !== null}
+        known={server?.url}
         onRetry={store.connection.retry}
         onPaired={(next) => {
           use(next)
