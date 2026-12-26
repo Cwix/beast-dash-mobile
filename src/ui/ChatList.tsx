@@ -8,6 +8,7 @@ export interface ChatListProps {
   onNearTop: () => void
   following: boolean
   onFollowingChange: (following: boolean) => void
+  topInset?: number
 }
 
 type ViewRef = ViewDefinitionMap['View']['view']
@@ -36,7 +37,7 @@ function Bound({ index, onBind, children }: { index: number; onBind: (index: num
   return children
 }
 
-export function ChatList({ rows, renderers, onNearTop, following, onFollowingChange }: ChatListProps) {
+export function ChatList({ rows, renderers, onNearTop, following, onFollowingChange, topInset }: ChatListProps) {
   const [source] = useState(() => new ListDataSource<RowData>(config))
   const [request, setRequest] = useState(0)
   const viewport = useRef<ViewRef>(null)
@@ -124,7 +125,7 @@ export function ChatList({ rows, renderers, onNearTop, following, onFollowingCha
 
   return (
     <View ref={viewport} layout={{ flex: 1 }}>
-      <List dataSource={source} renderers={bound} anchorItem={anchor} estimatedItemSize={ESTIMATED_ROW_HEIGHT} onScroll={onScroll} />
+      <List dataSource={source} renderers={bound} anchorItem={anchor} estimatedItemSize={ESTIMATED_ROW_HEIGHT} contentPadding={{ top: topInset }} onScroll={onScroll} />
     </View>
   )
 }

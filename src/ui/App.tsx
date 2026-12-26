@@ -180,7 +180,9 @@ function ChatRoute({ store, server, device, onLeaveDemo, name }: Screen & { name
       media={device.media}
       copy={device.copy}
       onTitle={(title) => navigation.setOptions({ title })}
+      onBack={navigation.goBack}
       onMenu={() => navigation.navigate('Menu', { name })}
+      onNext={(next) => navigation.replace('Chat', { name: next })}
       onLeaveDemo={onLeaveDemo}
     />
   )
