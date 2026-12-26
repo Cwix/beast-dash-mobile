@@ -6,6 +6,19 @@
 	<true/>
 	<key>CFBundleDisplayName</key>
 	<string>Beast</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLName</key>
+			<string>com.milanblaz.beastdash</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>beastdash</string>
+			</array>
+		</dict>
+	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSCameraUsageDescription</key>

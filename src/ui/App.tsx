@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { BDMedia } from 'app-bdmedia'
 import { createNavigationContainerRef, type NavigationContainerRefWithCurrent } from '@react-navigation/core'
 import { createStackNavigator, NavigationContainer, useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
@@ -12,16 +12,18 @@ import { createConnection } from '../core/connection'
 import type { Chat as ChatModel, Ports, Server, TranscriptPage } from '../core/contract'
 import { createDemo } from '../core/demo'
 import { createDictation, type Dictation, type Recorder } from '../core/dictation'
+import { createPairLinks, moveSecrets, type PairLinks, type PendingLink } from '../core/link'
 import { createNewChat, disconnect, trackedKv } from '../core/newchat'
 import { createOutbox, createWrite, type Write } from '../core/outbox'
 import type { PushController, PushStatus } from '../core/push'
+import { useLinks as usePhoneLinks } from '../platform/link'
 import { copyText, ports } from '../platform/ports'
 import { push, usePush, type PushScreen } from '../platform/push'
 import type { Pickers } from './Attachments'
 import { ChatMenu } from './ChatMenu'
 import { Chats } from './Chats'
 import { ChatScreen } from './ChatScreen'
-import { Connect } from './Connect'
+import { Connect, PairQuestion } from './Connect'
 import { KeyboardInset } from './KeyboardInset'
 import { NewChat } from './NewChat'
 import { Settings } from './Settings'
@@ -35,6 +37,7 @@ export type Routes = {
   Menu: { name: string }
   NewChat: undefined
   Settings: undefined
+  Pair: undefined
 }
 
 export type Device = {
@@ -236,8 +239,37 @@ function NewChatRoute({ store }: Screen) {
   )
 }
 
-function Root({ device, navigation, onDisconnected, onDemo, onLeaveDemo }: {
+function PairRoute({ store, server, device, onLeaveDemo, links, link, onPaired }: Screen & {
+  links: PairLinks
+  link: PendingLink
+  onPaired: (server: Server) => void
+}) {
+  const navigation = useNavigation<StackNavigationProp<Routes>>()
+  const [agreed, setAgreed] = useState(false)
+  const [moving] = useState<Ports>(() => ({
+    ...store.ports,
+    secrets: moveSecrets({ ports: store.ports, from: server, pushOff: device.push.forget, wanted: () => links.current()?.id === link.id }),
+  }))
+  if (!agreed) {
+    return <PairQuestion address={link.address} current={server.url} demo={!!onLeaveDemo} onYes={onLeaveDemo ?? (() => setAgreed(true))} onNo={navigation.goBack} />
+  }
+  return (
+    <Connect
+      ports={moving}
+      unpaired={false}
+      link={link}
+      onRetry={store.connection.retry}
+      onPaired={onPaired}
+      onCancel={navigation.goBack}
+      onBusy={links.setBusy}
+      onEdit={links.edited}
+    />
+  )
+}
+
+function Root({ device, links, navigation, onDisconnected, onDemo, onLeaveDemo }: {
   device: Device
+  links: PairLinks
   navigation?: NavigationContainerRefWithCurrent<Routes>
   onDisconnected: () => void
   onDemo?: () => void
@@ -250,6 +282,8 @@ function Root({ device, navigation, onDisconnected, onDemo, onLeaveDemo }: {
   const [mounted, setMounted] = useState(false)
   const [chat, setChat] = useState<string | null>(null)
   const link = useSyncExternalStore(store.connection.subscribe, store.connection.link)
+  const pairLink = useSyncExternalStore(links.subscribe, links.current)
+  const asking = useRef(false)
   const container = navigation ?? own
   const paired = !!server && !unpaired
 
@@ -271,7 +305,14 @@ function Root({ device, navigation, onDisconnected, onDemo, onLeaveDemo }: {
     const route = container.getCurrentRoute()
     const params = route?.params as { name?: string } | undefined
     setChat(params?.name ?? null)
+    const open = container.getRootState()?.routes.some(({ name }) => name === 'Pair') ?? false
+    if (asking.current && !open) links.clear()
+    asking.current = open
   }
+
+  useEffect(() => {
+    if (pairLink && paired && mounted) container.navigate('Pair')
+  }, [pairLink, paired, mounted])
 
   const use = (next: Server) => {
     store.use(next)
@@ -298,11 +339,16 @@ function Root({ device, navigation, onDisconnected, onDemo, onLeaveDemo }: {
   if (server === null || unpaired) {
     return (
       <Connect
+        key={pairLink?.id}
         ports={store.ports}
         unpaired={server !== null}
         known={server?.url}
+        link={pairLink}
+        onBusy={links.setBusy}
+        onEdit={links.edited}
         onRetry={store.connection.retry}
         onPaired={(next) => {
+          links.clear()
           use(next)
           setUnpaired(false)
           store.connection.start()
@@ -324,12 +370,27 @@ function Root({ device, navigation, onDisconnected, onDemo, onLeaveDemo }: {
     await disconnect(store.ports, store.connection, device.push.forget)
     onDisconnected()
   }
+  const move = (next: Server) => {
+    links.clear()
+    if (next.url === server.url) {
+      setMounted(false)
+      use(next)
+      store.connection.retry()
+      return
+    }
+    store.end()
+    store.connection.stop()
+    store.kv.wipe()
+    onDisconnected()
+  }
 
   return (
     <NavigationContainer
+      key={server.deviceId}
       ref={container}
       onReady={() => {
         setMounted(true)
+        asking.current = false
         track()
       }}
       onStateChange={track}
@@ -354,15 +415,25 @@ function Root({ device, navigation, onDisconnected, onDemo, onLeaveDemo }: {
             </KeyboardInset>
           )}
         </Stack.Screen>
+        <Stack.Screen name="Pair" options={{ presentation: 'modal', sheetAllowedDetents: [1], sheetGrabberVisible: true, sheetCornerRadius: radius.sheet }}>
+          {() => pairLink && <PairRoute key={pairLink.id} {...screen} links={links} link={pairLink} onPaired={move} />}
+        </Stack.Screen>
       </Stack.Navigator>
     </NavigationContainer>
   )
 }
 
-export function App({ device = phone, navigation }: { device?: Device; navigation?: NavigationContainerRefWithCurrent<Routes> }) {
+export function App({ device = phone, navigation, useLinks = usePhoneLinks }: {
+  device?: Device
+  navigation?: NavigationContainerRefWithCurrent<Routes>
+  useLinks?: (receive: (url: string) => void) => void
+}) {
+  const [links] = useState(createPairLinks)
   const [generation, setGeneration] = useState(0)
   const [demo, setDemo] = useState<{ device: Device; close: () => void } | null>(null)
+  useLinks(links.receive)
   const startDemo = () => {
+    links.clear()
     const made = createDemo(device.ports)
     setDemo({ device: { ...device, ports: made.ports, push: demoPush, usePush: () => {} }, close: made.close })
   }
@@ -374,6 +445,7 @@ export function App({ device = phone, navigation }: { device?: Device; navigatio
     <Root
       key={demo ? 'demo' : generation}
       device={demo?.device ?? device}
+      links={links}
       navigation={navigation}
       onDisconnected={() => setGeneration(generation + 1)}
       onDemo={demo ? undefined : startDemo}
