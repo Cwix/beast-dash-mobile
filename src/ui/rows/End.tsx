@@ -1,10 +1,10 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useContext, useEffect, useState, useSyncExternalStore } from 'react'
 import { Spinner } from 'app-bdchrome'
 import { RichText } from 'app-bdtext'
 import { useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import type { EndRow } from '../../core/contract'
 import { durationText } from '../../core/rows'
-import { composerHeight, onComposerHeight } from '../chatChrome'
+import { ComposerHeight } from '../chatChrome'
 import { color, space, type } from './tokens'
 
 function Working({ since }: { since: number | null }) {
@@ -30,7 +30,8 @@ function Working({ since }: { since: number | null }) {
 
 export function End({ data }: { data: EndRow }) {
   const safe = useSafeAreaInsets()
-  const composer = useSyncExternalStore(onComposerHeight, composerHeight)
+  const height = useContext(ComposerHeight)
+  const composer = useSyncExternalStore(height.subscribe, height.get)
   return (
     <View>
       {data.working && <Working since={data.since} />}

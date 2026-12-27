@@ -38,6 +38,7 @@ import { NewChat } from './NewChat'
 import { Plan } from './Plan'
 import { FilesContext } from './rows/parts'
 import { Settings } from './Settings'
+import { SideChat } from './SideChat'
 import { color, radius, space } from './theme'
 
 const APP_VERSION = '0.3.0'
@@ -46,6 +47,7 @@ export type Routes = {
   Chats: undefined
   Chat: { name: string }
   Menu: { name: string }
+  Side: { name: string }
   NewChat: undefined
   Settings: undefined
   Pair: undefined
@@ -79,7 +81,7 @@ const demoPush: PushController = {
 
 const Stack = createStackNavigator<Routes>()
 
-function createStore({ ports: base, media, icons: renderer }: Device) {
+export function createStore({ ports: base, media, icons: renderer }: Device) {
   const kv = trackedKv(base.kv)
   const scoped = { ...base, kv }
   const connection = createConnection(scoped)
@@ -172,23 +174,23 @@ function createStore({ ports: base, media, icons: renderer }: Device) {
       chats.set(name, { chat, api })
       return { chat, api }
     },
-    attachmentsOf(name: string) {
-      const known = attachments.get(name) ?? createAttachments(name, { media, server: () => server, newId: scoped.newId })
+    attachmentsOf(name: string, upload = name) {
+      const known = attachments.get(name) ?? createAttachments(upload, { media, server: () => server, newId: scoped.newId })
       attachments.set(name, known)
       return known
     },
-    dictationOf(name: string) {
+    dictationOf(name: string, home = () => name) {
       const known =
         dictations.get(name) ??
         createDictation(name, {
           media,
           ports: scoped,
           server: () => server,
-          deliver: (text) => outbox.setDraft(name, [outbox.draft(name).trimEnd(), text].filter(Boolean).join(' ')),
+          deliver: (text) => outbox.setDraft(home(), [outbox.draft(home()).trimEnd(), text].filter(Boolean).join(' ')),
           replace: (before, after) => {
-            const draft = outbox.draft(name)
+            const draft = outbox.draft(home())
             if (!draft.includes(before)) return false
-            outbox.setDraft(name, draft.replace(before, () => after))
+            outbox.setDraft(home(), draft.replace(before, () => after))
             return true
           },
         })
@@ -232,6 +234,40 @@ function ChatRoute({ store, server, device, onLeaveDemo, name }: Screen & { name
       onMenu={() => navigation.navigate('Menu', { name })}
       onNext={(next) => navigation.replace('Chat', { name: next })}
       onLeaveDemo={onLeaveDemo}
+      side={{
+        sides: store.sides,
+        chatOf: (side) => store.chatOf(side, server).chat,
+        open: (question) => {
+          if (question) void store.sides.ask(name, question)
+          navigation.navigate('Side', { name })
+        },
+      }}
+    />
+  )
+}
+
+function SideRoute({ store, server, device, onLeaveDemo, name }: Screen & { name: string }) {
+  const navigation = useNavigation<StackNavigationProp<Routes>>()
+  const blank = `side:${name}`
+  return (
+    <SideChat
+      parent={name}
+      ports={store.ports}
+      server={server}
+      connection={store.connection}
+      sides={store.sides}
+      chatOf={(side) => store.chatOf(side, server)}
+      outbox={store.outbox}
+      asks={store.asks}
+      attachments={store.attachmentsOf(blank, name)}
+      dictation={store.dictationOf(blank, () => {
+        const side = store.sides.of(name)
+        return side.phase === 'open' && side.name ? side.name : blank
+      })}
+      media={device.media}
+      copy={device.copy}
+      demo={!!onLeaveDemo}
+      onClose={navigation.goBack}
     />
   )
 }
@@ -258,6 +294,7 @@ function MenuRoute({ store, server, device, name }: Screen & { name: string }) {
         write={store.write}
         copy={device.copy}
         onClose={navigation.goBack}
+        onSide={store.sides.allowed(name) ? () => navigation.replace('Side', { name }) : undefined}
       />
     </View>
   )
@@ -511,6 +548,9 @@ function Root({ device, links, navigation, onDisconnected, onDemo, onLeaveDemo }
             </Stack.Screen>
             <Stack.Screen name="Menu" options={{ presentation: 'modal', sheetAllowedDetents: [0.5, 1], sheetGrabberVisible: true, sheetCornerRadius: radius.sheet }}>
               {({ route }) => <MenuRoute {...screen} name={route.params.name} />}
+            </Stack.Screen>
+            <Stack.Screen name="Side" options={{ presentation: 'modal', sheetAllowedDetents: [0.6, 1], sheetGrabberVisible: true, sheetCornerRadius: radius.sheet }}>
+              {({ route }) => <SideRoute key={route.params.name} {...screen} name={route.params.name} />}
             </Stack.Screen>
             <Stack.Screen name="NewChat">
               {() => <NewChatRoute {...screen} />}

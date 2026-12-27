@@ -1,22 +1,37 @@
+import { createContext } from 'react'
 import type { ChatState, Link } from '../core/contract'
 
-let height = 58
-const listeners = new Set<() => void>()
-
-export const composerHeight = (): number => height
-
-export function onComposerHeight(fn: () => void): () => void {
-  listeners.add(fn)
-  return () => {
-    listeners.delete(fn)
+export function createHeight() {
+  let height = 58
+  const listeners = new Set<() => void>()
+  return {
+    get: (): number => height,
+    subscribe(fn: () => void): () => void {
+      listeners.add(fn)
+      return () => {
+        listeners.delete(fn)
+      }
+    },
+    set(measured: number): void {
+      const next = Math.ceil(measured)
+      if (next <= 0 || next === height) return
+      height = next
+      for (const listener of [...listeners]) listener()
+    },
   }
 }
 
-export function setComposerHeight(measured: number): void {
-  const next = Math.ceil(measured)
-  if (next <= 0 || next === height) return
-  height = next
-  for (const listener of [...listeners]) listener()
+const main = createHeight()
+
+export const composerHeight = main.get
+export const onComposerHeight = main.subscribe
+export const setComposerHeight = main.set
+export const ComposerHeight = createContext(main)
+
+let below = 0
+export const windowBottom = (): number => below
+export function setWindowBottom(height: number): void {
+  below = height
 }
 
 const blocked: Partial<Record<Link, string>> = {

@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Accessible, BDChrome, Spinner } from 'app-bdchrome'
-import { Keyboard, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
+import { Keyboard, Text, useKeyboardInset, useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import type { Api } from '../core/api'
 import type { Asks } from '../core/ask'
 import type { Attachments } from '../core/attachments'
@@ -11,8 +11,9 @@ import { dashboardUrl } from '../core/newchat'
 import type { Outbox, WriteResult } from '../core/outbox'
 import { pictureLoader } from '../core/pictures'
 import { removedRowsOf, rowsOf } from '../core/rows'
+import type { Sides } from '../core/side'
 import type { Pickers } from './Attachments'
-import { type Chrome, chromeOf, composerHeight, onComposerHeight } from './chatChrome'
+import { type Chrome, chromeOf, ComposerHeight, setWindowBottom } from './chatChrome'
 import { ChatList } from './ChatList'
 import { chatName } from './Chats'
 import { Chip, Composer, Measured } from './Composer'
@@ -25,9 +26,10 @@ import { Ask, type AskActions } from './rows/Ask'
 import { Press } from './rows/parts'
 import { color, radius, space, TOUCH, type } from './theme'
 
-function ToEnd({ working, onPress }: { working: boolean; onPress: () => void }) {
+export function ToEnd({ working, onPress }: { working: boolean; onPress: () => void }) {
   const safe = useSafeAreaInsets()
-  const composer = useSyncExternalStore(onComposerHeight, composerHeight)
+  const height = useContext(ComposerHeight)
+  const composer = useSyncExternalStore(height.subscribe, height.get)
   return (
     <View layout={{ position: 'absolute', right: safe.right + 14, bottom: composer + space.lg }}>
       <Appear>
@@ -42,13 +44,13 @@ function ToEnd({ working, onPress }: { working: boolean; onPress: () => void }) 
   )
 }
 
-function Middle({ show, error, onRetry }: { show: Chrome['middle']; error: string | null; onRetry: () => void }) {
+export function Middle({ show, error, onRetry, empty = 'Say what you need.' }: { show: Chrome['middle']; error: string | null; onRetry: () => void; empty?: string }) {
   if (show === null) return null
   return (
     <View isUserInteractionEnabled={show === 'error'} layout={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center', gap: space.md, paddingHorizontal: space.xxl }}>
       {show === 'loading' && <Spinner color={color.cyan} size={20} lineWidth={2} animating />}
       {show === 'loading' && <Text {...type.sub} color={color.dim}>Loading…</Text>}
-      {show === 'empty' && <Text {...type.body} color={color.dim}>Say what you need.</Text>}
+      {show === 'empty' && <Text {...type.body} color={color.dim} textAlign="center">{empty}</Text>}
       {show === 'error' && <Icon name="alert" size={24} color={color.red} />}
       {show === 'error' && <Text {...type.body} color={color.text} textAlign="center">{error ?? ''}</Text>}
       {show === 'error' && <PillButton title="Try again" kind="secondary" size={44} onPress={onRetry} />}
@@ -104,6 +106,13 @@ function Removed({ draft, copy, onBack }: { draft: string; copy: (text: string) 
   )
 }
 
+function WindowBottom() {
+  const safe = useSafeAreaInsets()
+  const keyboard = useKeyboardInset()
+  useEffect(() => setWindowBottom(safe.bottom + keyboard), [safe.bottom, keyboard])
+  return null
+}
+
 function UnderItems({ banner, chip, error, onRetry, onBrowser, onOlder }: {
   banner: string | null
   chip: Chrome['chip']
@@ -139,31 +148,7 @@ function UnderItems({ banner, chip, error, onRetry, onBrowser, onOlder }: {
   )
 }
 
-export function ChatScreen({ name, ports, server, connection, chat, api, outbox, asks, attachments, dictation, media, copy, onTitle, onBack, onMenu, onNext, onLeaveDemo }: {
-  name: string
-  ports: Ports
-  server: Server
-  connection: Connection
-  chat: Chat
-  api: Api
-  outbox: Outbox
-  asks: Asks
-  attachments: Attachments
-  dictation: Dictation
-  media: Pickers
-  copy: (text: string) => void
-  onTitle: (title: string) => void
-  onBack: () => void
-  onMenu: () => void
-  onNext: (name: string) => void
-  onLeaveDemo?: () => void
-}) {
-  const safe = useSafeAreaInsets()
-  const state = useSyncExternalStore(chat.subscribe, chat.state)
-  const sessions = useSyncExternalStore(connection.subscribe, connection.sessions)
-  const dash = useSyncExternalStore(connection.subscribe, connection.state)
-  const [following, setFollowing] = useState(true)
-  const [notice, setNotice] = useState<string | null>(null)
+export function useRows(chat: Chat) {
   const feed = useMemo(() => {
     let latest = rowsOf(chat.state())
     return {
@@ -175,36 +160,27 @@ export function ChatScreen({ name, ports, server, connection, chat, api, outbox,
         }),
     }
   }, [chat])
-  const latest = useSyncExternalStore(feed.subscribe, feed.rows)
+  return useSyncExternalStore(feed.subscribe, feed.rows)
+}
 
-  useEffect(() => {
-    chat.open()
-    return () => {
-      chat.close()
-      Keyboard.dismiss()
-    }
-  }, [chat])
-
-  const session = sessions.find((s) => s.name === name)
-  const projects = dash?.projects ?? []
-  const removed = useRemoved(dash !== null && !session && connection.link() === 'live' && state.link !== 'live')
-  const rows = useMemo(() => (removed ? removedRowsOf(state) : latest), [removed, state, latest])
-  const [seen, setSeen] = useState<string | null>(null)
-  const current = session ? chatName(session, projects).title : null
-  const title = current ?? seen ?? 'Chat'
-  const next = nextWaiting(sessions, projects, name)
-  const { banner, middle, chip, right, toEnd } = chromeOf({ state, removed, rows: rows.length, following, demo: !!onLeaveDemo, waiting: next.count })
-
-  useEffect(() => onTitle(title), [title])
-  useEffect(() => {
-    if (current !== null) setSeen(current)
-  }, [current])
-
-  const renderers = useMemo(() => {
+export function useRowRenderers({ name, page, ports, server, connection, chat, api, outbox, asks, copy, onNotice }: {
+  name: string
+  page: string | null
+  ports: Ports
+  server: Server
+  connection: Connection
+  chat: Chat
+  api: Api
+  outbox: Outbox
+  asks: Asks
+  copy: (text: string) => void
+  onNotice: (words: string | null) => void
+}) {
+  return useMemo(() => {
     const run = (work: Promise<WriteResult>) => {
-      setNotice(null)
+      onNotice(null)
       work.then((result) => {
-        if (!result.ok) setNotice(result.error)
+        if (!result.ok) onNotice(result.error)
       })
     }
     const askActions: AskActions = {
@@ -212,7 +188,7 @@ export function ChatScreen({ name, ports, server, connection, chat, api, outbox,
       setDraft: (rid, draft) => asks.setDraft(name, rid, draft),
       answer: (rid, decision, answers, message) => chat.answer(rid, decision, answers, message),
       openInBrowser: () => {
-        if (!onLeaveDemo) openLink(dashboardUrl(server, name))
+        if (page !== null) openLink(dashboardUrl(server, page))
       },
     }
     const actions: RowActions = {
@@ -232,9 +208,137 @@ export function ChatScreen({ name, ports, server, connection, chat, api, outbox,
     }
     return rowRenderers(actions)
   }, [name, ports, server, connection, chat, api, outbox, asks, copy])
+}
+
+const holders = new WeakMap<Chat, number>()
+
+export function useOpened(chat: Chat | null) {
+  useEffect(() => {
+    if (!chat) return
+    const before = holders.get(chat) ?? 0
+    holders.set(chat, before + 1)
+    if (before === 0) chat.open()
+    return () => {
+      const left = holders.get(chat)! - 1
+      holders.set(chat, left)
+      if (left === 0) chat.close()
+    }
+  }, [chat])
+}
+
+const seen = new WeakMap<Chat, string>()
+const seenListeners = new Set<() => void>()
+
+const lastAnswerId = (chat: Chat) => chat.state().turns.findLast((turn) => turn.role === 'assistant')?.id
+
+export function markSeen(chat: Chat) {
+  const last = lastAnswerId(chat)
+  if (last === undefined || seen.get(chat) === last) return
+  seen.set(chat, last)
+  for (const listener of [...seenListeners]) listener()
+}
+
+const dots = {
+  work: { tint: color.cyan, words: 'answering' },
+  ask: { tint: color.amber, words: 'asks you' },
+  new: { tint: color.green, words: 'new answer' },
+}
+
+function dotOf(chat: Chat): keyof typeof dots | null {
+  const { asks, working } = chat.state()
+  if (asks.length) return 'ask'
+  if (working) return 'work'
+  const last = lastAnswerId(chat)
+  return last !== undefined && seen.get(chat) !== last ? 'new' : null
+}
+
+export type ChatSide = {
+  sides: Sides
+  chatOf(name: string): Chat
+  open(question: string): void
+}
+
+function SideButton({ parent, side, onPress }: { parent: string; side: ChatSide; onPress: () => void }) {
+  const { phase, name } = useSyncExternalStore(side.sides.subscribe, () => side.sides.of(parent))
+  const chat = phase === 'open' && name !== null ? side.chatOf(name) : null
+  useOpened(chat)
+  const subscribe = useCallback((fn: () => void) => {
+    seenListeners.add(fn)
+    const stop = chat?.subscribe(fn)
+    return () => {
+      seenListeners.delete(fn)
+      stop?.()
+    }
+  }, [chat])
+  const dot = useSyncExternalStore(subscribe, () => (phase === 'opening' ? 'work' : chat ? dotOf(chat) : null))
+  return (
+    <View>
+      <IconButton icon="side-chat" label={dot === null ? 'Side chat' : `Side chat, ${dots[dot].words}`} onPress={onPress} />
+      {dot !== null && (
+        <View isUserInteractionEnabled={false} style={{ background: color.bg, cornerRadius: radius.pill }} layout={{ position: 'absolute', top: 2, right: 2, width: 14, height: 14, alignItems: 'center', justifyContent: 'center' }}>
+          <View style={{ background: dots[dot].tint, cornerRadius: radius.pill }} layout={{ width: 10, height: 10 }} />
+        </View>
+      )}
+    </View>
+  )
+}
+
+export function ChatScreen({ name, ports, server, connection, chat, api, outbox, asks, attachments, dictation, media, copy, onTitle, onBack, onMenu, onNext, onLeaveDemo, side }: {
+  name: string
+  ports: Ports
+  server: Server
+  connection: Connection
+  chat: Chat
+  api: Api
+  outbox: Outbox
+  asks: Asks
+  attachments: Attachments
+  dictation: Dictation
+  media: Pickers
+  copy: (text: string) => void
+  onTitle: (title: string) => void
+  onBack: () => void
+  onMenu: () => void
+  onNext: (name: string) => void
+  onLeaveDemo?: () => void
+  side?: ChatSide
+}) {
+  const safe = useSafeAreaInsets()
+  const state = useSyncExternalStore(chat.subscribe, chat.state)
+  const sessions = useSyncExternalStore(connection.subscribe, connection.sessions)
+  const dash = useSyncExternalStore(connection.subscribe, connection.state)
+  const [following, setFollowing] = useState(true)
+  const [notice, setNotice] = useState<string | null>(null)
+  const latest = useRows(chat)
+
+  useOpened(chat)
+  useEffect(() => () => { Keyboard.dismiss() }, [chat])
+
+  const session = sessions.find((s) => s.name === name)
+  const projects = dash?.projects ?? []
+  const removed = useRemoved(dash !== null && !session && connection.link() === 'live' && state.link !== 'live')
+  const rows = useMemo(() => (removed ? removedRowsOf(state) : latest), [removed, state, latest])
+  const [seen, setSeen] = useState<string | null>(null)
+  const current = session ? chatName(session, projects).title : null
+  const title = current ?? seen ?? 'Chat'
+  const next = nextWaiting(sessions, projects, name)
+  const { banner, middle, chip, right, toEnd } = chromeOf({ state, removed, rows: rows.length, following, demo: !!onLeaveDemo, waiting: next.count })
+
+  useEffect(() => onTitle(title), [title])
+  useEffect(() => {
+    if (current !== null) setSeen(current)
+  }, [current])
+
+  const renderers = useRowRenderers({ name, page: onLeaveDemo ? null : name, ports, server, connection, chat, api, outbox, asks, copy, onNotice: setNotice })
+  const aside = side && !removed && side.sides.allowed(name) ? side : undefined
+  const openAside = (question: string) => {
+    Keyboard.dismiss()
+    aside?.open(question)
+  }
 
   return (
     <KeyboardInset edge>
+      <WindowBottom />
       <View layout={{ flex: 1 }}>
         <View layout={{ position: 'absolute', top: 0, right: 0, bottom: -safe.bottom, left: 0, paddingLeft: safe.left, paddingRight: safe.right }}>
           <ChatList
@@ -279,6 +383,7 @@ export function ChatScreen({ name, ports, server, connection, chat, api, outbox,
               }}
             />
           )}
+          {aside && <SideButton parent={name} side={aside} onPress={() => openAside('')} />}
         </TopItems>
         {toEnd && <ToEnd working={state.working} onPress={() => setFollowing(true)} />}
         <View layout={{ position: 'absolute', right: 0, bottom: 0, left: 0 }}>
@@ -294,6 +399,7 @@ export function ChatScreen({ name, ports, server, connection, chat, api, outbox,
               working={state.working}
               demo={!!onLeaveDemo}
               problem={notice}
+              onAside={aside && openAside}
               onSend={() => {
                 setNotice(null)
                 setFollowing(true)

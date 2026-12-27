@@ -48,7 +48,7 @@ const mix = (top: string, bottom: string, share: number) => {
   return `#${channels(top).map((value, i) => Math.round(value * share + under[i]! * (1 - share)).toString(16).padStart(2, '0')).join('')}`
 }
 
-const faded = (alpha: number) => `rgba(${channels(color.bg).join(',')},${alpha})`
+const faded = (alpha: number, tone: string = color.bg) => `rgba(${channels(tone).join(',')},${alpha})`
 
 const cornerOf = (shape: Shape) => (shape === 'composer' ? radius.composer : android ? radius.input : shape === 'dock' ? radius.sheet : TOUCH / 2)
 
@@ -128,18 +128,18 @@ export function TopFade({ screen }: { screen: Screen }) {
   return (
     <View
       isUserInteractionEnabled={false}
-      style={{ background: { type: 'linear-gradient', colors: alphas.map(faded), locations: [0, top / height, (top + 52) / height, 1] } }}
+      style={{ background: { type: 'linear-gradient', colors: alphas.map((alpha) => faded(alpha)), locations: [0, top / height, (top + 52) / height, 1] } }}
       layout={{ position: 'absolute', top: 0, left: 0, right: 0, height }}
     />
   )
 }
 
-export function BottomFade({ height = 150 }: { height?: 120 | 150 }) {
+export function BottomFade({ height = 150, tone }: { height?: 120 | 150; tone?: string }) {
   const [alpha, at] = height === 120 ? [0.9, 0.78] : [0.92, 0.72]
   return (
     <View
       isUserInteractionEnabled={false}
-      style={{ background: { type: 'linear-gradient', colors: [faded(0), faded(alpha), faded(alpha)], locations: [0, at, 1] } }}
+      style={{ background: { type: 'linear-gradient', colors: [faded(0, tone), faded(alpha, tone), faded(alpha, tone)], locations: [0, at, 1] } }}
       layout={{ position: 'absolute', bottom: 0, left: 0, right: 0, height }}
     />
   )

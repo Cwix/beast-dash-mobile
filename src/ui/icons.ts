@@ -32,6 +32,7 @@ import read from '../assets/icons/read.svg'
 import refresh from '../assets/icons/refresh.svg'
 import search from '../assets/icons/search.svg'
 import shield from '../assets/icons/shield.svg'
+import sideChat from '../assets/icons/side-chat.svg'
 import sliders from '../assets/icons/sliders.svg'
 import stop from '../assets/icons/stop.svg'
 import terminal from '../assets/icons/terminal.svg'
@@ -80,6 +81,7 @@ export const icons = {
   lock,
   folder,
   gauge,
+  'side-chat': sideChat,
 }
 
 export type IconName = keyof typeof icons

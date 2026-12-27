@@ -1,12 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
+import { useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
 import { Accessible, BDChrome, Spinner } from 'app-bdchrome'
 import { Text, TextInput, useSafeAreaInsets, useViewSize, View, type TextInputRef } from 'nitro-ui-renderer'
 import type { Attachments } from '../core/attachments'
-import type { Chat, SendMode } from '../core/contract'
+import type { Chat, OutboxItem, SendMode } from '../core/contract'
 import type { Dictation } from '../core/dictation'
 import type { Outbox } from '../core/outbox'
 import { AttachButton, AttachmentStrip, type Pickers } from './Attachments'
-import { canSend, setComposerHeight } from './chatChrome'
+import { canSend, ComposerHeight } from './chatChrome'
 import { DictationBar, MicButton } from './Dictation'
 import type { IconName } from './icons'
 import { Appear, Float, Icon } from './kit'
@@ -17,12 +17,14 @@ import { color, INPUT_MAX_HEIGHT, radius, space, TOUCH, type } from './theme'
 const PILL_HEIGHT = 52
 const FIELD_LINE = 22
 const PILL_GAP = 6
+const ASIDE = /^\s*\/(side|btw)(?=\s|$)/i
 
 export function Measured({ children }: { children: ReactNode }) {
   const { ref, size } = useViewSize()
+  const height = useContext(ComposerHeight)
   useLayoutEffect(() => {
-    if (size) setComposerHeight(size.height)
-  }, [size])
+    if (size) height.set(size.height)
+  }, [height, size])
   return <View ref={ref}>{children}</View>
 }
 
@@ -51,7 +53,7 @@ function Round({ icon, label, tint, fill, ring, disabled, onTap, onHold }: { ico
   )
 }
 
-export function Composer({ session, chat, outbox, attachments, dictation, media, working, demo, onSend, inputRef, problem = null }: {
+export function Composer({ session, chat, outbox, attachments, dictation, media, working, demo, onSend, inputRef, problem = null, placeholder = 'Message', onAside }: {
   session: string
   chat: Pick<Chat, 'send' | 'stop'>
   outbox: Pick<Outbox, 'draft' | 'setDraft' | 'subscribe'>
@@ -63,6 +65,8 @@ export function Composer({ session, chat, outbox, attachments, dictation, media,
   onSend?: () => void
   inputRef?: RefObject<TextInputRef | null>
   problem?: string | null
+  placeholder?: string
+  onAside?: (question: string) => void
 }) {
   const safe = useSafeAreaInsets()
   const own = useRef<TextInputRef>(null)
@@ -102,11 +106,18 @@ export function Composer({ session, chat, outbox, attachments, dictation, media,
     return item
   }
 
+  const handOver = async (message: string, mode: SendMode): Promise<OutboxItem> => {
+    outbox.setDraft(session, '')
+    onAside?.(message.replace(ASIDE, '').trim())
+    return { id: '', session, text: message, mode, state: 'sent', at: 0, error: null }
+  }
+
   const send = (mode: SendMode) => {
     if (!canSend(outbox.draft(session), attachments.list().length)) return
     BDChrome.haptic(mode === 'now' ? 'light' : 'medium')
     setNotice(null)
-    attachments.send(() => outbox.draft(session), (message) => deliver(message, mode)).then(
+    const aside = onAside !== undefined && ASIDE.test(outbox.draft(session))
+    attachments.send(() => outbox.draft(session), (message) => (aside ? handOver(message, mode) : deliver(message, mode))).then(
       (result) => {
         if (result.sent) return
         if (result.reason === 'busy') setNotice('Still sending the last message')
@@ -143,7 +154,7 @@ export function Composer({ session, chat, outbox, attachments, dictation, media,
             <TextInput
               ref={input}
               multiline
-              placeholder="Message"
+              placeholder={placeholder}
               defaultValue={initial}
               onTextChanged={(change) => {
                 setNotice(null)

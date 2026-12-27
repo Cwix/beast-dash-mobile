@@ -10,7 +10,7 @@ import { Avatar, Field, Group, GroupRow, LinkState, PillButton } from './kit'
 import { openLink } from './rows/actions'
 import { color, space, type } from './theme'
 
-export function ChatMenu({ server, session, projects = [], turns, link, savedAt = null, write, copy, onClose }: {
+export function ChatMenu({ server, session, projects = [], turns, link, savedAt = null, write, copy, onClose, onSide }: {
   server: Server
   session: Session
   projects?: Project[]
@@ -20,6 +20,7 @@ export function ChatMenu({ server, session, projects = [], turns, link, savedAt 
   write: Write
   copy: (text: string) => void
   onClose: () => void
+  onSide?: () => void
 }) {
   const current = session.claude?.label ?? ''
   const label = useRef(current)
@@ -102,6 +103,7 @@ export function ChatMenu({ server, session, projects = [], turns, link, savedAt 
         </View>
       ) : (
         <Group>
+          {onSide && <GroupRow label="Side chat" icon="side-chat" chevron onPress={onSide} />}
           <GroupRow label="Rename" icon="pencil" chevron onPress={() => setRenaming(true)} />
           <GroupRow
             label="Copy last answer"
