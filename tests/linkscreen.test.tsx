@@ -92,8 +92,8 @@ const linkTo = (address: string, code = 'ABCD-2345') => `beastdash://pair?addres
 const DRAFT = JSON.stringify({ draft: 'half a message', entries: [], receipts: [], pulls: [] })
 const off: PushStatus = { state: 'off', message: '' }
 
-async function start(saved: Server | null, initialURLs: string[] = [], { apiMin = 1, events }: { apiMin?: number; events?: string } = {}) {
-  const box = { saved }
+async function start(saved: Server | null, initialURLs: string[] = [], { apiMin = 1, events, locked = false }: { apiMin?: number; events?: string; locked?: boolean } = {}) {
+  const box = { saved, locked }
   const kv = new Map<string, string>([['outbox.work', DRAFT], ['kv.keys', JSON.stringify(['outbox.work'])]])
   const requests: HttpRequest[] = []
   const pushed: string[] = []
@@ -127,7 +127,16 @@ async function start(saved: Server | null, initialURLs: string[] = [], { apiMin 
     },
     newId: () => 'id',
     kv: { get: key => kv.get(key) ?? null, set: (key, value) => void kv.set(key, value), remove: key => void kv.delete(key) },
-    secrets: { read: async () => box.saved, write: async server => void (box.saved = server) },
+    secrets: {
+      async read() {
+        if (box.locked) throw new Error('locked')
+        return box.saved
+      },
+      async write(server) {
+        box.saved = server
+        box.locked = false
+      },
+    },
     phase: { current: () => 'active', onChange: () => () => {} },
   }
   const media = { cancelUpload: mock(() => {}), discard: mock(() => {}) }
@@ -207,6 +216,27 @@ async function start(saved: Server | null, initialURLs: string[] = [], { apiMin 
     screens: () => every(root).filter(node => node.type === 'Screen').map(node => node.props.name),
   }
 }
+
+describe('a pairing that cannot be read', () => {
+  test('is not taken for a phone without a server, and Try again opens the app', async () => {
+    const p = await start(HOME, [], { locked: true })
+    expect(p.has('Connect')).toBe(false)
+    await p.tap('Try again')
+    expect(p.has('Try again')).toBe(true)
+    p.box.locked = false
+    await p.tap('Try again')
+    expect(p.screens()).toEqual(['Chats'])
+    expect(p.kv.has('outbox.work')).toBe(true)
+  })
+
+  test('Pair again deletes what the old server left here', async () => {
+    const p = await start(HOME, [], { locked: true })
+    await p.tap('Pair again')
+    expect(p.has('Connect')).toBe(true)
+    expect(p.box.saved).toBeNull()
+    expect(p.kv.has('outbox.work')).toBe(false)
+  })
+})
 
 describe('a file of a chat', () => {
   test('a second tap on a path does not open a second sheet, and Close leaves it', async () => {

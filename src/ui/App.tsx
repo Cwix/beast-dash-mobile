@@ -30,7 +30,7 @@ import { viewer, type Viewer } from '../platform/viewer'
 import type { Pickers } from './Attachments'
 import { ChatMenu } from './ChatMenu'
 import { ChatScreen } from './ChatScreen'
-import { Connect, PairQuestion } from './Connect'
+import { Connect, PairingUnreadable, PairQuestion } from './Connect'
 import { FileScreen } from './FileScreen'
 import { Home } from './Home'
 import { KeyboardInset } from './KeyboardInset'
@@ -436,6 +436,7 @@ function Root({ device, links, navigation, onDisconnected, onDemo, onLeaveDemo }
 }) {
   const [store] = useState(() => createStore(device))
   const [server, setServer] = useState<Server | null | undefined>(undefined)
+  const [unreadable, setUnreadable] = useState(false)
   const [unpaired, setUnpaired] = useState(false)
   const [supported, setSupported] = useState(false)
   const [own] = useState(() => createNavigationContainerRef<Routes>())
@@ -497,22 +498,24 @@ function Root({ device, links, navigation, onDisconnected, onDemo, onLeaveDemo }
     setServer(next)
   }
 
-  useEffect(() => {
+  const load = () => {
     store.ports.secrets.read().then(
       (saved) => {
         if (saved) use(saved)
         else setServer(null)
         store.connection.start()
       },
-      () => setServer(null),
+      () => setUnreadable(true),
     )
+  }
+
+  useEffect(() => {
+    load()
     return () => {
       store.connection.stop()
       store.end()
     }
   }, [store])
-
-  if (server === undefined) return <View style={{ background: color.bg }} layout={{ flex: 1 }} />
 
   const replaced = () => {
     links.clear()
@@ -521,6 +524,11 @@ function Root({ device, links, navigation, onDisconnected, onDemo, onLeaveDemo }
     store.kv.wipe()
     onDisconnected()
   }
+
+  if (unreadable) {
+    return <PairingUnreadable onRetry={() => { setUnreadable(false); load() }} onPairAgain={() => void store.ports.secrets.write(null).then(replaced, () => {})} />
+  }
+  if (server === undefined) return <View style={{ background: color.bg }} layout={{ flex: 1 }} />
 
   if (server === null || unpaired) {
     return (

@@ -64,6 +64,27 @@ export function PairQuestion({ address, current, demo, onYes, onNo }: {
   )
 }
 
+export function PairingUnreadable({ onRetry, onPairAgain }: { onRetry: () => void; onPairAgain: () => void }) {
+  const safe = useSafeAreaInsets()
+  const title = 'The pairing of this phone could not be read'
+  return (
+    <View style={{ background: color.bg }} layout={{ flex: 1, paddingBottom: safe.bottom }}>
+      <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never">
+        <ScrollViewContent layout={{ paddingTop: safe.top + space.xxl, paddingBottom: space.xl, paddingLeft: safe.left + space.xl, paddingRight: safe.right + space.xl, gap: space.md }}>
+          <Accessible label={title} role="header">
+            <Text {...type.headline} color={color.text}>{title}</Text>
+          </Accessible>
+          <Text {...type.body} color={color.muted}>Try again first. If you pair this phone again, its saved chats, drafts and unsent messages are deleted.</Text>
+          <View layout={{ marginTop: space.sm, gap: 10 }}>
+            <PillButton title="Try again" kind="primary" onPress={onRetry} />
+            <PillButton title="Pair again" kind="secondary" onPress={onPairAgain} />
+          </View>
+        </ScrollViewContent>
+      </ScrollView>
+    </View>
+  )
+}
+
 export function Connect({ ports, unpaired, known = '', link = null, onPaired, onRetry, onDemo, onCancel, onBusy, onEdit }: {
   ports: Ports
   unpaired: boolean
