@@ -1,8 +1,106 @@
+diff --git a/Sources/NitroUINetworking/CurrentSession.swift b/Sources/NitroUINetworking/CurrentSession.swift
+new file mode 100644
+index 0000000000000000000000000000000000000000..cd821cdac2875134808dcab1830a9b0dac1ce150
+--- /dev/null
++++ b/Sources/NitroUINetworking/CurrentSession.swift
+@@ -0,0 +1,61 @@
++internal import Foundation
++internal import UIKit
++internal import os
++
++/// URLSession keeps using an HTTP/2 connection that died silently, even after `reset`; only a new session reconnects.
++final class CurrentSession: Sendable {
++  static let shared = CurrentSession()
++
++  private struct State {
++    var session = URLSession(configuration: .default)
++    var heard = ContinuousClock.now
++    var asked: ContinuousClock.Instant?
++    var away = false
++  }
++
++  private static let silence = Duration.seconds(25)
++  private static let silenceAway = Duration.seconds(5)
++  private static let unanswered = Duration.seconds(10)
++
++  private let state = OSAllocatedUnfairLock(initialState: State())
++
++  private init() {
++    let center = NotificationCenter.default
++    center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil) { [state] _ in
++      state.withLock { $0.away = true }
++    }
++    center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: nil) { [state] _ in
++      state.withLock { state in
++        Self.renewIfSilent(&state)
++        state.away = false
++      }
++    }
++  }
++
++  func dataTask(with request: URLRequest) -> URLSessionDataTask {
++    state.withLock { state in
++      Self.renewIfSilent(&state)
++      if state.asked == nil { state.asked = .now }
++      return state.session.dataTask(with: request)
++    }
++  }
++
++  func heard(on session: URLSession) {
++    state.withLock { state in
++      guard session === state.session else { return }
++      state.heard = .now
++      state.asked = nil
++    }
++  }
++
++  private static func renewIfSilent(_ state: inout State) {
++    let now = ContinuousClock.now
++    let silent = now - state.heard > (state.away ? silenceAway : silence)
++    let ignored = state.asked.map { now - $0 > unanswered } ?? false
++    guard silent || ignored else { return }
++    state.session.finishTasksAndInvalidate()
++    state.session = URLSession(configuration: .default)
++    state.heard = now
++    state.asked = nil
++  }
++}
+diff --git a/Sources/NitroUINetworking/HybridNetworking.swift b/Sources/NitroUINetworking/HybridNetworking.swift
+index b8d00e70e702cbe5d38aaca065c1fc1e9840bf4e..223dfd14143831b84686dbccc68493f77c0e564f 100644
+--- a/Sources/NitroUINetworking/HybridNetworking.swift
++++ b/Sources/NitroUINetworking/HybridNetworking.swift
+@@ -54,7 +54,7 @@ final class HybridNetworking: HybridNetworkingSpec {
+         request.setValue(contentType, forHTTPHeaderField: "Content-Type")
+       }
+       let delegate = ResponseBodyDelegate(request: request, cancellation: group)
+-      let task = session.dataTask(with: request)
++      let task = CurrentSession.shared.dataTask(with: request)
+       let response = try await delegate.start(task)
+       return try HybridResponse(task: task, body: delegate, response: response, redirected: delegate.redirected)
+     }
+diff --git a/Sources/NitroUINetworking/ResponseBodyDelegate.swift b/Sources/NitroUINetworking/ResponseBodyDelegate.swift
+index 63efe7a924591a4d0396d9f2905421b88f48fc33..1a6576f44bbe81b5589e3eb9463350370d16a1b1 100644
+--- a/Sources/NitroUINetworking/ResponseBodyDelegate.swift
++++ b/Sources/NitroUINetworking/ResponseBodyDelegate.swift
+@@ -92,11 +92,13 @@ final class ResponseBodyDelegate: NetworkingTaskDelegate, URLSessionDataDelegate
+       defer { state.head = nil }
+       return state.head
+     }
++    CurrentSession.shared.heard(on: session)
+     completionHandler(.allow)
+     head?.resume(returning: response)
+   }
+ 
+   func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
++    CurrentSession.shared.heard(on: session)
+     let reader = state.withLock { state in
+       guard let reader = state.chunkReader else {
+         state.body.append(data)
 diff --git a/android/src/main/java/com/margelo/nitro/networking/FetchRequest.kt b/android/src/main/java/com/margelo/nitro/networking/FetchRequest.kt
-index 1111111111111111111111111111111111111111..2222222222222222222222222222222222222222 100644
+index cece65cc22691cadf097ba35282dabbec60e7abc..8853224365597d16bfa1d241cf08c692ee1af844 100644
 --- a/android/src/main/java/com/margelo/nitro/networking/FetchRequest.kt
 +++ b/android/src/main/java/com/margelo/nitro/networking/FetchRequest.kt
-@@ -15,6 +15,8 @@
+@@ -15,6 +15,8 @@ import kotlinx.coroutines.Dispatchers
  import kotlinx.coroutines.asExecutor
  import org.chromium.net.CronetEngine
  import org.chromium.net.CronetException
@@ -11,7 +109,7 @@ index 1111111111111111111111111111111111111111..22222222222222222222222222222222
  import org.chromium.net.UrlRequest
  import org.chromium.net.UrlResponseInfo
  import org.chromium.net.apihelpers.RedirectHandlers
-@@ -106,7 +108,7 @@
+@@ -106,7 +108,7 @@ internal class FetchRequest(
      }
      if (data.upload != null) {
        val provider = UploadDataProviders.create(data.upload)
@@ -20,7 +118,7 @@ index 1111111111111111111111111111111111111111..22222222222222222222222222222222
      }
      val native = builder.build()
      request = native
-@@ -348,6 +350,13 @@
+@@ -348,6 +350,13 @@ private const val STREAM_BUFFER_LIMIT = 1024 * 1024
  /** Removed from requests that a redirect sends to another origin. */
  private val credentialHeaders = setOf("authorization", "cookie")
  
