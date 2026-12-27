@@ -460,6 +460,7 @@ function get(url) {
   if (route === 'push' && name === 'key') return [200, { key: pushKey, subs: pushSubs.size }];
   if (route === 'paste-image') return [405, { error: 'POST only' }];
   if (route === 'locate-file') return locate(q.get('p') || '');
+  if (route === 'read') return content(q.get('path') || '');
   if (route === 'state') return [200, { ...state, stats: stats(), statsHistory }];
   if (route === 'transcript') return [200, transcript(name, q)];
   if (route === 'transcript-past') return [200, older(name, q)];
@@ -469,11 +470,20 @@ function get(url) {
 
 function locate(p) {
   if (!path.isAbsolute(p)) return [400, { error: 'bad path' }];
-  const at = state.projects.find(x => p.startsWith(x.path + '/')), name = path.basename(p), image = path.join(FIXTURES, 'images', name);
-  if (at) return [200, { id: at.id, rel: path.relative(at.path, p), name, size: 2048, mtime: START }];
+  const at = state.projects.find(x => p.startsWith(x.path + '/')), name = path.basename(p);
+  const found = ['images', 'files'].map(dir => path.join(FIXTURES, dir, name)).find(file => fs.existsSync(file));
+  if (at) return [200, { id: at.id, rel: path.relative(at.path, p), name, size: found ? fs.statSync(found).size : 2048, mtime: START }];
   if (uploads.has(p)) return [200, { id: 'uploads', rel: name, name, size: uploads.get(p).length, mtime: START }];
-  if (p.startsWith('/home/demo/Downloads/') && fs.existsSync(image)) return [200, { id: 'downloads', rel: name, name, size: fs.statSync(image).size, mtime: START }];
-  return [404, { error: 'not in a project, Downloads or uploads' }];
+  if (!p.startsWith('/home/demo/Downloads/')) return [404, { error: 'not in a project, Downloads or uploads' }];
+  if (!found) return [404, { error: 'this file no longer exists' }];
+  return [200, { id: '_downloads', rel: name, name, size: fs.statSync(found).size, mtime: START }];
+}
+
+function content(rel) {
+  const file = path.join(FIXTURES, 'files', path.basename(rel));
+  if (!fs.existsSync(file)) return [400, { error: 'this file no longer exists' }];
+  const text = fs.readFileSync(file, 'utf8');
+  return [200, { path: rel, size: Buffer.byteLength(text), mtime: START, binary: false, truncated: false, text }];
 }
 
 function openStream(req, res, set, name) {

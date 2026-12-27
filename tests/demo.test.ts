@@ -155,6 +155,7 @@ describe('every route', () => {
     expect(dataOf(await api.claudeSeen(LONG)).seenAt).toBeNumber();
     expect(claudeOf(await stateOf(api), LONG).unseen).toBe(false);
     expect(dataOf(await api.pasteImage(new ArrayBuffer(12), { ext: 'jpg', session: LONG }))).toEqual({ ok: true, path: '/home/demo/Downloads/paste.jpg', size: 12 });
+    expect(await api.locate('/home/demo/Downloads/paste.jpg')).toMatchObject({ ok: false, failure: 'refused', error: 'The demo has no files to show' });
     expect(dataOf(await api.voice()).ok).toBe(true);
     expect(dataOf(await api.warmVoice())).toMatchObject({ ok: true, loaded: true });
     expect(dataOf(await api.transcribe(new ArrayBuffer(4000), { lang: 'en' })).text).toBeTruthy();

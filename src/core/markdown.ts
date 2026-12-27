@@ -9,13 +9,47 @@ const FENCED = /^ {0,3}(`{3,}|~{3,})[^`\n]*\n[\s\S]*?(?:^ {0,3}\1[`~]*[ \t]*$|$(
 
 const PICTURE = /\.(png|jpe?g|gif|webp)$/i
 const PICTURE_PATH = /(?<![\w/.~:#-])~?\/[^\s<>`|*,"'()[\]]+\.(?:png|jpe?g|gif|webp)(?![\w/])/gi
-const ENTITIES: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&nbsp;': ' ' }
+const FILE = /[^/]\.[A-Za-z0-9]{1,8}(?::\d+){0,2}$/
+const BARE_PATH = /(?<![\w/.~:#-])~?\/[^\s<>`|*,"]+/g
+const ENTITIES: Record<string, string> ={ '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&nbsp;': ' ' }
 
 const decode = (s: string): string => s.replace(/&(?:amp|lt|gt|quot|nbsp|#39);/g, m => ENTITIES[m]!)
 
 export const isWebLink = (url: string): boolean => /^https?:\/\/\S+$/i.test(url)
 
-const isPicturePath = (p: string): boolean => (p.startsWith('/') || p.startsWith('~/')) && PICTURE.test(p)
+const isPath = (p: string): boolean => p.startsWith('/') || p.startsWith('~/')
+
+const isPicturePath = (p: string): boolean => isPath(p) && PICTURE.test(p)
+
+const isFilePath = (p: string): boolean => isPath(p) && FILE.test(p)
+
+const linkable = (href: string): boolean => isWebLink(href) || isFilePath(href)
+
+function trimPath(path: string): string {
+  let end = path.length
+  let unopened = path.split(')').length - path.split('(').length
+  while (".,;:!?'*]".includes(path[end - 1]!) || (path[end - 1] === ')' && unopened > 0)) {
+    if (path[end - 1] === ')') unopened--
+    end--
+  }
+  return path.slice(0, end)
+}
+
+function linked(run: Run): Run[] {
+  if (run.link) return [run]
+  if (run.code) return isFilePath(run.text) && !/\s(?:~?\/|--)/.test(run.text) ? [{ ...run, link: run.text }] : [run]
+  const out: Run[] = []
+  let from = 0
+  for (const match of run.text.matchAll(BARE_PATH)) {
+    const path = trimPath(match[0])
+    if (!FILE.test(path)) continue
+    if (match.index > from) out.push({ ...run, text: run.text.slice(from, match.index) })
+    out.push({ ...run, text: path, link: path })
+    from = match.index + path.length
+  }
+  if (from < run.text.length) out.push(from ? { ...run, text: run.text.slice(from) } : run)
+  return out
+}
 
 type Style = Omit<Run, 'text'>
 type Piece = Run | { image: { src: string; alt: string; link?: string } }
@@ -35,11 +69,11 @@ function inline(tokens: Token[], style: Style, out: Piece[]): void {
     else if (t.type === 'br') push('\n')
     else if (t.type === 'link') {
       const { href } = t as Tokens.Link
-      inline(t.tokens ?? [], isWebLink(href) ? { ...style, link: href } : style, out)
+      inline(t.tokens ?? [], linkable(href) ? { ...style, link: href } : style, out)
     } else if (t.type === 'image') {
       const { href, text } = t as Tokens.Image
       if (isPicturePath(href)) out.push({ image: { src: href, alt: text, ...(style.link ? { link: style.link } : {}) } })
-      else push(text || href, isWebLink(href) ? { ...style, link: href } : style)
+      else push(text || href, linkable(href) ? { ...style, link: href } : style)
     } else if (t.type === 'html') push((t as Tokens.HTML).raw)
     else if (t.type === 'escape') push(decode((t as Tokens.Escape).text))
     else if (t.type === 'text') {
@@ -94,7 +128,7 @@ function flow(tokens: Token[], make: (runs: Run[]) => Block, out: Block[]): void
     if ('image' in piece) {
       flush()
       out.push({ kind: 'image', ...piece.image })
-    } else runs.push(piece)
+    } else for (const run of linked(piece)) runs.push(run)
   }
   flush()
 }
@@ -102,7 +136,7 @@ function flow(tokens: Token[], make: (runs: Run[]) => Block, out: Block[]): void
 const cell = (tokens: Token[]): Run[] => {
   const pieces: Piece[] = []
   inline(tokens, {}, pieces)
-  return pieces.map(p => ('image' in p ? { text: p.image.alt || p.image.src } : p))
+  return pieces.flatMap(p => ('image' in p ? [{ text: p.image.alt || p.image.src }] : linked(p)))
 }
 
 const nested = (depth: number): { depth?: number } => (depth ? { depth } : {})
@@ -226,7 +260,7 @@ export function blocksOf(text: string): Block[] {
   const shown = new Set(blocks.flatMap(b => (b.kind === 'image' ? [b.src] : [])))
   return blocks.flatMap(b => {
     const named = written(b)
-      .flatMap(r => (r.link ? [] : r.text.match(PICTURE_PATH) ?? []))
+      .flatMap(r => (r.link && isWebLink(r.link) ? [] : r.text.match(PICTURE_PATH) ?? []))
       .filter(path => !shown.has(path) && shown.add(path))
     return [b, ...named.map((src): Block => ({ kind: 'image', src, alt: src.split('/').pop()! }))]
   })

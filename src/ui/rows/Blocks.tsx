@@ -7,8 +7,8 @@ import type { Block, CodeBlock, ImageBlock, Run, TableBlock } from '../../core/c
 import { MissingPicture } from '../../core/pictures'
 import type { IconName } from '../icons'
 import { Icon } from '../kit'
-import { openLink, type RowActions } from './actions'
-import { Mono, Panel, Press, Rich, Sideways } from './parts'
+import type { RowActions } from './actions'
+import { Mono, Panel, Press, Rich, Sideways, useLink } from './parts'
 import { color, MONO_ADVANCE, radius, space, TOUCH, type } from './tokens'
 import { useOpen } from './useOpen'
 
@@ -23,7 +23,9 @@ const PICTURES = 32
 
 const indent = (depth = 0) => ({ marginLeft: depth * INDENT })
 
-export function copy(actions: RowActions, text: string) {
+type BlockActions = Pick<RowActions, 'copy' | 'loadImage'>
+
+export function copy(actions: Pick<RowActions, 'copy'>, text: string) {
   BDChrome.haptic('light')
   actions.copy(text)
 }
@@ -55,7 +57,7 @@ function Head({ lang, title, onTap }: { lang: string; title: string; onTap: () =
   )
 }
 
-function Code({ id, block, actions }: { id: string; block: CodeBlock; actions: RowActions }) {
+function Code({ id, block, actions }: { id: string; block: CodeBlock; actions: BlockActions }) {
   const [all, toggle] = useOpen(id)
   const lines = block.text.split('\n')
   const cut = !all && lines.length > CODE_LINES
@@ -72,7 +74,7 @@ function Code({ id, block, actions }: { id: string; block: CodeBlock; actions: R
 
 const widthOf = (runs: Run[]) => runs.reduce((n, r) => n + r.text.length * (r.code ? type.monoIn.fontSize * MONO_ADVANCE : type.sub.fontSize * 0.55), 0)
 
-function Table({ id, block, actions }: { id: string; block: TableBlock; actions: RowActions }) {
+function Table({ id, block, actions }: { id: string; block: TableBlock; actions: BlockActions }) {
   const [all, toggle] = useOpen(id)
   const rows = [block.head, ...block.rows]
   const widths = block.head.map((_, i) => {
@@ -131,9 +133,8 @@ function pictureOf(src: string, load: RowActions['loadImage']): PictureLoad {
 
 const cover = { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center', gap: space.xs } as const
 
-function Picture({ block, actions }: { block: ImageBlock; actions: RowActions }) {
-  const link = block.link
-  const picture = pictureOf(block.src, actions.loadImage)
+export function usePicture(src: string, load: RowActions['loadImage']) {
+  const picture = pictureOf(src, load)
   const [state, setState] = useState(picture.state)
   useEffect(() => {
     const watch = () => setState(picture.state)
@@ -143,40 +144,53 @@ function Picture({ block, actions }: { block: ImageBlock; actions: RowActions })
       picture.watchers.delete(watch)
     }
   }, [picture])
-  const caption = <Text {...type.sub} color={color.dim} numberOfLines={1} ellipsizeMode="tail">{block.alt || block.src}</Text>
-  if (state === 'missing') return caption
-  const failed = state === 'failed'
   const retry = () => {
-    pictures.get(actions.loadImage)?.delete(block.src)
+    pictures.get(load)?.delete(src)
     setState('loading')
   }
+  return { loader: picture.loader, state, retry }
+}
+
+export function PictureFrame({ src, label, picture: { loader, state, retry }, role = 'image', fill }: { src: string; label: string; picture: ReturnType<typeof usePicture>; role?: 'button' | 'image'; fill?: boolean }) {
+  const failed = state === 'failed'
   return (
-    <Press onTap={link && !failed ? () => openLink(link) : undefined} onHold={() => copy(actions, block.src)} layout={{ gap: space.xs }}>
-      <View style={{ background: state === 'loaded' ? undefined : color.fill, borderColor: color.line, cornerRadius: radius.field }} layout={{ height: PICTURE_HEIGHT, minWidth: PICTURE_HEIGHT, alignSelf: 'stretch', borderWidth: 1, overflow: 'hidden' }}>
-        <Accessible label={block.alt || 'Image'} role={link ? 'button' : 'image'} hidden={failed} layout={{ flex: 1 }}>
-          <Image image={picture.loader} recyclingKey={block.src} resizeMode="contain" style={{ cornerRadius: radius.field }} layout={{ flex: 1 }} />
-        </Accessible>
-        {state === 'loading' ? (
-          <View isUserInteractionEnabled={false} layout={cover}>
-            <Accessible label="Loading" role="image">
-              <Spinner color={color.dim} size={20} lineWidth={2} animating />
-            </Accessible>
-          </View>
-        ) : null}
-        {failed ? (
-          <View layout={cover}>
-            <Icon name="alert" size={20} color={color.red} />
-            <Text {...type.sub} color={color.muted}>Couldn't load the image</Text>
-            <RowButton title="Try again" onTap={retry} />
-          </View>
-        ) : null}
-      </View>
+    <View style={{ background: state === 'loaded' ? undefined : color.fill, borderColor: color.line, cornerRadius: radius.field }} layout={{ ...(fill ? { flex: 1 } : { height: PICTURE_HEIGHT }), minWidth: PICTURE_HEIGHT, alignSelf: 'stretch', borderWidth: 1, overflow: 'hidden' }}>
+      <Accessible label={label} role={role} hidden={failed} layout={{ flex: 1 }}>
+        <Image image={loader} recyclingKey={src} resizeMode="contain" style={{ cornerRadius: radius.field }} layout={{ flex: 1 }} />
+      </Accessible>
+      {state === 'loading' ? (
+        <View isUserInteractionEnabled={false} layout={cover}>
+          <Accessible label="Loading" role="image">
+            <Spinner color={color.dim} size={20} lineWidth={2} animating />
+          </Accessible>
+        </View>
+      ) : null}
+      {failed || (fill && state === 'missing') ? (
+        <View layout={cover}>
+          <Icon name="alert" size={20} color={color.red} />
+          <Text {...type.sub} color={color.muted}>Couldn't load the image</Text>
+          <RowButton title="Try again" onTap={retry} />
+        </View>
+      ) : null}
+    </View>
+  )
+}
+
+function Picture({ block, actions }: { block: ImageBlock; actions: BlockActions }) {
+  const picture = usePicture(block.src, actions.loadImage)
+  const { state } = picture
+  const open = useLink()(block.link ?? block.src)
+  const caption = <Text {...type.sub} color={color.dim} numberOfLines={1} ellipsizeMode="tail">{block.alt || block.src}</Text>
+  if (state === 'missing') return caption
+  return (
+    <Press onTap={state === 'failed' ? undefined : open} onHold={() => copy(actions, block.src)} layout={{ gap: space.xs }}>
+      <PictureFrame src={block.src} label={block.alt || 'Image'} picture={picture} role={open ? 'button' : 'image'} />
       {caption}
     </Press>
   )
 }
 
-export function BlockView({ id, block, actions, tint, fontSize }: { id: string; block: Block; actions: RowActions; tint?: string; fontSize?: number }) {
+export function BlockView({ id, block, actions, tint, fontSize }: { id: string; block: Block; actions: BlockActions; tint?: string; fontSize?: number }) {
   if (block.kind === 'para') {
     return (
       <View layout={indent(block.depth)}>

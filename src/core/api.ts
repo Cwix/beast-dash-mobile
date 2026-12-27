@@ -2,6 +2,8 @@ import type {
   Answers,
   DashState,
   Decision,
+  FileContent,
+  FileLocation,
   HttpRequest,
   HttpResponse,
   IosPushSubscription,
@@ -59,6 +61,8 @@ export interface Api {
   pushUnsubscribe(endpoint: string): Promise<Reply<PushReply>>;
   pushIosSubscribe(subscription: IosPushSubscription): Promise<Reply<PushReply>>;
   pushIosUnsubscribe(token: string): Promise<Reply<PushReply>>;
+  locate(path: string): Promise<Reply<FileLocation>>;
+  read(id: string, path: string): Promise<Reply<FileContent>>;
   fileUrl(path: string): string;
   imageUrl(path: string): string;
   iconUrl(icon: string): string;
@@ -70,6 +74,7 @@ type Query = Record<string, string | number | boolean | null | undefined>;
 const ANSWER_MS = 15_000;
 const NEW_CHAT_MS = 40_000;
 const UPLOAD_MS = 120_000;
+const READ_MS = 60_000;
 const MAYBE_TAKEN = ['runner did not answer', 'runner went away'];
 const ANSWERED = ['no such request', 'that question is no longer open'];
 
@@ -104,7 +109,7 @@ export function createApi(ports: Pick<Ports, 'http' | 'after'>, server: Pick<Ser
     }
   };
 
-  const get = <T>(path: string, query?: Query) => call<T>({ method: 'GET', url: address(path, query) });
+  const get = <T>(path: string, query?: Query, ms?: number) => call<T>({ method: 'GET', url: address(path, query) }, ms);
   const post = <T>(path: string, body: unknown, ms?: number) =>
     call<T>({ method: 'POST', url: address(path), headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }, ms);
   const upload = <T>(path: string, query: Query, body: ArrayBuffer) =>
@@ -141,6 +146,8 @@ export function createApi(ports: Pick<Ports, 'http' | 'after'>, server: Pick<Ser
     pushUnsubscribe: endpoint => post('push-unsubscribe', { endpoint }),
     pushIosSubscribe: subscription => post('push-ios-subscribe', subscription),
     pushIosUnsubscribe: token => post('push-ios-unsubscribe', { token }),
+    locate: path => get('locate-file', { p: path }),
+    read: (id, path) => get(`read/${encodeURIComponent(id)}`, { path }, READ_MS),
     fileUrl: path => address('file', { p: path }),
     imageUrl: path => address('locate-file', { p: path, image: 1 }),
     iconUrl: icon => `${root}${icon}`,

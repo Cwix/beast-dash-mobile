@@ -30,7 +30,7 @@ const everyText = (value: unknown, out: string[] = []): string[] => {
   return out;
 };
 
-test('any mix of markdown parses, is repeatable, and links only to the web', () => {
+test('any mix of markdown parses, is repeatable, and links only to the web or to a file', () => {
   for (const seed of seeds(1500)) {
     const source = text(rng(seed), 60);
     let blocks;
@@ -41,7 +41,7 @@ test('any mix of markdown parses, is repeatable, and links only to the web', () 
     }
     const before = JSON.stringify(blocks);
     expect(JSON.stringify(blocksOf(source)), `seed ${seed}`).toBe(before);
-    for (const link of strings(blocks, 'link')) expect(link, `seed ${seed}`).toMatch(/^https?:\/\//i);
+    for (const link of strings(blocks, 'link')) expect(link, `seed ${seed}`).toMatch(/^(https?:\/\/|~?\/)/i);
   }
 });
 

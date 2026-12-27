@@ -1,0 +1,124 @@
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { spawn, type ChildProcess } from 'node:child_process'
+import { join } from 'node:path'
+import { createApi, type Api } from '../src/core/api'
+import type { DashState, Ports } from '../src/core/contract'
+import { chunksOf, filePath, loadFile, rootsKey } from '../src/core/files'
+
+const ports = {
+  async http({ url, ...init }) {
+    const response = await fetch(url, init)
+    return {
+      status: response.status,
+      headers: Object.fromEntries(response.headers),
+      text: () => response.text(),
+      stream: () => response.body as unknown as AsyncIterable<Uint8Array>,
+    }
+  },
+  after(ms, fn) {
+    const timer = setTimeout(fn, ms)
+    return () => clearTimeout(timer)
+  },
+} as Ports
+
+const STATE = {
+  host: { home: '/home/demo', devRoot: '/home/demo/dev' },
+  projects: [{ id: 'shop', name: 'shop', path: '/home/demo/dev/shop', worktreePaths: ['/home/demo/dev/shop-wt'] }],
+} as DashState
+
+describe('paths a chat can open', () => {
+  test('are under Downloads, the uploads, a project or its worktree', () => {
+    expect(filePath('~/Downloads/a.txt', STATE)).toEqual({ path: '/home/demo/Downloads/a.txt' })
+    expect(filePath('/home/demo/dev/.pasted/shop/a b č.png', STATE)).toEqual({ path: '/home/demo/dev/.pasted/shop/a b č.png' })
+    expect(filePath('~/dev/shop/src/a.ts:12', STATE)).toEqual({ path: '/home/demo/dev/shop/src/a.ts', line: 12 })
+    expect(filePath('/home/demo/dev/shop-wt/a.ts:12:4', STATE)).toEqual({ path: '/home/demo/dev/shop-wt/a.ts', line: 12 })
+  })
+
+  test('are nowhere else, have an extension and do not climb', () => {
+    for (const raw of ['/tmp/a.txt', '~/a.txt', '/home/demo/dev/other/a.ts', '/home/demo/dev/shop.ts', '~/Downloads/../a.txt', '~/Downloads/..', '~/Downloads/readme', '~/Downloads/.env', 'Downloads/a.txt', '~/Downloads/a.txt\n', 'https://example.com/a.txt'])
+      expect(filePath(raw, STATE)).toBeNull()
+    expect(filePath('~/Downloads/a.txt', null)).toBeNull()
+  })
+
+  test('change their key only when the roots change', () => {
+    expect(rootsKey({ ...STATE, projects: [{ ...STATE.projects[0]!, git: { dirty: 2 } }] })).toBe(rootsKey(STATE))
+    expect(rootsKey({ ...STATE, projects: [] })).not.toBe(rootsKey(STATE))
+    expect(rootsKey(null)).toBe(rootsKey(null))
+  })
+})
+
+let server: ChildProcess
+let api: Api
+
+beforeAll(async () => {
+  server = spawn('node', [join(import.meta.dir, '../tools/fixtures.js'), '0'], { stdio: ['ignore', 'pipe', 'inherit'] })
+  const url = await new Promise<string>((done) => server.stdout!.once('data', (line) => done(String(line).trim())))
+  api = createApi(ports, { url, token: 'fixture-token-'.padEnd(43, '0') })
+})
+afterAll(() => {
+  server.kill()
+})
+
+const answering = (location: object, content: object = {}) => ({
+  locate: async () => ({ ok: true as const, status: 200, data: location as never }),
+  read: async () => ({ ok: true as const, status: 200, data: content as never }),
+})
+
+describe('loading a file', () => {
+  test('gives the text of a file, and says which one is markdown', async () => {
+    expect(await loadFile(api, '/home/demo/Downloads/cover-notes.md')).toMatchObject({ state: 'text', name: 'cover-notes.md', markdown: true, truncated: false })
+    const config = await loadFile(api, '/home/demo/dev/atlas/atlas-shop/next.config.js')
+    expect(config).toMatchObject({ state: 'text', name: 'next.config.js', markdown: false })
+    expect(config.state === 'text' && config.text).toContain('nextConfig')
+  })
+
+  test('does not read a picture, a pdf or a video', async () => {
+    const never = { ...answering({ name: 'a.pdf', size: 3 }), read: async () => { throw new Error('read') } }
+    expect(await loadFile(never, '/x/a.pdf')).toEqual({ state: 'unsupported', name: 'a.pdf', size: 3 })
+    expect(await loadFile(api, '/home/demo/Downloads/spring-cover.png')).toMatchObject({ state: 'image', name: 'spring-cover.png' })
+  })
+
+  test('has no preview for a binary file', async () => {
+    expect(await loadFile(answering({ name: 'a.bin', size: 3 }, { binary: true, text: null }), '/x/a.bin')).toEqual({ state: 'unsupported', name: 'a.bin', size: 3 })
+  })
+
+  test('says why a file that was deleted cannot be shown', async () => {
+    expect(await loadFile(api, '/home/demo/Downloads/gone.txt')).toEqual({ state: 'refused', message: 'this file no longer exists' })
+    expect(await loadFile(api, '/home/demo/dev/atlas/atlas-shop/gone.ts')).toEqual({ state: 'refused', message: 'this file no longer exists' })
+  })
+
+  test('says that the connection was lost', async () => {
+    const down = createApi({ ...ports, http: async () => { throw new Error('down') } }, { url: 'http://127.0.0.1:1', token: '' })
+    expect(await loadFile(down, '/x/a.txt')).toEqual({ state: 'lost', message: 'No connection to the server' })
+    const halfway = { ...answering({ name: 'a.txt', size: 1 }), read: down.read }
+    expect(await loadFile(halfway, '/x/a.txt')).toEqual({ state: 'lost', message: 'No connection to the server' })
+  })
+})
+
+describe('lines of a long file', () => {
+  const flat = (text: string, line?: number) => chunksOf(text, line).flat()
+
+  test('come in chunks with their numbers, without the last line break', () => {
+    const chunks = chunksOf(`${'a\n'.repeat(100)}`)
+    expect(chunks.map((c) => c.length)).toEqual([30, 30, 30, 10])
+    expect(chunks.at(-1)!.at(-1)).toEqual({ number: 100, text: 'a', hit: false })
+    expect(flat('')).toEqual([{ number: 1, text: '', hit: false }])
+    expect(flat('a\r\n\r\nb').map((l) => l.text)).toEqual(['a', '', 'b'])
+  })
+
+  test('start a chunk just above the line asked for', () => {
+    const chunks = chunksOf('a\n'.repeat(200), 100)
+    const at = chunks.findIndex((c) => c.some((l) => l.hit))
+    expect(chunks[at]![0]!.number).toBe(97)
+    expect(chunks.flat().filter((l) => l.hit).map((l) => l.number)).toEqual([100])
+  })
+
+  test('cut a very long line into pieces that keep every character', () => {
+    const long = `${'x'.repeat(999)}🙂${'y'.repeat(2_000_000)}`
+    const chunks = chunksOf(long)
+    expect(chunks.every((c) => c.reduce((n, l) => n + l.text.length, 0) <= 5001)).toBe(true)
+    expect(chunks.flat().map((l) => l.text).join('')).toBe(long)
+    expect(chunks.flat().filter((l) => l.number !== null)).toHaveLength(1)
+    expect(chunks[0]![0]!.text.endsWith('🙂')).toBe(true)
+  })
+})

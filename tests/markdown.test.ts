@@ -48,10 +48,49 @@ describe('blocksOf', () => {
   test('links only http and https', () => {
     const links = (source: string) => runs(source).filter(r => r.link).map(r => r.link)
     expect(links('[a](https://example.com/x) http://example.org.')).toEqual(['https://example.com/x', 'http://example.org'])
-    for (const bad of ['[a](javascript:alert(1))', '[a](file:///etc/passwd)', '[a](intent://x)', 'mail me@example.com', '[a](/tmp/b.txt)', '<javascript:alert(1)>', 'ftp://example.com/x']) expect(links(bad)).toEqual([])
+    for (const bad of ['[a](javascript:alert(1))', '[a](file:///etc/passwd)', '[a](intent://x)', 'mail me@example.com', '[a](src/b.txt)', '<javascript:alert(1)>', 'ftp://example.com/x']) expect(links(bad)).toEqual([])
     expect(text(runs('[label](javascript:alert(1))'))).toBe('label')
     expect(isWebLink('HTTPS://example.com')).toBe(true)
     expect(isWebLink('https://a b')).toBe(false)
+  })
+
+  test('links file paths written as a label, as code or bare', () => {
+    const links = (source: string) => runs(source).filter(r => r.link).map(r => [r.text, r.link])
+    expect(links('[notes](~/x/notes.md) and [log](/var/a.log:12)')).toEqual([['notes', '~/x/notes.md'], ['log', '/var/a.log:12']])
+    expect(links('[n](<~/x/moje bilješke.md:3>)')).toEqual([['n', '~/x/moje bilješke.md:3']])
+    expect(links('see `~/x/a b/čeg.ts:12` now')).toEqual([['~/x/a b/čeg.ts:12', '~/x/a b/čeg.ts:12']])
+    expect(links('`cat /x/a.ts /x/b.ts` `/x/run.sh --out a.json` `ls /tmp` `src/a.ts`')).toEqual([])
+    expect(runs('open /x/y/a.ts:7, then (~/b/c.md). Or "/d/e.json"!')).toEqual([
+      { text: 'open ' },
+      { text: '/x/y/a.ts:7', link: '/x/y/a.ts:7' },
+      { text: ', then (' },
+      { text: '~/b/c.md', link: '~/b/c.md' },
+      { text: '). Or "' },
+      { text: '/d/e.json', link: '/d/e.json' },
+      { text: '"!' },
+    ])
+    expect(links('/x/a(1).txt and (/x/b.txt).')).toEqual([['/x/a(1).txt', '/x/a(1).txt'], ['/x/b.txt', '/x/b.txt']])
+    expect(links('src/a.ts a:/x/b.ts #/x/c.ts /x/noext /x/.env https://example.com/d.js [w](https://e.com/x/f.ts)').map(([, link]) => link)).toEqual(['https://example.com/d.js', 'https://e.com/x/f.ts'])
+    expect(links('**bold /x/a.ts**')).toEqual([['/x/a.ts', '/x/a.ts']])
+  })
+
+  test('links a file path in a heading, a list item, a quote and a table cell', () => {
+    const [heading, item, quote, table] = blocksOf('# /x/a.md\n\n- see `/x/b.md`\n\n> /x/c.md\n\n| f |\n|---|\n| /x/d.md |') as any[]
+    expect(heading.runs[0].link).toBe('/x/a.md')
+    expect(item.items[0].runs[1].link).toBe('/x/b.md')
+    expect(quote.blocks[0].runs[0].link).toBe('/x/c.md')
+    expect(table.rows[0][0]).toEqual([{ text: '/x/d.md', link: '/x/d.md' }])
+  })
+
+  test('shows a picture whose path became a link once', () => {
+    const source = 'See /tmp/a.png and `/tmp/a.png`, then [it](/tmp/a.png) and /tmp/a.png:3.\n\n- /tmp/a.png'
+    expect(only(source, 'image')).toEqual([{ kind: 'image', src: '/tmp/a.png', alt: 'a.png' }])
+  })
+
+  test('keeps a long line of paths whole across paragraphs', () => {
+    const chunks = only('/x/abc.ts '.repeat(1000), 'para')
+    expect(chunks.length).toBeGreaterThan(1)
+    expect(chunks.flatMap(b => b.runs).filter(r => r.link).every(r => r.link === '/x/abc.ts')).toBe(true)
   })
 
   test('makes images from picture paths, once per message', () => {

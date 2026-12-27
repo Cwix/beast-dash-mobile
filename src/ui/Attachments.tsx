@@ -53,7 +53,7 @@ function trayOf(attachments: Attachments) {
   return tray
 }
 
-const sizeOf = (bytes: number) => (bytes >= 1e6 ? `${(bytes / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1e3))} KB`)
+export const sizeOf = (bytes: number) =>(bytes >= 1e6 ? `${(bytes / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1e3))} KB`)
 
 function Chip({ item, attachments }: { item: Attachment; attachments: Attachments }) {
   const failed = item.state === 'failed'

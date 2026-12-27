@@ -538,6 +538,7 @@ export function createDemo(base: DemoBase): Demo {
     'transcript-tool': (_, query) => toolDetail(query),
     transcribe: () => [200, { ok: true, installed: true, loaded: true }],
     'push/key': () => [200, { key: '', subs: 0 }],
+    'locate-file': () => [404, { error: 'The demo has no files to show' }],
   };
 
   const writes: Record<string, (body: Body, query: URLSearchParams, size: number) => Reply> = {

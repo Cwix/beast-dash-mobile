@@ -1,7 +1,8 @@
-import { useMemo, type ReactNode } from 'react'
+import { createContext, useContext, useMemo, type ReactNode } from 'react'
 import { RichText } from 'app-bdtext'
 import { GestureRecognizerState, LongPressGestureRecognizer, ScrollView, ScrollViewContent, TapGestureRecognizer, Text, View, type ViewProps } from 'nitro-ui-renderer'
 import type { Run } from '../../core/contract'
+import { isWebLink } from '../../core/markdown'
 import { openLink } from './actions'
 import { color, line, MONO_ADVANCE, radius, size, space, type } from './tokens'
 
@@ -21,8 +22,21 @@ export function Press({ onTap, onHold, children, ...props }: ViewProps & { onTap
 
 const textLines = new Map([type.body, type.headline, type.rowTitle, type.sub].map((font) => [font.fontSize, font.lineHeight]))
 
+export const FilesContext = createContext<{ reaches(link: string): boolean; open(link: string): void }>({ reaches: () => false, open: () => {} })
+
+export function useLink() {
+  const files = useContext(FilesContext)
+  return (link: string) => (isWebLink(link) ? () => openLink(link) : files.reaches(link) ? () => files.open(link) : undefined)
+}
+
 export function Rich({ runs, fontSize = type.body.fontSize, tint = color.text }: { runs: Run[]; fontSize?: number; tint?: string }) {
-  return <RichText runs={runs} size={fontSize} lineHeight={textLines.get(fontSize) ?? line(fontSize)} color={tint} codeSize={Math.min(fontSize, type.monoIn.fontSize)} codeColor={color.inlineCode} linkColor={color.accent2} selectable={false} onLink={openLink} />
+  const linkOf = useLink()
+  const shown = runs.map((run) => {
+    if (!run.link || linkOf(run.link)) return run
+    const { link, ...text } = run
+    return text
+  })
+  return <RichText runs={shown} size={fontSize} lineHeight={textLines.get(fontSize) ?? line(fontSize)} color={tint} codeSize={Math.min(fontSize, type.monoIn.fontSize)} codeColor={color.inlineCode} linkColor={color.accent2} selectable={false} onLink={(link) => linkOf(link)?.()} />
 }
 
 export function Label({ children, fontSize = size.sm, tint = color.dim, weight, lines }: { children: string; fontSize?: number; tint?: string; weight?: 'medium' | 'semibold'; lines?: number }) {

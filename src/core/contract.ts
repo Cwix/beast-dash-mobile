@@ -905,6 +905,23 @@ export interface UploadReply {
   size: number;
 }
 
+export interface FileLocation {
+  id: string;
+  rel: string;
+  name: string;
+  size: number;
+  mtime: number;
+}
+
+export interface FileContent {
+  path: string;
+  size: number;
+  mtime: number;
+  binary: boolean;
+  truncated: boolean;
+  text: string | null;
+}
+
 export interface VoiceStatus {
   ok: boolean;
   installed?: boolean;

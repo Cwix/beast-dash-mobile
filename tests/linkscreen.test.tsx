@@ -197,6 +197,20 @@ async function start(saved: Server | null, initialURLs: string[] = []) {
   }
 }
 
+describe('a file of a chat', () => {
+  test('a second tap on a path does not open a second sheet, and Close leaves it', async () => {
+    const p = await start(HOME)
+    p.navigation.navigate('File', { path: '/home/demo/Downloads/a.txt' })
+    p.navigation.navigate('File', { path: '/home/demo/Downloads/a.txt' })
+    await wait()
+    expect(p.screens()).toEqual(['Chats', 'File'])
+    expect(p.says('a.txt')).toBe(true)
+    p.navigation.goBack()
+    await wait()
+    expect(p.screens()).toEqual(['Chats'])
+  })
+})
+
 describe('a phone that is not paired', () => {
   test('a cold start with a link fills Connect, sends nothing by itself, and one tap connects', async () => {
     const p = await start(null, [linkTo(NEW)])
