@@ -198,9 +198,9 @@
     "setupScan": null
   },
   "stats": {
-    "cpu": { "pct": 23.4, "cores": [31, 12, 44, 8, 22, 19, 36, 15], "count": 8, "model": "Demo CPU", "temp": 54.5 }, "temps": {},
+    "cpu": { "pct": 23.4, "cores": [31, 12, 44, 8, 22, 19, 36, 15], "count": 8, "model": "Demo CPU", "temp": 54.5 }, "temps": { "nvme": 41.9, "nic": 52 },
     "mem": { "total": 34359738368, "available": 20615843021, "used": 13743895347, "swapTotal": 0, "swapUsed": 0, "cached": 8589934592 },
-    "gpu": { "name": "Demo GPU", "util": 12, "memUsed": 2048, "memTotal": 16384, "temp": 47, "power": 38.5 }, "battery": null,
+    "gpu": { "name": "Demo GPU", "util": 12, "memUsed": 2147483648, "memTotal": 17179869184, "temp": 47, "power": 38.5 }, "battery": null,
     "disks": [{ "mount": "/", "size": 1000204886016, "used": 410083999744, "avail": 590120886272, "fs": "ext4" }],
     "load": [1.2, 1.4, 1.1], "uptime": 263000.5, "net": { "rxRate": 125000.5, "txRate": 48000, "ifaces": {} }, "hostname": "demo", "hogs": []
   }

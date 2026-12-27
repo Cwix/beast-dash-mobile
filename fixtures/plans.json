@@ -1,0 +1,61 @@
+[
+  {
+    "id": "northwind-app/offline-orders", "topic": "offline-orders", "title": "Orders that work without a connection", "projectId": "northwind--northwind-app", "repo": "/home/demo/dev/northwind/northwind-app",
+    "sessions": ["claude-northwind-app-2"], "created": "@-3d", "mtime": "@-6m",
+    "preamble": "A driver writes orders in a cellar without a signal. The app keeps them and sends them **in the same order** when the signal is back.",
+    "nextNote": "Finish the queue, then the list can show what is still on the phone.",
+    "phases": [
+      { "name": "Store", "intro": "Everything that has to survive a restart.", "tasks": [
+        { "id": "T1", "title": "Table for unsent orders", "status": "done", "model": "Opus", "started": "@-3d", "finished": "@-2d", "gate": { "ok": true, "text": "84 pass" }, "body": "One row for each order.\n\n- `id` is made on the phone\n- `sentAt` is empty until the server confirms" },
+        { "id": "T2", "title": "Move the drafts into the table", "status": "done", "model": "Sonnet", "started": "@-2d", "finished": "@-1d", "gate": { "ok": true, "text": "91 pass" }, "body": "Read the old drafts once and delete them after the copy." }
+      ] },
+      { "name": "Sending", "intro": "One queue, one request at a time.", "tasks": [
+        { "id": "T3", "title": "Queue that sends in order", "status": "doing", "model": "Opus", "started": "@-40m", "body": "A failed order stops the ones behind it.\n\n```ts\nconst next = queue.find(order => !order.sentAt)\n```" },
+        { "id": "T4", "title": "Show unsent orders in the list", "status": "todo", "model": "Sonnet", "body": "A small mark next to the time. A tap says why it was not sent." },
+        { "id": "T5", "title": "What to do with an order the server refuses", "status": "blocked", "model": "Opus", "body": "Waits for q1." }
+      ] },
+      { "name": "Release", "intro": "", "tasks": [
+        { "id": "T6", "title": "Try it with the plane mode on both phones", "status": "todo", "model": "main", "body": "Ten orders, two restarts, no order twice." },
+        { "id": "T7", "title": "Review", "status": "todo", "model": "Opus", "body": "The queue and the table." }
+      ] }
+    ],
+    "waiting": [
+      { "id": "q1", "q": "Should a refused order stay in the list until someone deletes it?", "detail": "The other way is to delete it after a week.", "blocks": ["T5"], "asked": "@-50m" }
+    ],
+    "sections": [{ "heading": "Notes", "text": "The server already ignores an order it has seen." }]
+  },
+  {
+    "id": "atlas-api/webhooks", "topic": "webhooks", "title": "Webhooks for paid orders", "projectId": "atlas--atlas-api", "repo": "/home/demo/dev/atlas/atlas-api",
+    "sessions": [], "created": "@-5d", "mtime": "@-1d",
+    "preamble": "Partners want to hear about a paid order at once.",
+    "nextNote": "Waits for two answers.",
+    "phases": [
+      { "name": "Contract", "intro": "", "tasks": [
+        { "id": "T1", "title": "Shape of the message", "status": "done", "model": "Opus", "started": "@-5d", "finished": "@-4d", "gate": { "ok": true, "text": "types only" }, "body": "Id, time, order number and amount." },
+        { "id": "T2", "title": "Signature and secret for each partner", "status": "blocked", "model": "Opus", "body": "HMAC over the body. Waits for q1." }
+      ] },
+      { "name": "Delivery", "intro": "", "tasks": [
+        { "id": "T3", "title": "Try again after a failure", "status": "blocked", "model": "Sonnet", "body": "Waits for q2." }
+      ] }
+    ],
+    "waiting": [
+      { "id": "q1", "q": "One secret for each partner or one for all?", "detail": "", "blocks": ["T2"], "asked": "@-1d" },
+      { "id": "q2", "q": "For how long do we try again?", "detail": "Suggested: **24 hours**, with a longer pause each time.", "blocks": ["T3"], "asked": "@-1d" }
+    ],
+    "sections": []
+  },
+  {
+    "id": "tide-table/print-view", "topic": "print-view", "title": "A page that prints well", "projectId": "tide-table", "repo": "/home/demo/dev/tide-table",
+    "sessions": [], "created": "@-9d", "mtime": "@-2d",
+    "preamble": "One station and one month on one sheet.",
+    "nextNote": "",
+    "phases": [
+      { "name": "Page", "intro": "", "tasks": [
+        { "id": "T1", "title": "Layout for A4", "status": "done", "model": "Sonnet", "started": "@-3d", "finished": "@-3d", "gate": { "ok": true, "text": "12 pass" }, "body": "Two columns, no colors." },
+        { "id": "T2", "title": "Print button", "status": "done", "model": "Haiku", "started": "@-2d", "finished": "@-2d", "gate": { "ok": true, "text": "13 pass" }, "body": "Next to the month." }
+      ] }
+    ],
+    "waiting": [],
+    "sections": []
+  }
+]

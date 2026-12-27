@@ -3,6 +3,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { join } from 'node:path';
 import { createApi, type Api, type Reply } from '../src/core/api';
 import type { HttpResponse, Ports } from '../src/core/contract';
+import { answerMessage } from '../src/core/plans';
 
 const TOKEN = 'fixture-token-'.padEnd(43, '0');
 const ASK = 'claude-atlas-api', PLAN = 'claude-atlas-api-2', QUESTION = 'claude-chat-260105-0915', LONG = 'claude-atlas-shop', HUGE = 'claude-tide-table', CLEARED = 'claude-chat-260106-1120', IDLE = 'claude-northwind-app-2';
@@ -323,6 +324,63 @@ describe('fixture server', () => {
     const written = live.seen.slice(0, count).filter(x => x.ev === 'delta').map(x => x.data.text).join('');
     expect(back.data.turn.text.length).toBeGreaterThan(written.length);
     live.close();
+  });
+
+  test('the measurements come after the state and move', async () => {
+    const events = await open(api.events);
+    const first = await events.wait('stats');
+    expect(events.seen.slice(0, 3).map(x => x.ev)).toEqual(['state', 'history', 'stats']);
+    const history = events.seen[1]!.data;
+    for (const points of Object.values(history)) expect(points).toHaveLength(180);
+    expect(new Set(history.cpu).size).toBeGreaterThan(10);
+    expect(first.gpu.memTotal).toBeGreaterThan(1024 ** 3);
+    expect((await events.wait('stats', ({ ts }) => ts > first.ts)).cpu).not.toEqual(first.cpu);
+    events.close();
+  });
+
+  test('a plan is answered on the server or through its chat', async () => {
+    const RUNNING = 'northwind-app/offline-orders', WAITING = 'atlas-api/webhooks';
+    const events = await open(api.events);
+    const { plans } = good(await api.plans());
+    expect(plans.map(p => [p.id, p.waiting.map(q => q.id), p.finished]).sort()).toEqual([[WAITING, ['q1', 'q2'], false], [RUNNING, ['q1'], false], ['tide-table/print-view', [], true]]);
+    for (const { id, total } of plans) expect(good(await api.plan(id)).phases.flatMap(phase => phase.tasks)).toHaveLength(total);
+    expect(bad(await api.plan('atlas-api/nothing'))).toEqual(['refused', 404]);
+
+    good(await api.planAnswer(WAITING, 'q1', 'Twice.'));
+    await events.wait('plan', ({ id }) => id === WAITING);
+    expect(good(await api.plan(WAITING)).waiting.map(q => q.id)).toEqual(['q2']);
+    expect(bad(await api.planAnswer(WAITING, 'q1', 'Twice.'))).toEqual(['refused', 409]);
+
+    const plan = good(await api.plan(RUNNING));
+    expect(plan.sessions).toEqual([IDLE]);
+    good(await api.send(IDLE, answerMessage(plan.topic!, plan.waiting[0]!, 'Yes.')));
+    await events.wait('plan', ({ id }) => id === RUNNING);
+    expect(good(await api.plan(RUNNING)).waiting).toEqual([]);
+    events.close();
+  });
+
+  test('a side chat answers live, stays out of the list and ends with stop', async () => {
+    const before = good(await api.state()).runtime.sessions.length;
+    const { name } = good(await api.sideOpen(IDLE));
+    expect(good(await api.sideOpen(IDLE))).toMatchObject({ name, existed: true });
+    expect(bad(await api.sideOpen('claude-missing'))).toEqual(['refused', 404]);
+    const side = await until(async () => good(await api.state()).runtime.sides?.[IDLE]);
+    expect(side.name).toBe(name);
+    expect(good(await api.state()).runtime.sessions).toHaveLength(before);
+    const live = await open(signal => api.live(name, signal));
+    good(await api.send(name, 'What is this about?'));
+    await live.wait('delta');
+    await live.wait('result');
+    const turns = good(await api.transcript(name, { n: 200 })).turns!;
+    expect(turns.some(turn => turn.ts! < side.at)).toBe(true);
+    expect(turns.filter(turn => turn.ts! >= side.at).map(turn => turn.role)).toEqual(['user', 'assistant']);
+
+    expect((await fetch(`${url}/api/stop`, { method: 'POST', headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' }, body: JSON.stringify({ session: name }) })).status).toBe(200);
+    await live.ended;
+    expect(live.seen.at(-1)).toEqual({ ev: 'gone', data: { ev: 'gone', forgotten: true } });
+    expect(good(await api.state()).runtime.sides?.[IDLE]).toBeUndefined();
+    const again = good(await api.sideOpen(IDLE));
+    expect(again.name).not.toBe(name);
   });
 
   test('_gone?forgotten=1 ends the stream and removes the chat', async () => {

@@ -15,7 +15,7 @@ const TOKEN = 'fixture-token-'.padEnd(43, '0'), CODE = 'BEAST234';
 const REFUSED_CODES = { EXPD2345: [400, 'Wrong or expired code'], FULL2345: [409, 'Already 30 devices, remove one first'] };
 const WRONG_CODES_MAX = 30, UPLOAD_MAX = 100e6, WARM_MS = 500;
 const LONG_TURNS = 2000, CLEAR_AT = 1200, HUGE_SIZE = 200 * 1024;
-const DELTA_MS = 40, DELTA_CHARS = 9;
+const DELTA_MS = 40, DELTA_CHARS = 9, STATS_MS = 3e3;
 
 const clone = v => JSON.parse(JSON.stringify(v));
 const hash = s => crypto.createHash('sha1').update(s).digest('hex').slice(0, 12);
@@ -88,14 +88,26 @@ function sessionOf(s) {
   const { input, ...shown } = s.claude.ask || {}, prompts = files[s.name][0].turns.filter(t => t.role === 'user').map(t => t.text.slice(0, 200));
   return { ...session, ...s, claude: { ...claude, cwd: s.cwd, sessionId: sidFor(s.name), transcriptPath: files[s.name][0].file, projects: s.project ? [s.project] : [], firstPrompt: prompts[0] || '', lastPrompt: prompts.at(-1) || '', lastEventAt: s.claude.since, ...s.claude, ask: s.claude.ask ? shown : null } };
 }
-const stats = () => ({ ts: Date.now(), ...seed.stats });
-const { cpu, mem, gpu, net } = seed.stats;
-const statsHistory = {
-  cpu: Array(180).fill(cpu.pct), mem: Array(180).fill(mem.used / mem.total * 100), gpu: Array(180).fill(gpu.util), net: Array(180).fill([net.rxRate, net.txRate]),
-  cores: Array(180).fill(cpu.cores), t: Array.from({ length: 180 }, (_, i) => START - (180 - i) * 3e3),
-};
+const statsHistory = { cpu: [], mem: [], gpu: [], net: [], cores: [], t: [] };
+let lastStats;
 
-const claudeOf = name => state.runtime.sessions.find(s => s.name === name)?.claude;
+function sample(ts) {
+  const { cpu, mem, gpu, net } = seed.stats, wave = (secs, by = 0) => Math.sin(ts / 1e3 / secs + by), tenth = x => Math.round(x * 10) / 10;
+  const used = Math.round(mem.used * (1 + wave(90) / 8));
+  lastStats = {
+    ts, ...seed.stats, uptime: seed.stats.uptime + (ts - START) / 1e3,
+    cpu: { ...cpu, pct: tenth(cpu.pct * (1 + wave(20) / 2 + wave(7) / 4)), cores: cpu.cores.map((pct, i) => Math.round(pct * (1 + wave(9, i) / 2))), temp: tenth(cpu.temp + wave(40) * 6) },
+    mem: { ...mem, used, available: mem.total - used },
+    gpu: { ...gpu, util: Math.round(gpu.util * (1 + wave(15, 2))) },
+    net: { ...net, rxRate: net.rxRate * (1.2 + wave(11)), txRate: net.txRate * (1.2 + wave(13, 1)) },
+  };
+  const point = { cpu: lastStats.cpu.pct, mem: tenth(used / mem.total * 100), gpu: lastStats.gpu.util, net: [Math.round(lastStats.net.rxRate), Math.round(lastStats.net.txRate)], cores: lastStats.cpu.cores, t: ts };
+  for (const [key, value] of Object.entries(point)) { statsHistory[key].push(value); if (statsHistory[key].length > 180) statsHistory[key].shift(); }
+}
+for (let i = 179; i >= 0; i--) sample(START - i * STATS_MS);
+
+const sides = new Map();
+const claudeOf = name => (sides.get(name) || state.runtime.sessions.find(s => s.name === name))?.claude;
 const live = Object.fromEntries(Object.keys(files).map(name => [name, snapshotOf(name)]));
 
 function snapshotOf(name) {
@@ -116,6 +128,55 @@ function answerEvents() {
   });
 }
 const resultEvent = ms => ({ ev: 'result', subtype: 'success', reason: 'completed', ms, tools: answer.filter(x => x.k === 'tool').length, text: answer.at(-1).text, truncated: false, isError: false, end: 'turn', interrupted: false, wake: null });
+
+const plans = load('plans.json');
+const planOf = id => plans.find(p => p.id === id);
+const iso = at => at ? new Date(at).toISOString() : null;
+
+function detailOf({ created, waiting, phases, ...plan }) {
+  const tasks = phases.flatMap(p => p.tasks), done = tasks.filter(t => t.status === 'done').length, total = tasks.length, finished = done === total;
+  const now = tasks.find(t => t.status === 'doing'), next = tasks.find(t => t.status === 'todo'), current = now || next || tasks.find(t => t.status !== 'done');
+  const at = current ? phases.findIndex(p => p.tasks.includes(current)) : phases.length - 1, last = tasks.filter(t => t.finished).sort((a, b) => a.finished - b.finished).at(-1);
+  const brief = t => ({ id: t.id, title: t.title, status: t.status, model: t.model, gate: t.gate || null });
+  const shown = phases.map((p, i) => ({
+    n: i + 1, name: p.name, intro: p.intro, done: p.tasks.filter(t => t.status === 'done').length, total: p.tasks.length,
+    tasks: p.tasks.map(t => ({ ...brief(t), body: t.body, by: waiting.filter(q => q.blocks.includes(t.id)).map(q => q.id), started: iso(t.started), finished: iso(t.finished) })),
+  }));
+  const { n, name, done: phaseDone, total: phaseTotal } = shown[at];
+  return {
+    ...plan, repoDir: plan.id.split('/')[0], offered: [], status: 'active', created: iso(created), archived: null, outcome: null, supersededBy: null, keepUntil: null, updated: iso(plan.mtime),
+    done, total, pct: Math.round(done / total * 100), complete: finished, finished, finishedAt: finished ? iso(last.finished) : null, phase: { n, of: phases.length, name, done: phaseDone, total: phaseTotal },
+    now: now ? { ...brief(now), since: iso(now.started) } : null, next: next ? brief(next) : null, waiting: waiting.map(q => ({ ...q, asked: iso(q.asked) })),
+    lastGate: last ? { ...last.gate, task: last.id, at: iso(last.finished) } : null, loose: finished ? { reason: 'finished', since: iso(last.finished) } : null,
+    phases: shown, timeline: [], errors: [],
+  };
+}
+
+function summaryOf(plan) {
+  const { preamble, phases, sections, timeline, waiting, errors, ...shown } = detailOf(plan);
+  return { ...shown, waiting: waiting.map(({ detail, ...q }) => q), errors: errors.length };
+}
+
+function planChanged(plan) {
+  plan.mtime = Date.now();
+  for (const w of watchers) write(w, 'plan', { id: plan.id, mtime: plan.mtime, removed: false });
+}
+
+function answerPlan(plan, qid) {
+  if (!plan?.waiting.some(q => q.id === qid)) return false;
+  plan.waiting = plan.waiting.filter(q => q.id !== qid);
+  for (const t of plan.phases.flatMap(p => p.tasks)) if (t.status === 'blocked' && !plan.waiting.some(q => q.blocks.includes(t.id))) t.status = 'todo';
+  planChanged(plan);
+  return true;
+}
+
+function advancePlan(plan) {
+  const tasks = plan.phases.flatMap(p => p.tasks), now = tasks.find(t => t.status === 'doing');
+  if (now) Object.assign(now, { status: 'done', finished: Date.now(), gate: { ok: true, text: '96 pass' } });
+  const next = tasks.find(t => t.status === 'todo');
+  if (next) Object.assign(next, { status: 'doing', started: Date.now() });
+  planChanged(plan);
+}
 
 const watchers = new Set(), listeners = new Set(), posts = [];
 const running = new Map();
@@ -182,6 +243,8 @@ function begin(name) {
 function finish(name, startedAt) {
   clearInterval(running.get(name)); running.delete(name);
   const snap = live[name], now = Date.now(), { turns } = files[name][0];
+  const [, topic, qid] = /^Plan (\S+), answer to (q\d+) /.exec(turns.at(-1).text) || [];
+  if (qid) answerPlan(plans.find(p => p.topic === topic), qid);
   turns.push({ role: 'assistant', id: `sent-turn-${++turnCount}`, ts: startedAt, steps: answer.map(x => x.k === 'tool' ? { ...x, done: true } : x), model: snap.model, dur: now - startedAt });
   Object.assign(snap, { state: 'idle', since: now, turn: null });
   emit(name, resultEvent(now - startedAt));
@@ -242,9 +305,22 @@ function gone(name, forgotten) {
   clearInterval(running.get(name)); running.delete(name);
   for (const l of [...listeners]) if (l.name === name) l.out.end();
   delete live[name]; delete files[name];
+  const parent = sides.get(name)?.claude.side, side = state.runtime.sides[name];
+  sides.delete(name);
+  delete state.runtime.sides[parent];
   state.runtime.sessions = state.runtime.sessions.filter(s => s.name !== name);
   pushState(false);
+  if (side) gone(side.name, true);
   return { ok: true };
+}
+
+function openSide(parent) {
+  const name = `claude-side-${++chatCount}`, at = Date.now(), { cwd, account, project: on } = { ...claudeOf(parent), project: state.runtime.sessions.find(s => s.name === parent).project };
+  files[name] = [{ file: fileOf(sidFor(name)), turns: clone(files[parent][0].turns) }];
+  sides.set(name, sessionOf({ name, project: on, cwd, claude: { since: at, account, label: 'Side chat', side: parent } }));
+  live[name] = snapshotOf(name);
+  setTimeout(() => { if (!sides.has(name)) return; state.runtime.sides[parent] = { name, at }; pushState(false); }, 300);
+  return { ok: true, name, sessionId: sidFor(name), cwd, account };
 }
 
 function comeBack(name) {
@@ -327,6 +403,23 @@ const WRITES = {
     pushState(true);
     if (!b.empty) ask(name, b.text);
     return [200, { ok: true, name, sessionId: sidFor(name), cwd, account, ...(b.empty ? { empty: true } : { sent: true }) }];
+  },
+  'side-open'(b) {
+    const cl = !sides.has(b.session) && claudeOf(b.session), open = [...sides.values()].find(s => s.claude.side === b.session);
+    if (!cl) return [404, { ok: false, error: 'unknown session' }];
+    if (state.settings.accounts.some(a => a.id === cl.account && a.provider === 'codex')) return [400, { ok: false, error: 'Side chat does not work in a Codex chat' }];
+    return [200, open ? { ok: true, name: open.name, existed: true } : openSide(b.session)];
+  },
+  stop(b) {
+    if (!files[b.session]) return [200, { ok: true, note: 'not running' }];
+    return [200, gone(b.session, true)];
+  },
+  'plan-answer'(b) {
+    const plan = planOf(b.id), text = typeof b.text === 'string' ? b.text.trim() : '';
+    if (!plan) return [404, { ok: false, error: 'no such plan' }];
+    if (!text || text.length > 2000) return [400, { ok: false, error: 'answer must be 1-2000 characters' }];
+    if (/[\u0000-\u001f\u007f]/.test(b.text)) return [400, { ok: false, error: 'answer must be one line without control characters' }];
+    return answerPlan(plan, b.q) ? [200, { ok: true, id: plan.id }] : [409, { ok: false, error: `no open question ${b.q}` }];
   },
   'push-subscribe'({ subscription: s }) {
     if (!isText(s?.endpoint) || !isText(s.keys?.p256dh) || !isText(s.keys?.auth)) return [400, { ok: false, error: 'bad subscription' }];
@@ -449,7 +542,7 @@ function tool(q) {
 }
 
 const EMPTY = {
-  specialists: { ok: true, root: '', specialists: [], iconKeys: [] }, plans: { plans: [] }, checkpoints: { items: [], busy: false },
+  specialists: { ok: true, root: '', specialists: [], iconKeys: [] }, checkpoints: { items: [], busy: false },
   prompts: { prompts: [] }, paths: { items: [] }, subagents: { agents: [] }, worktrees: { items: [] }, history: { items: [] },
 };
 
@@ -461,7 +554,9 @@ function get(url) {
   if (route === 'paste-image') return [405, { error: 'POST only' }];
   if (route === 'locate-file') return locate(q.get('p') || '');
   if (route === 'read') return content(q.get('path') || '');
-  if (route === 'state') return [200, { ...state, stats: stats(), statsHistory }];
+  if (route === 'state') return [200, { ...state, stats: lastStats, statsHistory }];
+  if (route === 'plans') return [200, { plans: plans.map(summaryOf).sort((a, b) => b.mtime - a.mtime), requests: [] }];
+  if (route === 'plan') { const plan = planOf(decodeURIComponent(url.pathname.slice(10))); return plan ? [200, detailOf(plan)] : [404, { error: 'no such plan' }]; }
   if (route === 'transcript') return [200, transcript(name, q)];
   if (route === 'transcript-past') return [200, older(name, q)];
   if (route === 'transcript-tool') return tool(q);
@@ -501,7 +596,7 @@ function events(req, res) {
   const stream = openStream(req, res, watchers);
   write(stream, 'state', { ...base, seq });
   write(stream, 'history', statsHistory);
-  write(stream, 'stats', stats());
+  write(stream, 'stats', lastStats);
 }
 
 function liveStream(req, res, name) {
@@ -580,6 +675,7 @@ const SWITCHES = {
   '/_lost': q => { lostNext = { taken: q.get('taken') !== '0' }; },
   '/_ask': q => replaceAsk(q.get('session') || ASKING),
   '/_gone': q => { const name = q.get('session') || ASKING; return q.get('back') === '1' ? comeBack(name) : gone(name, q.get('forgotten') === '1'); },
+  '/_plan': q => { const plan = planOf(q.get('id') || plans[0].id); if (!plan) return { ok: false, error: 'no such plan' }; advancePlan(plan); },
   '/_unpair': () => { tokens.clear(); drop(); },
   '/_api': q => { for (const key of ['api', 'apiMin']) { if (!q.has(key)) continue; if (q.get(key)) api[key] = +q.get(key); else delete api[key]; } },
 };
@@ -634,7 +730,7 @@ if (process.argv[2] === '--print') {
   const server = http.createServer(handle);
   server.listen(port, '127.0.0.1', () => console.log(`http://127.0.0.1:${server.address().port}`));
   setInterval(tick, 2000);
-  setInterval(() => { const s = stats(); for (const stream of watchers) write(stream, 'stats', s); }, 3000);
+  setInterval(() => { sample(Date.now()); for (const stream of watchers) write(stream, 'stats', lastStats); }, STATS_MS);
   setInterval(() => { for (const stream of watchers) write(stream, 'ping', 1); }, 20000);
   setInterval(() => { for (const stream of listeners) write(stream, 'ping', 1); }, 15000);
 }
