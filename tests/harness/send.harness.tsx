@@ -1,12 +1,16 @@
 import { useSyncExternalStore } from 'react'
-import { describe, expect, it, render, waitFor } from 'nitro-ui-harness'
+import { beforeAll, describe, expect, it, render, waitFor } from 'nitro-ui-harness'
 import { View } from 'nitro-ui-renderer'
-import type { Turn } from '../../src/core/contract'
-import { createOutbox, type Outbox, type WriteOutcome } from '../../src/core/outbox'
+import { pair } from '../../src/core/client'
+import type { Server, Turn } from '../../src/core/contract'
+import { createOutbox, createWrite, type Outbox, type WriteOutcome } from '../../src/core/outbox'
+import { ports } from '../../src/platform/ports'
 import type { RowActions } from '../../src/ui/rows/actions'
 import { Outbox as OutboxBubble } from '../../src/ui/rows/Messages'
 
 const S = 'claude-demo'
+const URL = 'http://127.0.0.1:8799'
+const CODE = 'BEAST234'
 
 const actions: RowActions = {
   copy: () => {},
@@ -76,4 +80,104 @@ describe('sending in Hermes', () => {
     expect(box.items(S)[0]?.state).toBe('unconfirmed')
     expect(p.sent).toEqual(['send'])
   })
+})
+
+const press = (path: string) => fetch(`${URL}${path}`)
+const written = async () => {
+  const { posts } = await (await press('/_posts')).json() as { posts: { path: string; body: { text?: string } }[] }
+  return posts.map(post => [post.path, post.body.text])
+}
+
+describe('a send that goes wrong on the way', () => {
+  let server: Server
+
+  beforeAll(async () => {
+    const secrets = { read: async () => null, write: async () => {} }
+    const paired = await pair({ ...ports, secrets }, URL, CODE, 'Harness')
+    if ('error' in paired) throw new Error(paired.message)
+    server = paired
+  })
+
+  const connected = async () => {
+    await (await press('/_posts?clear=1')).text()
+    const store = new Map<string, string>()
+    const calls: string[] = []
+    let unpaired = 0
+    const write = createWrite({
+      after: ports.after,
+      http: request => {
+        calls.push(request.url)
+        return ports.http(request)
+      },
+    }, server)
+    const start = () =>
+      createOutbox({
+        ports: {
+          now: ports.now,
+          newId: ports.newId,
+          kv: {
+            get: key => store.get(key) ?? null,
+            set: (key, value) => void store.set(key, value),
+            remove: key => void store.delete(key),
+          },
+        },
+        write,
+        link: () => 'live',
+        onUnpaired: () => { unpaired++ },
+      })
+    return { start, calls, unpaired: () => unpaired }
+  }
+
+  const settled = () => new Promise(resolve => setTimeout(resolve, 2000))
+
+  it('keeps the message and posts it once when the answer is lost after the server took it', async () => {
+    const p = await connected()
+    const box = p.start()
+    await render(<Rows box={box} />)
+    await (await press('/_lost')).text()
+    await box.send(S, 'the answer gets lost', 'now')
+    await settled()
+    expect(box.items(S).map(item => [item.text, item.state])).toEqual([['the answer gets lost', 'unconfirmed']])
+    expect(p.start().items(S).map(item => [item.text, item.state])).toEqual([['the answer gets lost', 'unconfirmed']])
+    expect(await written()).toEqual([['/api/send', 'the answer gets lost']])
+    expect(p.calls.length).toBe(1)
+  }, 30000)
+
+  it('puts the message back in the box after a 409', async () => {
+    const p = await connected()
+    const box = p.start()
+    await render(<Rows box={box} />)
+    await (await press('/_fail?status=409')).text()
+    box.setDraft(S, 'refused by the server')
+    await box.send(S, 'refused by the server', 'now')
+    await settled()
+    expect(box.items(S).map(item => item.state)).toEqual(['failed'])
+    expect(box.draft(S)).toBe('refused by the server')
+    expect(p.start().draft(S)).toBe('refused by the server')
+    expect(await written()).toEqual([['/api/send', 'refused by the server']])
+    expect(p.calls.length).toBe(1)
+  }, 30000)
+
+  it('puts the message back in the box when the server removed this phone', async () => {
+    const p = await connected()
+    const box = p.start()
+    await render(<Rows box={box} />)
+    const removed = await ports.http({
+      method: 'POST',
+      url: `${URL}/api/pair/remove`,
+      headers: { authorization: `Bearer ${server.token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ id: server.deviceId }),
+    })
+    expect(removed.status).toBe(200)
+    await removed.text()
+    await (await press('/_posts?clear=1')).text()
+    box.setDraft(S, 'sent by a removed phone')
+    await box.send(S, 'sent by a removed phone', 'now')
+    await settled()
+    expect(box.draft(S)).toBe('sent by a removed phone')
+    expect(p.start().draft(S)).toBe('sent by a removed phone')
+    expect(p.unpaired()).toBe(1)
+    expect(p.calls.length).toBe(1)
+    expect(await written()).toEqual([])
+  }, 30000)
 })

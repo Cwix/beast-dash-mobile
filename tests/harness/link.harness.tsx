@@ -1,8 +1,10 @@
+import { useLayoutEffect } from 'react'
 import { createNavigationContainerRef } from '@react-navigation/core'
 import { describe, expect, it, render, waitFor } from 'nitro-ui-harness'
 import type { Ports, Server } from '../../src/core/contract'
 import type { PushStatus } from '../../src/core/push'
 import { App, type Device, type Routes } from '../../src/ui/App'
+import { createScreen, Tree } from './screen'
 
 const server: Server = { url: 'http://127.0.0.1:9', token: 'harness', deviceId: 'harness', name: 'fixtures' }
 const link = 'beastdash://pair?address=https%3A%2F%2Fnew.example.com&code=ABCD-2345'
@@ -64,6 +66,8 @@ const deviceWith = (saved: Server | null, requests: string[]): Device => {
   }
 }
 
+const atStart = (receive: (url: string) => void) => useLayoutEffect(() => receive(link), [receive])
+
 describe('a pairing link', () => {
   it('opens the question over the menu of a chat, and going back keeps the chat', async () => {
     const requests: string[] = []
@@ -85,5 +89,30 @@ describe('a pairing link', () => {
     navigation.goBack()
     await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('Chat'))
     expect(requests.filter((url) => url.startsWith('https://new.example.com'))).toEqual([])
+  })
+
+  it('that started the app of a paired phone asks over the list, and going back lands there', async () => {
+    const requests: string[] = []
+    const screen = createScreen()
+    const navigation = createNavigationContainerRef<Routes>()
+    await render(<Tree ref={screen.ref}><App device={deviceWith(server, requests)} navigation={navigation} useLinks={atStart} /></Tree>)
+    await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('Pair'), { timeout: 3000 })
+    await waitFor(() => expect(screen.text()).toContain('Connect to another Beast Dash?'))
+    navigation.goBack()
+    await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('Chats'))
+    expect(navigation.canGoBack()).toBe(false)
+    expect(requests.filter((url) => url.startsWith('https://new.example.com'))).toEqual([])
+  })
+
+  it('that started the app of a phone without a server fills the connect screen and sends nothing', async () => {
+    const requests: string[] = []
+    const screen = createScreen()
+    await render(<Tree ref={screen.ref}><App device={deviceWith(null, requests)} useLinks={atStart} /></Tree>)
+    await waitFor(() => {
+      expect(screen.text()).toContain('The address and the code are filled in.')
+      expect(screen.text()).toContain('https://new.example.com')
+      expect(screen.has('Connect')).toBe(true)
+    }, { timeout: 3000 })
+    expect(requests).toEqual([])
   })
 })
