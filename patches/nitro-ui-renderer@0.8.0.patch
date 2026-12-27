@@ -62,7 +62,7 @@ index 7a200d3d72630a7b0c61063fe0391c5630e8ee88..278024fffa32c0c9f3553ba4f4179d59
    }
  
 diff --git a/Sources/NitroUIRenderer/Components/List/NativeListCollectionView.swift b/Sources/NitroUIRenderer/Components/List/NativeListCollectionView.swift
-index 56befd26528125bcd768be5b33a0b4f7cb5e2ec8..2c03ea622747eb60ae6fb116d4696185a4f74154 100644
+index 56befd26528125bcd768be5b33a0b4f7cb5e2ec8..e7f3cea32774ef4cf595e882a8c95f056b7f5677 100644
 --- a/Sources/NitroUIRenderer/Components/List/NativeListCollectionView.swift
 +++ b/Sources/NitroUIRenderer/Components/List/NativeListCollectionView.swift
 @@ -6,6 +6,10 @@ internal import UIKit
@@ -102,11 +102,19 @@ index 56befd26528125bcd768be5b33a0b4f7cb5e2ec8..2c03ea622747eb60ae6fb116d4696185
      setNeedsLayout()
    }
  
-@@ -80,27 +88,39 @@ final class NativeListCollectionView: UICollectionView, UICollectionViewDelegate
+@@ -80,27 +88,48 @@ final class NativeListCollectionView: UICollectionView, UICollectionViewDelegate
  
    func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
      anchorId = nil
 +    touchedRowId = nil
++  }
++
++  func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
++    if !decelerate { setNeedsLayout() }
++  }
++
++  func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
++    setNeedsLayout()
    }
  
    func scrollViewShouldScrollToTop(_ scrollView: UIScrollView) -> Bool {
@@ -120,6 +128,7 @@ index 56befd26528125bcd768be5b33a0b4f7cb5e2ec8..2c03ea622747eb60ae6fb116d4696185
 +    updatePinnedFromScroll()
 +    if !isHorizontal, heldRow == nil { heldRow = rowToHold() }
 +    let start = isUpdating ? positionBeforeUpdate : heldPosition()
++    if !isTracking, !isDecelerating { stackLayout.releaseSlack() }
      super.layoutSubviews()
 -    alignAnchor()
 +    updatePinnedFromScroll()
@@ -145,7 +154,7 @@ index 56befd26528125bcd768be5b33a0b4f7cb5e2ec8..2c03ea622747eb60ae6fb116d4696185
      let insets = flowLayout.sectionInset
      let extent: CGFloat
      let desired: CGFloat
-@@ -114,21 +134,176 @@ final class NativeListCollectionView: UICollectionView, UICollectionViewDelegate
+@@ -114,21 +143,176 @@ final class NativeListCollectionView: UICollectionView, UICollectionViewDelegate
          desired = attributes.frame.minX - insets.left - shift
        }
      } else {
@@ -329,7 +338,7 @@ index 56befd26528125bcd768be5b33a0b4f7cb5e2ec8..2c03ea622747eb60ae6fb116d4696185
      }
    }
  
-@@ -148,6 +323,10 @@ final class NativeListCollectionView: UICollectionView, UICollectionViewDelegate
+@@ -148,6 +332,10 @@ final class NativeListCollectionView: UICollectionView, UICollectionViewDelegate
      let nextCrossAxisSize = max(0, availableSize)
      let crossAxisChanged = crossAxisSize != nextCrossAxisSize
      crossAxisSize = nextCrossAxisSize
@@ -340,7 +349,7 @@ index 56befd26528125bcd768be5b33a0b4f7cb5e2ec8..2c03ea622747eb60ae6fb116d4696185
      if flowLayout.sectionInset != contentPadding {
        flowLayout.sectionInset = contentPadding
      }
-@@ -196,6 +375,7 @@ final class NativeListCollectionView: UICollectionView, UICollectionViewDelegate
+@@ -196,6 +384,7 @@ final class NativeListCollectionView: UICollectionView, UICollectionViewDelegate
        nativeSnapshot.appendItems(identifiers)
        nativeSnapshot.reconfigureItems(reconfiguredIds)
        snapshot = target
@@ -348,7 +357,7 @@ index 56befd26528125bcd768be5b33a0b4f7cb5e2ec8..2c03ea622747eb60ae6fb116d4696185
        cellRenderer = renderer
        onApplied = completion
        animated = shouldAnimate
-@@ -207,11 +387,12 @@ final class NativeListCollectionView: UICollectionView, UICollectionViewDelegate
+@@ -207,11 +396,12 @@ final class NativeListCollectionView: UICollectionView, UICollectionViewDelegate
        animated = false
      }
      if crossAxisChanged {
@@ -362,7 +371,7 @@ index 56befd26528125bcd768be5b33a0b4f7cb5e2ec8..2c03ea622747eb60ae6fb116d4696185
      layoutIfNeeded()
    }
  
-@@ -221,8 +402,9 @@ final class NativeListCollectionView: UICollectionView, UICollectionViewDelegate
+@@ -221,8 +411,9 @@ final class NativeListCollectionView: UICollectionView, UICollectionViewDelegate
          guard let cell = visibleCell as? NativeListCell, let itemId = cell.itemId else { continue }
          bind(cell, itemId: itemId)
        }
@@ -373,7 +382,7 @@ index 56befd26528125bcd768be5b33a0b4f7cb5e2ec8..2c03ea622747eb60ae6fb116d4696185
      layoutIfNeeded()
    }
  
-@@ -230,6 +412,14 @@ final class NativeListCollectionView: UICollectionView, UICollectionViewDelegate
+@@ -230,6 +421,14 @@ final class NativeListCollectionView: UICollectionView, UICollectionViewDelegate
      guard bindingCell !== cell else { return }
      let mainAxisChanged = isHorizontal ? size.width != previousSize.width : size.height != previousSize.height
      guard mainAxisChanged else { return }
@@ -388,7 +397,7 @@ index 56befd26528125bcd768be5b33a0b4f7cb5e2ec8..2c03ea622747eb60ae6fb116d4696185
      if LayoutRequests.shared.isRunning {
        // A native view resized the cell outside a React commit. The row has to get its new size in the commit that
        // draws the cell's new content. UIKit sizes the cells in its next layout, after this pass.
-@@ -252,9 +442,13 @@ final class NativeListCollectionView: UICollectionView, UICollectionViewDelegate
+@@ -252,9 +451,13 @@ final class NativeListCollectionView: UICollectionView, UICollectionViewDelegate
        itemsById = snapshot.itemsById
        indices = snapshot.indices
        renderableIds = Set(snapshot.indices.keys)
@@ -402,7 +411,7 @@ index 56befd26528125bcd768be5b33a0b4f7cb5e2ec8..2c03ea622747eb60ae6fb116d4696185
      }
      let completion = onApplied
      onApplied = nil
-@@ -302,6 +496,7 @@ final class NativeListCollectionView: UICollectionView, UICollectionViewDelegate
+@@ -302,6 +505,7 @@ final class NativeListCollectionView: UICollectionView, UICollectionViewDelegate
      } catch {
        UncaughtErrorReporter.report(.uiCallback, error)
      }
@@ -412,10 +421,10 @@ index 56befd26528125bcd768be5b33a0b4f7cb5e2ec8..2c03ea622747eb60ae6fb116d4696185
  
 diff --git a/Sources/NitroUIRenderer/Components/List/NativeListLayout.swift b/Sources/NitroUIRenderer/Components/List/NativeListLayout.swift
 new file mode 100644
-index 0000000000000000000000000000000000000000..958f73759c0d5f2c98715aedc35685ff1cffccaa
+index 0000000000000000000000000000000000000000..17226f95833cbc0c749abdd83b56fecdd5f73fbf
 --- /dev/null
 +++ b/Sources/NitroUIRenderer/Components/List/NativeListLayout.swift
-@@ -0,0 +1,161 @@
+@@ -0,0 +1,176 @@
 +// Adapted from T3 Code's nitro-ui-renderer patch.
 +//
 +// MIT License
@@ -449,6 +458,9 @@ index 0000000000000000000000000000000000000000..958f73759c0d5f2c98715aedc35685ff
 +  private var starts: [CGFloat] = [0]
 +  private var attributes: [UICollectionViewLayoutAttributes?] = []
 +  private var needsReload = true
++  /// Space above the first row that stands in for what measured rows took off the content. UIKit cuts a
++  /// bounce past the end short when the content shrinks under it, so the size waits until the list rests.
++  private var slack: CGFloat = 0
 +
 +  var insets = UIEdgeInsets.zero {
 +    didSet {
@@ -469,7 +481,7 @@ index 0000000000000000000000000000000000000000..958f73759c0d5f2c98715aedc35685ff
 +    guard needsReload, let list else { return }
 +    needsReload = false
 +    heights = list.rowHeights()
-+    starts = [insets.top]
++    starts = [insets.top + slack]
 +    starts.reserveCapacity(heights.count + 1)
 +    attributes = Array(repeating: nil, count: heights.count)
 +    updateStarts(from: 0)
@@ -483,6 +495,12 @@ index 0000000000000000000000000000000000000000..958f73759c0d5f2c98715aedc35685ff
 +      end += height
 +      starts.append(end)
 +    }
++  }
++
++  func releaseSlack() {
++    guard slack != 0 else { return }
++    slack = 0
++    invalidateLayout()
 +  }
 +
 +  override func invalidateLayout(with context: UICollectionViewLayoutInvalidationContext) {
@@ -568,6 +586,12 @@ index 0000000000000000000000000000000000000000..958f73759c0d5f2c98715aedc35685ff
 +    guard let list, heights.indices.contains(row) else { return }
 +    let delta = height - heights[row]
 +    heights[row] = height
++    if list.isPinnedToEnd, list.isTracking || list.isDecelerating, list.isAboveHeldRow(indexPath) {
++      slack -= delta
++      starts = [insets.top + slack]
++      updateStarts(from: 0)
++      return
++    }
 +    updateStarts(from: row)
 +    context.contentSizeAdjustment = CGSize(width: 0, height: delta)
 +    // Moving the offset here, unlike setting it, does not fight a fling's deceleration.
