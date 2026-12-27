@@ -89,8 +89,9 @@ function Phase({ phase, open, tasks, actions, onToggle, onTask }: {
   )
 }
 
-function Question({ question, draft, error, live, onText, onFocusChange, onSend }: {
+function Question({ question, actions, draft, error, live, onText, onFocusChange, onSend }: {
   question: PlanQuestion
+  actions: Actions
   draft: string
   error: string | null
   live: boolean
@@ -101,8 +102,8 @@ function Question({ question, draft, error, live, onText, onFocusChange, onSend 
   const about = [question.id, question.blocks.length > 0 ? `blocks ${question.blocks.join(', ')}` : ''].filter(Boolean).join(' · ')
   return (
     <View style={{ ...panel, borderColor: color.amber }} layout={{ borderWidth: 1, padding: space.lg, gap: space.sm }}>
-      <Text {...type.body} color={color.text}>{question.q}</Text>
-      {question.detail ? <Text {...type.sub} color={color.muted}>{question.detail}</Text> : null}
+      {blocksOf(question.q).map((block, i) => <BlockView key={i} id={`question:${question.id}:${i}`} block={block} actions={actions} />)}
+      {blocksOf(question.detail ?? '').map((block, i) => <BlockView key={i} id={`detail:${question.id}:${i}`} block={block} actions={actions} tint={color.muted} fontSize={type.sub.fontSize} />)}
       {mono(about, color.dim)}
       <Field placeholder="Your answer" multiline defaultValue={draft} error={error} onTextChanged={onText} onFocusChange={onFocusChange} />
       <PillButton title="Send" kind="primary" size={44} disabled={!live} onPress={onSend} />
@@ -179,6 +180,7 @@ export function Plan({ id, connection, plans, actions, onBack }: { id: string; c
                 <Question
                   key={question.id}
                   question={question}
+                  actions={actions}
                   draft={drafts.current.get(question.id) ?? ''}
                   error={errors.get(question.id) ?? null}
                   live={live}

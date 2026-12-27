@@ -128,7 +128,7 @@ export function Home({ connection, plans, kv, server, onOpen, onNewChat, onSetti
               icon={one.icon}
               selected={one.key === tab}
               count={counts[one.key]}
-              spoken={one.key === 'plans' ? 'open questions' : 'waiting'}
+              spoken={one.key === 'plans' ? (counts.plans === 1 ? 'open question' : 'open questions') : 'waiting'}
               onPress={() => {
                 BDChrome.haptic('light')
                 show(one.key)
