@@ -68,6 +68,13 @@ case "${1:-}" in
     adb -s "$SERIAL" shell am start -W -S -n "$APP_ID/.MainActivity"
     echo "Release APK: $APK"
     ;;
+  bundle)
+    bun run nitro-ui prepare
+    (cd android && ./gradlew :app:bundleRelease)
+    AAB="$ROOT/android/app/build/outputs/bundle/release/app-release.aab"
+    jarsigner -verify "$AAB" | grep -q '^jar verified' || { echo "The bundle is not signed" >&2; exit 1; }
+    echo "Release bundle: $AAB"
+    ;;
   shot)
     [ -n "${2:-}" ] || { echo "Usage: scripts/android.sh shot <name>" >&2; exit 1; }
     device
@@ -81,7 +88,7 @@ case "${1:-}" in
     echo "$OUT"
     ;;
   *)
-    echo "Usage: scripts/android.sh harness|release|shot <name>" >&2
+    echo "Usage: scripts/android.sh harness|release|bundle|shot <name>" >&2
     exit 1
     ;;
 esac
