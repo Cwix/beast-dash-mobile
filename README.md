@@ -1,46 +1,66 @@
 # Beast Dash mobile
 
-The Beast Dash phone app ("Beast") for iOS and Android, built with NitroUI 0.8.0. It is a native client of a Beast Dash
-server: the list of chats and the chats, with send, queue, stop, photos and files, dictation, Allow/Deny, questions, new
-chat and push. It connects over Tailscale and HTTPS, paired with a code. Everything else stays on the web dashboard.
-
-## Setup
-
-- `bun install`. Every `nitro-ui*` package is pinned exactly.
-- `scripts/local.conf` with `MAC=user@host`, for the iOS scripts. It is ignored by git. Host names, tailnet names and
-  team ids never go into a committed file. Signing keys and `signing.properties` stay outside the repo.
-
-## Build and test
-
-| Command | What it does |
-|---|---|
-| `bun run check` | typecheck and `bun test tests`, with the module boundary test. No device. |
-| `scripts/android.sh harness` | harness tests on the emulator, without `upload`, which needs a person: `scripts/android.sh harness upload` |
-| `scripts/android.sh release` | release APK, 16 KB page check, install and start on the emulator |
-| `scripts/android.sh shot <name>` | screenshot of the emulator into `~/Downloads` |
-| `scripts/ios.sh harness` | copies the folder to the Mac over ssh, harness tests on the simulator "Beast Mobile" |
-| `scripts/ios.sh release` | the same copy, release build on the simulator |
-| `scripts/ios.sh shot <name>` | screenshot of the simulator into `~/Downloads` |
-| `bun run gate` | `check`, both harness runs, both release builds |
-
-## Release
-
-- iOS: `scripts/ios.sh archive` and `scripts/ios.sh upload` sign a build and send it to TestFlight.
-- Android: the release APK comes from `scripts/android.sh release`. There is no command for a Play bundle yet.
-- Version `0.3.0` on both. The iOS build number is `date +%s`; the Android `versionCode` is `YYMMDDNN` and may only
-  grow.
-- The ids are fixed after the first upload: `com.milanblaz.beastdash` (iOS and Android) and
-  `com.milanblaz.beastdash.push` (iOS push extension).
+The Beast Dash phone app ("Beast") for iPhone and Android, built with NitroUI 0.8.0. It is a native client of a Beast
+Dash server: an overview with plans, and the chats, with send, queue, stop, side chat, photos and files, dictation,
+Allow/Deny, questions, new chat and push. It connects over Tailscale and HTTPS, paired with a code or a QR code.
+Everything else stays on the web dashboard.
 
 ## Layout
 
 | Path | What is there |
 |---|---|
-| `src/core/` | plain TypeScript; imports nothing outside itself except `marked` |
-| `src/platform/` | the only place that turns NitroUI and native modules into the `Ports` that core asks for |
-| `src/ui/` | screens and rows; they read core and call its methods, never `fetch` |
+| `src/core/` | plain TypeScript, with the demo in `demo.ts` and `demo/` |
+| `src/platform/` | NitroUI and native modules turned into the `Ports` that core asks for |
+| `src/ui/` | screens and rows |
 | `Modules/` | local native modules |
 | `ios/`, `android/` | committed native projects owned by the app |
-| `scripts/` | device scripts |
-| `tests/` | tests run by `bun test`, and the harness tests |
-| `tools/`, `fixtures/` | fixture server and its data; tests never use a live dashboard |
+| `scripts/` | device and release scripts |
+| `tests/` | `bun test` tests, device harness tests, end-to-end tests |
+| `tools/`, `fixtures/` | fixture server and its data |
+
+The import rules between these are in [CLAUDE.md](CLAUDE.md#module-boundary).
+
+## Setup
+
+- `bun install`.
+- For iOS, `scripts/local.conf` with `MAC=user@host` of a Mac you can reach over ssh, and `TEAM_ID` for a signed
+  archive. It is ignored by git; see [CLAUDE.md](CLAUDE.md#commands) for the other keys.
+- Before SDK work, see [AGENTS.md](AGENTS.md).
+
+## Build and test
+
+| Command | What it does |
+|---|---|
+| `bun run check` | typecheck and `bun test tests`. No device. |
+| `scripts/android.sh harness` | harness tests on the emulator |
+| `scripts/android.sh release` | release APK, 16 KB page check, install and start on the emulator |
+| `scripts/ios.sh harness` | harness tests on the simulator, on the Mac |
+| `scripts/ios.sh release` | release build on the simulator |
+| `scripts/ios.sh test` | Swift tests in `ios/Tests` |
+| `scripts/android.sh shot <name>`, `scripts/ios.sh shot <name>` | screenshot into `~/Downloads` |
+| `bun run gate` | `check`, both harness runs, both release builds |
+
+The harness runs leave out the `upload` test, which needs a person: add `harness upload` to the command to run it.
+
+## Release
+
+The app is in testing only: TestFlight and Google Play internal testing.
+
+| Platform | Steps |
+|---|---|
+| iOS | `scripts/ios.sh archive`, then `scripts/ios.sh upload`, which sends that archive to TestFlight |
+| Android | `scripts/android.sh bundle` makes the signed AAB; upload it in the Play Console |
+
+Signing keys and `signing.properties` stay outside the repo. Versions, build numbers and the ids that must not change
+are in [CLAUDE.md](CLAUDE.md#fixed-ids).
+
+## Fixture server
+
+`node tools/fixtures.js [port]` serves made-up chats on `127.0.0.1` (port 8799 by default, pairing code `BEAST234`).
+Tests use it, or the throwaway copy of the dashboard that `tools/real-server.ts` starts from `../beast-dashboard`, and
+never a live dashboard.
+
+## Demo mode
+
+**Try the demo** on the connect screen opens the app with made-up chats and no server. Notifications are not available
+in it. **Leave demo** in Settings goes back.
