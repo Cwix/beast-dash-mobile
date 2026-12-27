@@ -8,7 +8,9 @@ import androidx.core.app.RemoteInput
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 class AnswerReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
@@ -28,7 +30,7 @@ class AnswerReceiver : BroadcastReceiver() {
     val push = intent.getStringExtra(PushNotifications.EXTRA_PUSH)?.let(PushPayload::parse)
     val action = intent.getStringExtra(PushNotifications.EXTRA_ACTION)
     if (push == null || action == null) return PushNotifications.showFailure(context, NOTHING, push)
-    if (context.getSystemService(KeyguardManager::class.java).isDeviceLocked) {
+    if (!unlocked(context)) {
       return refuse(context, push, "Unlock the phone to answer.")
     }
     val typed = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(PushAnswer.REPLY)?.toString()
@@ -40,6 +42,15 @@ class AnswerReceiver : BroadcastReceiver() {
     if (failure != null) PushNotifications.showFailure(context, failure, push)
   }
 
+  // Android sends the action as soon as the PIN is right, a moment before isDeviceLocked turns false.
+  private suspend fun unlocked(context: Context): Boolean {
+    val keyguard = context.getSystemService(KeyguardManager::class.java)
+    return withTimeoutOrNull(UNLOCK_MILLIS) {
+      while (keyguard.isDeviceLocked) delay(50)
+      true
+    } ?: false
+  }
+
   private fun refuse(context: Context, push: PushPayload, message: String) {
     if (PushNotifications.isCurrent(context, push)) PushNotifications.show(context, push, quiet = true)
     PushNotifications.showFailure(context, message, push)
@@ -47,6 +58,7 @@ class AnswerReceiver : BroadcastReceiver() {
 
   private companion object {
     const val ANSWER_MILLIS = 8_000L
+    const val UNLOCK_MILLIS = 2_000L
     const val NOTHING = "There was nothing to send. Open the chat to answer."
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
   }
