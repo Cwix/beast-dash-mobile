@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { BDMedia } from 'app-bdmedia'
-import { createNavigationContainerRef, type NavigationContainerRefWithCurrent } from '@react-navigation/core'
+import { createNavigationContainerRef, type InitialState, type NavigationContainerRefWithCurrent } from '@react-navigation/core'
 import { createStackNavigator, NavigationContainer, useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { Keyboard, useKeyboardInset, View } from 'nitro-ui-renderer'
 import type { Image } from 'nitro-ui-renderer/hybrids'
@@ -440,10 +440,12 @@ function Root({ device, links, navigation, onDisconnected, onDemo, onLeaveDemo }
   const [supported, setSupported] = useState(false)
   const [own] = useState(() => createNavigationContainerRef<Routes>())
   const [mounted, setMounted] = useState(false)
+  const [start, setStart] = useState<InitialState>()
   const [chat, setChat] = useState<string | null>(null)
   const link = useSyncExternalStore(store.connection.subscribe, store.connection.link)
   const pairLink = useSyncExternalStore(links.subscribe, links.current)
   const asking = useRef(false)
+  const settled = useRef(false)
   const container = navigation ?? own
   const paired = !!server && !unpaired
 
@@ -451,18 +453,30 @@ function Root({ device, links, navigation, onDisconnected, onDemo, onLeaveDemo }
   if (link === 'live' && unpaired) setUnpaired(false)
   if (paired && link === 'live' && !supported) setSupported(true)
   if ((!paired || link === 'app-too-old' || link === 'server-too-old') && supported) setSupported(false)
-  if (!paired && mounted) setMounted(false)
+  if (!paired && mounted) {
+    setMounted(false)
+    setStart(undefined)
+  }
 
   device.usePush({
     ready: paired && mounted,
     supported,
     chat: paired ? chat : null,
     open: (session) => {
+      if (!settled.current) {
+        // UIKit drops a screen that is added while the first one is still appearing, so a waiting push starts the stack with its chat.
+        if (session) setStart({ index: 1, routes: [{ name: 'Chats' }, { name: 'Chat', params: { name: session } }] })
+        return
+      }
       const list = { name: 'Chats' as const, key: container.getRootState()?.routes[0]?.key }
       const routes = session ? [list, { name: 'Chat' as const, params: { name: session } }] : [list]
       container.reset({ index: routes.length - 1, routes })
     },
   })
+
+  useEffect(() => {
+    settled.current = mounted
+  }, [mounted])
 
   const track = () => {
     device.viewer?.close()
@@ -476,7 +490,7 @@ function Root({ device, links, navigation, onDisconnected, onDemo, onLeaveDemo }
 
   useEffect(() => {
     if (pairLink && paired && mounted) container.navigate('Pair')
-  }, [pairLink, paired, mounted])
+  }, [pairLink, paired, mounted, start])
 
   const use = (next: Server) => {
     store.use(next)
@@ -553,6 +567,7 @@ function Root({ device, links, navigation, onDisconnected, onDemo, onLeaveDemo }
     }
     links.clear()
     setMounted(false)
+    setStart(undefined)
     use(next)
     store.connection.retry()
   }
@@ -568,8 +583,9 @@ function Root({ device, links, navigation, onDisconnected, onDemo, onLeaveDemo }
         }}
       >
         <NavigationContainer
-          key={server.deviceId}
+          key={`${server.deviceId}:${start ? 'push' : ''}`}
           ref={container}
+          initialState={start}
           onReady={() => {
             setMounted(true)
             asking.current = false
