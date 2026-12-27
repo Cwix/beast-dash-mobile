@@ -28,6 +28,16 @@ describe('BDViewer', () => {
     expect(failed).toBe(true)
   })
 
+  it('keeps the token from the address a video file points to', async () => {
+    await fetch('http://127.0.0.1:8799/_leaks')
+    const url = api.fileUrl('_downloads', 'reference.mov')
+    await viewer.poster(url, api.headers(), 320).catch(() => {})
+    viewer.video(url, api.headers(), 'reference.mov')
+    await new Promise((done) => setTimeout(done, 1000))
+    const { leaks } = (await (await fetch('http://127.0.0.1:8799/_leaks')).json()) as { leaks: boolean[] }
+    expect(leaks).not.toContain(true)
+  })
+
   it('shows pictures next to a missing one and closes', async () => {
     viewer.pictures(['spring-cover.png', 'gone.png', 'spring-poster.jpg'].map(picture), api.headers(), 1)
     await new Promise((done) => setTimeout(done, 1500))

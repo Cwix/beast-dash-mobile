@@ -49,9 +49,16 @@ final class WeakView {
   init(_ view: UIView?) { self.view = view }
 }
 
-// AVFoundation has no public option for an Authorization header; this key is the one every player uses.
 private func videoAsset(_ url: URL, _ headers: [String: String]) -> AVURLAsset {
-  AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
+  AVURLAsset(url: url, options: [AVURLAssetHTTPCookiesKey: cookies(url, headers)])
+}
+
+// AVFoundation repeats custom headers at every address a movie file names; a cookie stays with its host.
+private func cookies(_ url: URL, _ headers: [String: String]) -> [HTTPCookie] {
+  guard let host = url.host, let token = headers["authorization"]?.replacingOccurrences(of: "Bearer ", with: "") else { return [] }
+  var properties: [HTTPCookiePropertyKey: Any] = [.name: "bd_device", .value: token, .domain: host, .path: "/"]
+  if url.scheme == "https" { properties[.secure] = "TRUE" }
+  return [HTTPCookie(properties: properties)].compactMap { $0 }
 }
 
 private func topController() -> UIViewController? {

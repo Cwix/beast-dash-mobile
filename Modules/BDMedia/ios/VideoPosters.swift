@@ -4,8 +4,7 @@ internal import UIKit
 
 enum VideoPosters {
   static func make(_ url: URL, headers: [String: String], maxEdge: Double) async throws -> (jpeg: Data, seconds: Double) {
-    // AVFoundation has no public option for an Authorization header; this key is the one every player uses.
-    let asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
+    let asset = AVURLAsset(url: url, options: [AVURLAssetHTTPCookiesKey: cookies(url, headers)])
     let seconds = try await asset.load(.duration).seconds
     let length = seconds.isFinite ? seconds : 0
     let generator = AVAssetImageGenerator(asset: asset)
@@ -17,4 +16,12 @@ enum VideoPosters {
     }
     return (jpeg, length)
   }
+}
+
+// AVFoundation repeats custom headers at every address a movie file names; a cookie stays with its host.
+private func cookies(_ url: URL, _ headers: [String: String]) -> [HTTPCookie] {
+  guard let host = url.host, let token = headers["authorization"]?.replacingOccurrences(of: "Bearer ", with: "") else { return [] }
+  var properties: [HTTPCookiePropertyKey: Any] = [.name: "bd_device", .value: token, .domain: host, .path: "/"]
+  if url.scheme == "https" { properties[.secure] = "TRUE" }
+  return [HTTPCookie(properties: properties)].compactMap { $0 }
 }

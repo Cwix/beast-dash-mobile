@@ -9,7 +9,7 @@ const START = Date.now(), OPEN = process.argv.includes('--open');
 const FIXTURES = path.join(import.meta.dirname, '..', 'fixtures');
 const PUBLIC = path.join(import.meta.dirname, '..', '..', 'beast-dashboard', 'public');
 const UNIT = { s: 1e3, m: 60e3, h: 3600e3, d: 86400e3 };
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.mp4': 'video/mp4', '.woff2': 'font/woff2' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.mp4': 'video/mp4', '.mov': 'video/quicktime', '.woff2': 'font/woff2' };
 const LONG = 'claude-atlas-shop', HUGE = 'claude-tide-table', LIVE = 'claude-atlas-shop-wt-search', CLEARED = 'claude-chat-260106-1120', ASKING = 'claude-atlas-api';
 const TOKEN = 'fixture-token-'.padEnd(43, '0'), CODE = 'BEAST234';
 const REFUSED_CODES = { EXPD2345: [400, 'Wrong or expired code'], FULL2345: [409, 'Already 30 devices, remove one first'] };
@@ -180,7 +180,7 @@ function advancePlan(plan) {
 
 const watchers = new Set(), listeners = new Set(), posts = [];
 const running = new Map();
-const tokens = new Set([TOKEN]), uploads = new Map(), voice = { loaded: false, starting: false };
+const tokens = new Set([TOKEN]), uploads = new Map(), leaks = [], voice = { loaded: false, starting: false };
 const pushKey = crypto.createECDH('prime256v1').generateKeys('base64url'), pushSubs = new Set(), iosSubs = new Set();
 const api = { api: 1, apiMin: 1 };
 let base = clone(state), seq = 1, skipPatch = false, failNext = null, lostNext = null, slowMs = 0, hangNew = false, wrongCodes = 0, turnCount = 0, chatCount = 0, askCount = 0;
@@ -689,13 +689,14 @@ const SWITCHES = {
   '/_ask': q => replaceAsk(q.get('session') || ASKING),
   '/_gone': q => { const name = q.get('session') || ASKING; return q.get('back') === '1' ? comeBack(name) : gone(name, q.get('forgotten') === '1'); },
   '/_plan': q => { const plan = planOf(q.get('id') || plans[0].id); if (!plan) return { ok: false, error: 'no such plan' }; advancePlan(plan); },
+  '/_leaks': () => ({ leaks: leaks.splice(0) }),
   '/_unpair': () => { tokens.clear(); drop(); },
   '/_api': q => { for (const key of ['api', 'apiMin']) { if (!q.has(key)) continue; if (q.get(key)) api[key] = +q.get(key); else delete api[key]; } },
 };
 
-function allowed(req, pathname) {
-  if (OPEN || pathname === '/api/pair' || (pathname === '/api/version' && req.method === 'GET')) return true;
-  const [, token] = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(req.headers.authorization || '') || [];
+function allowed({ headers, method }, pathname) {
+  if (OPEN || pathname === '/api/pair' || (pathname === '/api/version' && method === 'GET')) return true;
+  const [, token] = (headers.authorization ? /^Bearer ([A-Za-z0-9_-]{43})$/ : /(?:^|; )bd_device=([A-Za-z0-9_-]{43})(?:;|$)/).exec(headers.authorization || headers.cookie || '') || [];
   return tokens.has(token);
 }
 
@@ -707,6 +708,10 @@ function foreign({ headers }) {
 function handle(req, res) {
   const url = new URL(req.url, 'http://localhost'), { pathname, searchParams: q } = url;
   if (Object.hasOwn(SWITCHES, pathname)) return json(res, 200, SWITCHES[pathname](q) || { ok: true });
+  if (pathname === '/elsewhere.mp4') {
+    leaks.push(Boolean(req.headers.authorization || req.headers.cookie));
+    return sendDownload(req, res, '_downloads', 'spring-teaser.mp4');
+  }
   if (pathname.startsWith('/icons/')) return sendFile(res, path.join(FIXTURES, 'icons'), path.basename(pathname));
   if (!pathname.startsWith('/api/')) return sendFile(res, PUBLIC, decodeURIComponent(pathname === '/' ? '/index.html' : pathname));
   if (foreign(req)) return json(res, 403, { error: 'cross-origin request refused' });
