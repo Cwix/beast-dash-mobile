@@ -49,7 +49,8 @@ const drop = (parent: Node, child: Node) => {
   parent.children = parent.children.filter(node => node !== child)
 }
 const nothing = () => {}
-const animated = { animate: () => ({ startAnimation: nothing }), animateSpring: () => ({ startAnimation: nothing }), setScale: nothing }
+const frame = { x: 0, y: 0, width: 390, height: 700 }
+const animated = { getFrameInWindow: () => ({ ...frame }), animate: () => ({ startAnimation: nothing }), animateSpring: () => ({ startAnimation: nothing }), setScale: nothing }
 const reconciler = createReconciler({
   supportsMutation: true, supportsMicrotasks: true, isPrimaryRenderer: true, noTimeout: -1, NotPendingTransition: null, HostTransitionContext: { $$typeof: Symbol.for('react.context'), _currentValue: null, _currentValue2: null },
   createInstance: (type: string, props: Node['props']): Node => ({ type, props, children: [] }),
@@ -320,6 +321,18 @@ test('scrolling up shows the button to the end, and its tap follows the end agai
   expect(p.names()).toContain('Jump to latest')
   expect(p.list().props.anchorItem).toBeUndefined()
   p.tap('Jump to latest')
+  expect(p.names()).not.toContain('Jump to latest')
+  expect(p.list().props.anchorItem).toMatchObject({ type: 'end', key: 'end' })
+})
+
+test('a list that moves because its height changed keeps following the end', async () => {
+  const p = phone()
+  p.list().props.onScroll({ contentOffset: { x: 0, y: 900 } })
+  frame.height = 1000
+  p.list().props.onScroll({ contentOffset: { x: 0, y: 600 } })
+  frame.height = 700
+  await wait(30)
+  p.flush()
   expect(p.names()).not.toContain('Jump to latest')
   expect(p.list().props.anchorItem).toMatchObject({ type: 'end', key: 'end' })
 })

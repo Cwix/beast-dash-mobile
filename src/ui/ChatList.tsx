@@ -53,7 +53,7 @@ export function ChatList({ rows, renderers, onNearTop, following, onFollowingCha
   const latest = useRef({ rows, following, onNearTop, onFollowingChange })
   const idle = useRef<ReturnType<typeof setTimeout>>(undefined)
   const frame = useRef<number>(undefined)
-  const scroll = useRef({ offset: 0, movedUp: false, lowest: Infinity, asked: '' })
+  const scroll = useRef({ offset: 0, height: 0, movedUp: false, lowest: Infinity, asked: '' })
 
   const whereIsEnd = useCallback(() => {
     if (viewport.current === null || end.current === null) return 'below'
@@ -91,7 +91,9 @@ export function ChatList({ rows, renderers, onNearTop, following, onFollowingCha
 
   const onScroll = useCallback(({ contentOffset }: ScrollEvent) => {
     const state = scroll.current
-    if (contentOffset.y < state.offset - 0.5) state.movedUp = true
+    const height = viewport.current?.getFrameInWindow().height ?? 0
+    if (contentOffset.y < state.offset - 0.5 && height === state.height) state.movedUp = true
+    state.height = height
     state.offset = contentOffset.y
     clearTimeout(idle.current)
     idle.current = setTimeout(settle, IDLE_MS)
