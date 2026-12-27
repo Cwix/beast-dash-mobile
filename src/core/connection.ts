@@ -1,9 +1,10 @@
 import { createApi } from './api';
 import { createCache } from './cache';
 import { EVENTS_SILENCE, checkVersion, follow, type FollowStatus, type Verdict } from './client';
-import type { Connection, DashState, Ports, Session } from './contract';
+import type { Connection, DashState, PlanEvent, Ports, Session, Stats, StatsHistory } from './contract';
 import { applyOps } from './patch';
 import type { SseEvent } from './sse';
+import { withSample } from './stats';
 
 export const SAVE_EVERY = 30_000;
 
@@ -18,10 +19,21 @@ export function createConnection(ports: Ports): Connection {
   let seq: number | null = null;
   let seenAt: number | null = null;
   let storedAt: number | null = null;
+  let stats: Stats | null = null;
+  let history: StatsHistory | null = null;
   let unsubscribe = () => {};
+
+  const statsListeners = new Set<() => void>();
+  const planListeners = new Set<(event: PlanEvent) => void>();
 
   const notify = () => {
     for (const fn of [...listeners]) fn();
+  };
+  const setStats = (next: Stats | null, past: StatsHistory | null) => {
+    if (next === stats && past === history) return;
+    stats = next;
+    history = past;
+    for (const fn of [...statsListeners]) fn();
   };
   const save = () => {
     if (url === null || state === null || seenAt === null || seenAt === storedAt) return;
@@ -35,6 +47,7 @@ export function createConnection(ports: Ports): Connection {
     state = saved?.value ?? null;
     seenAt = saved?.at ?? null;
     storedAt = seenAt;
+    setStats(null, null);
     notify();
   };
   const take = (next: DashState, nextSeq: number): Verdict => {
@@ -48,8 +61,20 @@ export function createConnection(ports: Ports): Connection {
   };
   const onEvent = ({ name, data }: SseEvent): Verdict => {
     if (name === 'ping' && seq !== null) seenAt = ports.now();
-    if (name !== 'state' && name !== 'patch') return 'ok';
+    if (!['state', 'patch', 'stats', 'history', 'plan'].includes(name)) return 'ok';
     const body = JSON.parse(data);
+    if (name === 'stats') {
+      if (typeof body?.ts === 'number' && body.cpu && body.mem && body.net) setStats(body, history && withSample(history, body));
+      return 'ok';
+    }
+    if (name === 'history') {
+      if (Array.isArray(body?.t)) setStats(stats, body);
+      return 'ok';
+    }
+    if (name === 'plan') {
+      if (typeof body?.id === 'string') for (const fn of [...planListeners]) fn(body);
+      return 'ok';
+    }
     if (name === 'state') return typeof body?.seq === 'number' ? take(body, body.seq) : 'reconnect';
     if (!state || seq === null || body?.from !== seq || typeof body.to !== 'number') return 'reconnect';
     return take(applyOps(state, body.ops), body.to);
@@ -79,10 +104,24 @@ export function createConnection(ports: Ports): Connection {
     sessions: () => state?.runtime.sessions ?? NO_SESSIONS,
     state: () => state,
     savedAt: () => (status === 'live' ? null : seenAt),
+    stats: () => stats,
+    history: () => history,
     subscribe(fn) {
       listeners.add(fn);
       return () => {
         listeners.delete(fn);
+      };
+    },
+    subscribeStats(fn) {
+      statsListeners.add(fn);
+      return () => {
+        statsListeners.delete(fn);
+      };
+    },
+    onPlan(fn) {
+      planListeners.add(fn);
+      return () => {
+        planListeners.delete(fn);
       };
     },
     start() {

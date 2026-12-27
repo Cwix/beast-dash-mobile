@@ -777,6 +777,67 @@ describe('connection', () => {
     expect(stored().at).toBe(world.now());
   });
 
+  const sample = (ts: number) => ({ ts, cpu: { pct: ts, cores: [ts, 0] }, mem: { used: 1, total: 4 }, gpu: null, net: { rxRate: 10.4, txRate: 20.6 } });
+  const past = (count: number) => {
+    const t = Array.from({ length: count }, (_, i) => i + 1);
+    return { t, cpu: t, mem: t, gpu: t, net: t.map(n => [n, n]), cores: t.map(n => [n, 0]) };
+  };
+
+  test('a measurement wakes only those who follow the measurements', async () => {
+    const { world, connection } = await connected();
+    let calls = 0;
+    let measured = 0;
+    connection.subscribe(() => calls++);
+    const off = connection.subscribeStats(() => measured++);
+    await world.stream().send(frame('history', past(2)) + frame('stats', sample(3)));
+    expect(connection.stats()).toMatchObject({ ts: 3 });
+    expect([calls, measured]).toEqual([0, 2]);
+    off();
+    await world.stream().send(frame('stats', sample(4)));
+    expect(connection.stats()).toMatchObject({ ts: 4 });
+    expect([calls, measured]).toEqual([0, 2]);
+  });
+
+  test('the history grows by one sample and keeps the last 180', async () => {
+    const { world, connection } = await connected();
+    await world.stream().send(frame('history', past(180)) + frame('stats', sample(180)));
+    expect(connection.history()!.t).toHaveLength(180);
+    await world.stream().send(frame('stats', sample(181)));
+    const history = connection.history()!;
+    for (const points of Object.values(history)) expect(points).toHaveLength(180);
+    expect([history.t[0], history.t.at(-1)]).toEqual([2, 181]);
+    expect([history.cpu, history.mem, history.gpu, history.net, history.cores].map(points => points.at(-1))).toEqual([181, 25, 0, [10, 21], [181, 0]]);
+  });
+
+  test('the measurements stay while the line is down and go with the server', async () => {
+    const { world, connection } = await connected();
+    await world.stream().send(frame('history', past(2)) + frame('stats', sample(3)));
+    world.down = true;
+    await world.stream().fail();
+    expect(connection.link()).not.toBe('live');
+    expect(connection.stats()).toMatchObject({ ts: 3 });
+    expect(connection.history()!.t).toEqual([1, 2, 3]);
+    world.secret = { ...SERVER, url: 'https://other.example' };
+    connection.retry();
+    await settle();
+    expect(connection.stats()).toBeNull();
+    expect(connection.history()).toBeNull();
+  });
+
+  test('a plan event reaches those who asked for it and nobody else', async () => {
+    const { world, connection } = await connected();
+    const events: unknown[] = [];
+    let calls = 0;
+    connection.subscribe(() => calls++);
+    const off = connection.onPlan(event => events.push(event));
+    const event = { id: 'app/topic', mtime: 5, removed: false };
+    await world.stream().send(frame('plan', event));
+    off();
+    await world.stream().send(frame('plan', event));
+    expect(events).toEqual([event]);
+    expect(calls).toBe(0);
+  });
+
   test('stop closes everything', async () => {
     const { world, connection } = await connected();
     connection.stop();

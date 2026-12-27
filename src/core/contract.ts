@@ -87,7 +87,11 @@ export interface Connection {
   sessions(): Session[];
   state(): DashState | null;
   savedAt(): number | null;
+  stats(): Stats | null;
+  history(): StatsHistory | null;
   subscribe(fn: () => void): () => void;
+  subscribeStats(fn: () => void): () => void;
+  onPlan(fn: (event: PlanEvent) => void): () => void;
   start(): void;
   stop(): void;
   retry(): void;
@@ -447,6 +451,7 @@ export interface Git {
 export interface Runtime {
   ts: number;
   sessions: Session[];
+  sides?: Record<string, { name: string; at: number }>;
 }
 
 export interface Session {
@@ -971,4 +976,146 @@ export interface PushPayload {
   session?: string;
   since?: number;
   kind?: string;
+}
+
+export interface Stats {
+  ts: number;
+  hostname: string;
+  cpu: { pct: number; cores: number[]; count: number; model?: string | null; temp: number | null };
+  mem: { total: number; available: number; used: number; cached: number; swapTotal: number; swapUsed: number };
+  gpu: GpuStats | null;
+  battery: BatteryStats | null;
+  disks: DiskStats[] | null;
+  temps: { nvme: number | null; nic: number | null } | null;
+  load: number[];
+  uptime: number;
+  net: { rxRate: number; txRate: number; ifaces?: Record<string, { rx: number; tx: number }> };
+  hogs?: Record<string, unknown>[];
+}
+
+export interface GpuStats {
+  name: string;
+  util: number;
+  memUsed: number;
+  memTotal: number;
+  temp: number | null;
+  power: number | null;
+}
+
+export interface BatteryStats {
+  name: string;
+  pct: number;
+  status: string;
+  ac: boolean | null;
+  watts: number | null;
+  minsLeft: number | null;
+  health: number | null;
+  cycles: number | null;
+}
+
+export interface DiskStats {
+  mount: string;
+  size: number;
+  used: number;
+  avail: number;
+  fs: string;
+}
+
+export interface StatsHistory {
+  t: number[];
+  cpu: number[];
+  mem: number[];
+  gpu: number[];
+  net: [rx: number, tx: number][];
+  cores: number[][];
+}
+
+export interface PlanEvent {
+  id: string;
+  mtime?: number | null;
+  removed?: boolean;
+}
+
+export type PlanTaskStatus = 'todo' | 'doing' | 'done' | 'blocked' | 'failed' | 'skipped';
+
+export interface PlanGate {
+  ok: boolean;
+  text: string;
+}
+
+export interface PlanTaskBrief {
+  id: string;
+  title: string;
+  status: PlanTaskStatus;
+  model: string | null;
+  gate: PlanGate | null;
+}
+
+export interface PlanTask extends PlanTaskBrief {
+  body: string;
+  by: string[];
+  started: string | null;
+  finished: string | null;
+}
+
+export interface PlanQuestion {
+  id: string;
+  q: string;
+  detail?: string;
+  blocks: string[];
+  asked: string | null;
+}
+
+export interface PlanSummary {
+  id: string;
+  repoDir: string;
+  projectId: string | null;
+  sessions: string[];
+  offered: string[];
+  mtime: number;
+  topic: string | null;
+  title: string | null;
+  repo: string | null;
+  status: string | null;
+  created: string | null;
+  updated: string | null;
+  archived: string | null;
+  outcome: string | null;
+  supersededBy: string | null;
+  keepUntil: string | null;
+  done: number;
+  total: number;
+  pct: number;
+  complete: boolean;
+  finished: boolean;
+  finishedAt: string | null;
+  phase: { n: number; of: number; name: string; done: number; total: number } | null;
+  now: (PlanTaskBrief & { since: string | null }) | null;
+  next: PlanTaskBrief | null;
+  nextNote: string;
+  waiting: PlanQuestion[];
+  lastGate: (PlanGate & { task: string | null; at: string }) | null;
+  loose: { reason: string; since: string | null } | null;
+}
+
+export interface PlanPhase {
+  n: number;
+  name: string;
+  intro: string;
+  done: number;
+  total: number;
+  tasks: PlanTask[];
+}
+
+export interface PlanDetail extends PlanSummary {
+  preamble: string;
+  phases: PlanPhase[];
+  sections: { heading: string; text: string }[];
+}
+
+export interface SideReply {
+  ok: boolean;
+  name: string;
+  existed?: boolean;
+  error?: string;
 }
