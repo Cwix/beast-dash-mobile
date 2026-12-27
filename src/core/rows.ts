@@ -185,6 +185,17 @@ export function rowsOf(state: ChatState): Row[] {
   return out
 }
 
+const halted = (steps: Step[]): Step[] => steps.map(step => (step.k === 'tool' && !step.done ? { ...step, stale: true } : step))
+
+export const removedRowsOf = (state: ChatState): Row[] =>
+  rowsOf({
+    ...state,
+    turns: state.turns.map(turn => (turn.steps ? { ...turn, steps: halted(turn.steps) } : turn)),
+    live: state.live && { ...state.live, steps: halted(state.live.steps) },
+    asks: [],
+    working: false,
+  })
+
 const runsText = (runs: { text: string }[]): string => runs.map(r => r.text).join('')
 
 function blockText(b: Block): string {

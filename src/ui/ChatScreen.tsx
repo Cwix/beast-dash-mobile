@@ -9,7 +9,7 @@ import { DEMO_SERVER } from '../core/demo'
 import type { Dictation } from '../core/dictation'
 import { dashboardUrl } from '../core/newchat'
 import type { Outbox, WriteResult } from '../core/outbox'
-import { rowsOf } from '../core/rows'
+import { removedRowsOf, rowsOf } from '../core/rows'
 import type { Pickers } from './Attachments'
 import { type Chrome, chromeOf, composerHeight, onComposerHeight } from './chatChrome'
 import { ChatList } from './ChatList'
@@ -174,7 +174,7 @@ export function ChatScreen({ name, ports, server, connection, chat, api, outbox,
         }),
     }
   }, [chat])
-  const rows = useSyncExternalStore(feed.subscribe, feed.rows)
+  const latest = useSyncExternalStore(feed.subscribe, feed.rows)
 
   useEffect(() => {
     chat.open()
@@ -187,6 +187,7 @@ export function ChatScreen({ name, ports, server, connection, chat, api, outbox,
   const session = sessions.find((s) => s.name === name)
   const projects = dash?.projects ?? []
   const removed = useRemoved(dash !== null && !session && connection.link() === 'live' && state.link !== 'live')
+  const rows = useMemo(() => (removed ? removedRowsOf(state) : latest), [removed, state, latest])
   const [seen, setSeen] = useState<string | null>(null)
   const current = session ? chatName(session, projects).title : null
   const title = current ?? seen ?? 'Chat'

@@ -30,7 +30,7 @@ mock.module('app-bdchrome', () => ({
 }))
 mock.module('nitro-ui-renderer/hybrids', () => ({ ImageLoader: class {} }))
 mock.module('nitro-ui-renderer', () => ({
-  AnimationCurve: {}, GestureRecognizerState: { Began: 'began' }, Keyboard: { dismiss }, ListDataSource: class { replaceData() {} },
+  AnimationCurve: {}, GestureRecognizerState: { Began: 'began' }, Keyboard: { dismiss }, ListDataSource: class { items: unknown[] = []; replaceData(items: unknown[]) { this.items = items } },
   Image: 'Image', List: 'List', ScrollView: 'ScrollView', ScrollViewContent: 'ScrollViewContent', Text: 'Text', TextInput: 'TextInput', View: 'View',
   LongPressGestureRecognizer: Hold, TapGestureRecognizer: Tap,
   useKeyboardInset: () => 0, useSafeAreaInsets: () => ({ top: 59, right: 0, bottom: 34, left: 0 }), useViewSize: () => ({ ref: () => {}, size: { width: 390, height: 60 } }),
@@ -176,6 +176,18 @@ describe('a chat that was removed', () => {
     expect(p.names()).not.toContain('Copy message')
     p.tap('Back to chats')
     expect(p.calls.back).toHaveBeenCalledTimes(1)
+  })
+
+  test('asks for nothing more and shows nothing as running', () => {
+    const step = { k: 'tool', id: 't1', name: 'Bash', done: false }
+    const p = phone({ removed: true, state: { link: 'stale', working: true, live: { id: 'l1', startedAt: 2, steps: [step] }, asks: [{ rid: 'r1' }] } as unknown as Partial<ChatState> })
+    const rows = () => p.list().props.dataSource.items as { type: string; data: unknown }[]
+    expect(rows().map(row => row.type)).toEqual(['user', 'tools', 'ask', 'end'])
+    jest.advanceTimersByTime(10_100)
+    p.flush()
+    expect(rows().map(row => row.type)).toEqual(['user', 'tools', 'end'])
+    expect(rows()[1]!.data).toMatchObject({ live: false })
+    expect(rows()[2]!.data).toMatchObject({ working: false })
   })
 
   test('a chat that is not in the list yet but answers is not removed', () => {
