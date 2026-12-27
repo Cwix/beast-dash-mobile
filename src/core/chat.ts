@@ -107,6 +107,7 @@ export interface ChatParts {
   outbox: ChatOutbox;
   ask: ChatAsk;
   cache: ChatCache;
+  from?: number;
 }
 
 export function streamOver(ports: Ports, server: Server): OpenStream {
@@ -151,7 +152,8 @@ interface History {
 const NO_HISTORY: History = { sid: null, past: [], own: [], win: [], cover: null, cursor: null, cleared: [], more: false, paged: false };
 
 export function createChat(name: string, parts: ChatParts): Chat {
-  const { ports, api, connection, outbox, ask, cache } = parts;
+  const { ports, connection, outbox, ask, cache } = parts;
+  const api = parts.from === undefined ? parts.api : sinceFork(parts.api, parts.from);
   const viewer = ports.newId();
   const listeners = new Set<() => void>();
   const shown = new Map<string, Turn>();
@@ -574,6 +576,26 @@ export function createChat(name: string, parts: ChatParts): Chat {
     answer: (rid, decision, answers, message) => ask.answer({ session: name, rid, decision, answers, message }),
     dequeue: async id => done(await outbox.removeQueued(name, id)),
     sendQueued: async id => done(await outbox.sendQueued(name, id)),
+  };
+}
+
+function sinceFork(api: ChatApi, from: number): ChatApi {
+  const own = (turns: Turn[]) => turns.filter(turn => (turn.ts ?? 0) >= from);
+  return {
+    ...api,
+    async transcript(session, options) {
+      const reply = await api.transcript(session, options);
+      if (!reply.ok || !reply.data.turns) return reply;
+      const turns = own(reply.data.turns);
+      if (turns.length === reply.data.turns.length) return reply;
+      return { ...reply, data: { ...reply.data, turns, total: turns.length, more: false, past: false } };
+    },
+    async past(session, cursor) {
+      const reply = await api.past(session, cursor);
+      if (!reply.ok) return reply;
+      const turns = own(reply.data.turns);
+      return { ...reply, data: { ...reply.data, turns, more: reply.data.more && turns.length === reply.data.turns.length } };
+    },
   };
 }
 

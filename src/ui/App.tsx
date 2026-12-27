@@ -19,7 +19,9 @@ import { createPairLinks,moveSecrets, type PairLinks, type PendingLink } from '.
 import { createNewChat, disconnect, trackedKv } from '../core/newchat'
 import { createOutbox, createWrite, type Write } from '../core/outbox'
 import { pictureLoader } from '../core/pictures'
+import { createPlans } from '../core/plans'
 import type { PushController, PushStatus } from '../core/push'
+import { createSides } from '../core/side'
 import { iconRenderer } from '../platform/icons'
 import { useLinks as usePhoneLinks } from '../platform/link'
 import { copyText, ports } from '../platform/ports'
@@ -99,6 +101,22 @@ function createStore({ ports: base, media, icons: renderer }: Device) {
     keep: outbox.setDraft,
     onUnpaired: connection.retry,
   })
+  const apiNow = () => createApi(scoped, server ?? { url: '', token: '' })
+  const plans = createPlans({
+    api: {
+      plans: () => apiNow().plans(),
+      plan: (id) => apiNow().plan(id),
+      planAnswer: (id, q, text) => apiNow().planAnswer(id, q, text),
+    },
+    connection,
+    outbox,
+  })
+  const sides = createSides({
+    api: { sideOpen: (session) => apiNow().sideOpen(session) },
+    connection,
+    send: outbox.send,
+    stop: (session) => write('stop', { session }),
+  })
   const attachments = new Map<string, Attachments>()
   const dictations = new Map<string, Dictation>()
   const icons: Icons<Image> = renderer ? createIcons(scoped, (on) => createApi(scoped, on), renderer) : NO_ICONS
@@ -116,14 +134,19 @@ function createStore({ ports: base, media, icons: renderer }: Device) {
     outbox,
     asks,
     newChat,
+    plans,
+    sides,
     use(next: Server) {
       server = next
       chats.clear()
+      plans.clear()
+      sides.clear()
     },
     chatOf(name: string, on: Server) {
       const known = chats.get(name)
       if (known) return known
       const api = createApi(scoped, on)
+      const side = Object.values(connection.state()?.runtime.sides ?? {}).find((one) => one.name === name)
       const chat = createChat(name, {
         ports: scoped,
         api,
@@ -142,6 +165,7 @@ function createStore({ ports: base, media, icons: renderer }: Device) {
           read: (session) => cache.chat<TranscriptPage>(on.url, session),
           write: (session, page, at) => cache.saveChat(on.url, session, page, at),
         },
+        from: side?.at,
       })
       chats.set(name, { chat, api })
       return { chat, api }
@@ -175,6 +199,8 @@ function createStore({ ports: base, media, icons: renderer }: Device) {
       for (const attached of attachments.values()) attached.clear()
       dictations.clear()
       attachments.clear()
+      plans.clear()
+      sides.clear()
     },
   }
 }

@@ -21,7 +21,7 @@ const flush = async () => {
   for (let i = 0; i < 20; i++) await Promise.resolve();
 };
 
-function world({ saved = null as TranscriptPage | null, real = false } = {}) {
+function world({ saved = null as TranscriptPage | null, real = false, from = undefined as number | undefined } = {}) {
   const name = `claude-test-${++chats}`;
   let now = START;
   let phase: Phase = 'active';
@@ -106,6 +106,7 @@ function world({ saved = null as TranscriptPage | null, real = false } = {}) {
       answer: async ({ rid }) => ({ ok: false, reason: 'gone', error: rid }),
     },
     cache: { read: () => (saved ? { at: 5, value: saved } : null), write: () => {} },
+    from,
   });
   const frames: ChatState[] = [];
   const at: number[] = [];
@@ -532,6 +533,30 @@ describe('older turns', () => {
     expect(w.calls.filter(call => call.what === 'past').length).toBe(before + 1);
     expect(w.chat.state()).toMatchObject({ older: 'more' });
     expect(new Set(w.chat.state().turns.map(turn => turn.id)).size).toBe(w.chat.state().turns.length);
+  });
+
+  test('a side chat never shows the turns of its parent', async () => {
+    const at = START - 100_000;
+    const parents = Array.from({ length: 30 }, (_, i) => user(`p${i}`, `Parent ${i}`, at - 50_000 + i));
+    const own = Array.from({ length: 50 }, (_, i) => user(`s${i}`, `Side ${i}`, at + i));
+    const file = [...parents, ...own];
+    const w = await opened(world({ from: at }), [...parents, ...own.slice(0, 2)]);
+    expect(w.chat.state()).toMatchObject({ older: 'none', turns: [{ id: 's0' }, { id: 's1' }] });
+
+    const long = world({ from: at });
+    long.server.past = ({ before }) => {
+      const end = file.findIndex(turn => turn.id === before);
+      return ok({ turns: file.slice(Math.max(0, end - 12), end), more: end > 12, file: '/p/s1.jsonl' });
+    };
+    long.write(file.slice(-40), { total: file.length, more: true });
+    long.chat.open();
+    long.send(snapshot());
+    await long.advance(1_000);
+    expect(long.chat.state().older).toBe('more');
+    await long.chat.older();
+    await long.advance(50);
+    expect(long.chat.state().older).toBe('none');
+    expect(long.chat.state().turns.map(turn => turn.id)).toEqual(own.map(turn => turn.id));
   });
 });
 
