@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { List, ListDataSource, View, type ListDataSourceConfig, type ListItem, type ListRenderers, type ScrollEvent, type ViewDefinitionMap } from 'nitro-ui-renderer'
+import { Keyboard, List, ListDataSource, TapGestureRecognizer, View, type ListDataSourceConfig, type ListItem, type ListRenderers, type ScrollEvent, type ViewDefinitionMap } from 'nitro-ui-renderer'
 import type { Row, RowData, RowKind } from '../core/contract'
 
 export interface ChatListProps {
@@ -41,6 +41,11 @@ export function ChatList({ rows, renderers, onNearTop, following, onFollowingCha
   const [source] = useState(() => new ListDataSource<RowData>(config))
   const [request, setRequest] = useState(0)
   const viewport = useRef<ViewRef>(null)
+  const tap = useMemo(() => {
+    const recognizer = new TapGestureRecognizer()
+    recognizer.onTap = () => void Keyboard.dismiss()
+    return recognizer
+  }, [])
   const end = useRef<ViewRef>(null)
   const latest = useRef({ rows, following, onNearTop, onFollowingChange })
   const idle = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -124,7 +129,7 @@ export function ChatList({ rows, renderers, onNearTop, following, onFollowingCha
     : undefined
 
   return (
-    <View ref={viewport} layout={{ flex: 1 }}>
+    <View ref={viewport} gestureRecognizers={[tap]} layout={{ flex: 1 }}>
       <List dataSource={source} renderers={bound} anchorItem={anchor} estimatedItemSize={ESTIMATED_ROW_HEIGHT} contentPadding={{ top: topInset }} onScroll={onScroll} />
     </View>
   )
