@@ -14,8 +14,17 @@ final class AppDelegate: NitroUIAppDelegate {
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
     registerDevLoader()
+    keepChatsOutOfBackups()
     PushCenter.shared.install()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  private func keepChatsOutOfBackups() {
+    var directory = URL.documentsDirectory.appending(path: "mmkv", directoryHint: .isDirectory)
+    try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    var values = URLResourceValues()
+    values.isExcludedFromBackup = true
+    try? directory.setResourceValues(values)
   }
 
   func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
