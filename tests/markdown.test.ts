@@ -87,6 +87,10 @@ describe('blocksOf', () => {
     expect(only(source, 'image')).toEqual([{ kind: 'image', src: '/tmp/a.png', alt: 'a.png' }])
   })
 
+  test('shows the picture of a labelled link to one', () => {
+    expect(only('Look at [the cover](~/Downloads/cover.png).', 'image')).toEqual([{ kind: 'image', src: '~/Downloads/cover.png', alt: 'cover.png' }])
+  })
+
   test('keeps a long line of paths whole across paragraphs', () => {
     const chunks = only('/x/abc.ts '.repeat(1000), 'para')
     expect(chunks.length).toBeGreaterThan(1)

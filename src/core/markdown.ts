@@ -11,7 +11,7 @@ const PICTURE = /\.(png|jpe?g|gif|webp)$/i
 const PICTURE_PATH = /(?<![\w/.~:#-])~?\/[^\s<>`|*,"'()[\]]+\.(?:png|jpe?g|gif|webp)(?![\w/])/gi
 const FILE = /[^/]\.[A-Za-z0-9]{1,8}(?::\d+){0,2}$/
 const BARE_PATH = /(?<![\w/.~:#-])~?\/[^\s<>`|*,"]+/g
-const ENTITIES: Record<string, string> ={ '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&nbsp;': ' ' }
+const ENTITIES: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&nbsp;': ' ' }
 
 const decode = (s: string): string => s.replace(/&(?:amp|lt|gt|quot|nbsp|#39);/g, m => ENTITIES[m]!)
 
@@ -260,7 +260,7 @@ export function blocksOf(text: string): Block[] {
   const shown = new Set(blocks.flatMap(b => (b.kind === 'image' ? [b.src] : [])))
   return blocks.flatMap(b => {
     const named = written(b)
-      .flatMap(r => (r.link && isWebLink(r.link) ? [] : r.text.match(PICTURE_PATH) ?? []))
+      .flatMap(r => (r.link && isWebLink(r.link) ? [] : r.link && isPicturePath(r.link) ? [r.link] : r.text.match(PICTURE_PATH) ?? []))
       .filter(path => !shown.has(path) && shown.add(path))
     return [b, ...named.map((src): Block => ({ kind: 'image', src, alt: src.split('/').pop()! }))]
   })
