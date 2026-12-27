@@ -45,7 +45,7 @@ sync() {
 # The login keychain is locked over ssh, so signing runs as a launch agent in the logged-in session.
 sign() {
   [ -n "${TEAM_ID:-}" ] || { echo "TEAM_ID is not set in scripts/local.conf" >&2; exit 1; }
-  echo "TEAM_ID=$TEAM_ID" | remote "umask 077 && cat > $DIR/scripts/local.conf && mkdir -p $DIR/build"
+  printf '%s\n' "TEAM_ID=$TEAM_ID" "ASC_KEY_ID=${ASC_KEY_ID:-}" "ASC_ISSUER_ID=${ASC_ISSUER_ID:-}" | remote "umask 077 && cat > $DIR/scripts/local.conf && mkdir -p $DIR/build"
   remote "bash -s -- $DIR $1" <<'JOB'
 set -euo pipefail
 cd "$HOME/$1"

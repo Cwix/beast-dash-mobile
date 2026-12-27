@@ -69,11 +69,17 @@ case "${1:-}" in
 </dict>
 </plist>
 PLIST
+    AUTH=(-allowProvisioningUpdates)
+    [ -z "${ASC_KEY_ID:-}" ] || AUTH+=(
+      -authenticationKeyPath "$HOME/.appstoreconnect/private_keys/AuthKey_$ASC_KEY_ID.p8"
+      -authenticationKeyID "$ASC_KEY_ID"
+      -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+    )
     xcodebuild -exportArchive \
       -archivePath "$ARCHIVE" \
       -exportPath "$WORK/export" \
       -exportOptionsPlist "$WORK/ExportOptions.plist" \
-      -allowProvisioningUpdates
+      "${AUTH[@]}"
     echo "Uploaded build $(value "$APP/Info.plist" CFBundleVersion)"
     ;;
   *)
