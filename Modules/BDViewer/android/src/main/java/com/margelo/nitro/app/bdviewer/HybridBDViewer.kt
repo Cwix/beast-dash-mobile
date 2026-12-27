@@ -20,18 +20,18 @@ class HybridBDViewer : HybridBDViewerSpec() {
         index = index.toInt(),
       )
       main.post {
+        val activity = runCatching { AndroidHost.activity }.getOrNull() ?: return@post
         endAll()
         PictureActivity.session = session
-        val activity = AndroidHost.activity
         activity.startActivity(Intent(activity, PictureActivity::class.java))
       }
     }
 
     override fun playVideo(url: String, headers: Map<String, String>, name: String) {
       main.post {
+        val activity = runCatching { AndroidHost.activity }.getOrNull() ?: return@post
         endAll()
         VideoActivity.source = VideoSource(url, headers, name)
-        val activity = AndroidHost.activity
         activity.startActivity(Intent(activity, VideoActivity::class.java))
       }
     }

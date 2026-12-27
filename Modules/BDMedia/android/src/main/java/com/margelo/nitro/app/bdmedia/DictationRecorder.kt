@@ -60,9 +60,9 @@ internal class DictationRecorder {
     file = null
     focus?.let { audio.abandonAudioFocusRequest(it) }
     focus = null
-    keepAwake(false)
     val complete = runCatching { stopped.stop() }.isSuccess
     stopped.release()
+    keepAwake(false)
     if (!complete) {
       target.delete()
       return null
@@ -76,7 +76,7 @@ internal class DictationRecorder {
   fun level(): Double = (recorder?.maxAmplitude ?: 0) / 32767.0
 
   private fun keepAwake(enabled: Boolean) {
-    val activity = AndroidHost.activity
+    val activity = runCatching { AndroidHost.activity }.getOrNull() ?: return
     activity.runOnUiThread {
       if (enabled) activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
       else activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)

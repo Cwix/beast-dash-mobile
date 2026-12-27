@@ -2,6 +2,8 @@ package com.margelo.nitro.app.bdmedia
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Matrix
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -78,6 +80,11 @@ internal object MediaFiles {
       postRotate(exif.rotationDegrees.toFloat())
     }
     val upright = Bitmap.createBitmap(scaled, 0, 0, scaled.width, scaled.height, matrix, true)
-    destination.outputStream().use { check(upright.compress(Bitmap.CompressFormat.JPEG, QUALITY, it)) }
+    val opaque = Bitmap.createBitmap(upright.width, upright.height, Bitmap.Config.ARGB_8888)
+    Canvas(opaque).apply {
+      drawColor(Color.WHITE)
+      drawBitmap(upright, 0f, 0f, null)
+    }
+    destination.outputStream().use { check(opaque.compress(Bitmap.CompressFormat.JPEG, QUALITY, it)) }
   }
 }
