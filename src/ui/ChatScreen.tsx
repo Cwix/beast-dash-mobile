@@ -9,6 +9,7 @@ import { DEMO_SERVER } from '../core/demo'
 import type { Dictation } from '../core/dictation'
 import { dashboardUrl } from '../core/newchat'
 import type { Outbox, WriteResult } from '../core/outbox'
+import { pictureLoader } from '../core/pictures'
 import { removedRowsOf, rowsOf } from '../core/rows'
 import type { Pickers } from './Attachments'
 import { type Chrome, chromeOf, composerHeight, onComposerHeight } from './chatChrome'
@@ -216,18 +217,7 @@ export function ChatScreen({ name, ports, server, connection, chat, api, outbox,
     }
     const actions: RowActions = {
       copy,
-      async loadImage(path) {
-        const response = await ports.http({ method: 'GET', url: api.imageUrl(path), headers: api.headers() })
-        if (response.status !== 200) throw new Error(`Image failed (HTTP ${response.status})`)
-        const chunks: Uint8Array[] = []
-        for await (const chunk of response.stream()) chunks.push(chunk)
-        const bytes = new Uint8Array(chunks.reduce((total, chunk) => total + chunk.length, 0))
-        chunks.reduce((offset, chunk) => {
-          bytes.set(chunk, offset)
-          return offset + chunk.length
-        }, 0)
-        return bytes.buffer
-      },
+      loadImage: pictureLoader(ports, api, connection),
       async toolDetail(id) {
         const reply = await api.tool(id, { session: name })
         if (!reply.ok) throw new Error(reply.error)
@@ -241,7 +231,7 @@ export function ChatScreen({ name, ports, server, connection, chat, api, outbox,
       renderAsk: (data) => <Ask data={data} asks={askActions} actions={actions} />,
     }
     return rowRenderers(actions)
-  }, [name, ports, server, chat, api, outbox, asks, copy])
+  }, [name, ports, server, connection, chat, api, outbox, asks, copy])
 
   return (
     <KeyboardInset edge>

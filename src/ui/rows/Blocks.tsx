@@ -4,6 +4,7 @@ import { RichText } from 'app-bdtext'
 import { Image, Text, View } from 'nitro-ui-renderer'
 import { ImageLoader } from 'nitro-ui-renderer/hybrids'
 import type { Block, CodeBlock, ImageBlock, Run, TableBlock } from '../../core/contract'
+import { MissingPicture } from '../../core/pictures'
 import type { IconName } from '../icons'
 import { Icon } from '../kit'
 import { openLink, type RowActions } from './actions'
@@ -99,7 +100,7 @@ function Table({ id, block, actions }: { id: string; block: TableBlock; actions:
   )
 }
 
-type PictureLoad = { loader: ImageLoader; state: 'loading' | 'loaded' | 'failed'; watchers: Set<() => void> }
+type PictureLoad = { loader: ImageLoader; state: 'loading' | 'loaded' | 'failed' | 'missing'; watchers: Set<() => void> }
 
 const pictures = new WeakMap<RowActions['loadImage'], Map<string, PictureLoad>>()
 
@@ -118,7 +119,7 @@ function pictureOf(src: string, load: RowActions['loadImage']): PictureLoad {
       return bytes
     },
     (error: Error) => {
-      settle('failed')
+      settle(error instanceof MissingPicture ? 'missing' : 'failed')
       throw error
     },
   ))
@@ -142,6 +143,8 @@ function Picture({ block, actions }: { block: ImageBlock; actions: RowActions })
       picture.watchers.delete(watch)
     }
   }, [picture])
+  const caption = <Text {...type.sub} color={color.dim} numberOfLines={1} ellipsizeMode="tail">{block.alt || block.src}</Text>
+  if (state === 'missing') return caption
   const failed = state === 'failed'
   const retry = () => {
     pictures.get(actions.loadImage)?.delete(block.src)
@@ -168,7 +171,7 @@ function Picture({ block, actions }: { block: ImageBlock; actions: RowActions })
           </View>
         ) : null}
       </View>
-      <Text {...type.sub} color={color.dim} numberOfLines={1} ellipsizeMode="tail">{block.alt || block.src}</Text>
+      {caption}
     </Press>
   )
 }
