@@ -6,7 +6,7 @@ import com.margelo.nitroui.runtime.NitroActivityInitializer
 object PushModule : NitroActivityInitializer {
   override fun onCreate(activity: NitroActivity) {
     NotificationPermission.attach(activity)
-    PushOpened.receive(activity.intent)
-    activity.addOnNewIntentListener { PushOpened.receive(it) }
+    PushOpened.receive(activity, activity.intent)
+    activity.addOnNewIntentListener { PushOpened.receive(activity, it) }
   }
 }

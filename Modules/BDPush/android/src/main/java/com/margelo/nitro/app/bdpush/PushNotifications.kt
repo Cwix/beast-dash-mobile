@@ -6,6 +6,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -97,6 +98,9 @@ internal object PushNotifications {
 
   fun clearAll(context: Context) = manager(context).cancelAll()
 
+  // Not exported, unlike the activity behind it, so another app cannot open a chat.
+  fun openChat(context: Context) = ComponentName(context.packageName, "${context.packageName}.OpenChat")
+
   private fun manager(context: Context) = context.getSystemService(NotificationManager::class.java)
 
   private fun current(context: Context, tag: String) =
@@ -180,7 +184,7 @@ internal object PushNotifications {
 
   private fun openIntent(context: Context, push: PushPayload?): PendingIntent {
     val intent = Intent(ACTION_OPEN)
-      .setComponent(context.packageManager.getLaunchIntentForPackage(context.packageName)?.component)
+      .setComponent(openChat(context))
       .setData(address("open", push, ""))
       .putExtra(EXTRA_PUSH, push?.json ?: "{}")
       .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

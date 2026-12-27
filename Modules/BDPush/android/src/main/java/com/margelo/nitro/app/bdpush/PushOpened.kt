@@ -1,5 +1,6 @@
 package com.margelo.nitro.app.bdpush
 
+import android.content.Context
 import android.content.Intent
 import com.margelo.nitro.core.Callback
 import com.margelo.nitro.core.RuntimeResources
@@ -15,8 +16,8 @@ internal object PushOpened {
   private val listeners = mutableSetOf<Listener>()
   private var opened: String? = null
 
-  fun receive(intent: Intent) {
-    if (intent.action != PushNotifications.ACTION_OPEN) return
+  fun receive(context: Context, intent: Intent) {
+    if (intent.component != PushNotifications.openChat(context)) return
     if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
     val push = intent.getStringExtra(PushNotifications.EXTRA_PUSH) ?: return
     intent.removeExtra(PushNotifications.EXTRA_PUSH)
