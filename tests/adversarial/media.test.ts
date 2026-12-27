@@ -98,7 +98,7 @@ const phoneOf = (r: Rng | null, kv = new Kv(), files = new Map<string, number>()
     level: () => 0.2,
     fileSize: (uri) => files.get(uri) ?? 0,
   };
-  const start = () => createDictation(CHAT, { media: recorder, ports: w.ports, server: () => SERVER, deliver: (one) => { text.push(one); }, replace: () => true });
+  const start = () => createDictation(CHAT, { media: recorder, ports: w.ports, server: () => SERVER, deliver: (one) => { text.push(one); } });
   return { ...w, media, files, text, start };
 };
 

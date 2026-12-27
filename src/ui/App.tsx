@@ -198,12 +198,6 @@ export function createStore({ ports: base, media, icons: renderer }: Device) {
           ports: scoped,
           server: () => server,
           deliver: (text) => outbox.setDraft(home(), [outbox.draft(home()).trimEnd(), text].filter(Boolean).join(' ')),
-          replace: (before, after) => {
-            const draft = outbox.draft(home())
-            if (!draft.includes(before)) return false
-            outbox.setDraft(home(), draft.replace(before, () => after))
-            return true
-          },
         })
       dictations.set(name, known)
       return known

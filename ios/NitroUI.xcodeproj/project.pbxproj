@@ -75,6 +75,7 @@
 			membershipExceptions = (
 				AccessibleView.swift,
 				SpinnerView.swift,
+				WaveView.swift,
 			);
 			target = BDA000013100000000000020 /* BeastTests */;
 		};

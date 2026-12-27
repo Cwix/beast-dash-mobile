@@ -19,13 +19,14 @@ globalThis.cancelAnimationFrame = clearTimeout
 
 const haptic = mock((_: string) => {})
 const dismiss = mock(() => {})
+const blur = mock(() => true)
 
 mock.module('nitro-ui-core', () => ({ Platform: { OS: 'ios' } }))
 mock.module('nitro-ui-glass', () => ({ isLiquidGlassSupported: false, LiquidGlassContainerView: 'View', LiquidGlassView: 'View' }))
 mock.module('nitro-links', () => ({ Linking: {} }))
 mock.module('app-bdtext', () => ({ RichText: 'RichText' }))
 mock.module('app-bdchrome', () => ({
-  Accessible: 'Accessible', Spinner: 'Spinner',
+  Accessible: 'Accessible', Spinner: 'Spinner', Wave: 'Wave',
   BDChrome: { osVersion: () => 26, fontScale: () => 1, reduceMotion: () => false, reduceTransparency: () => false, haptic, caretToEnd: () => {} },
 }))
 mock.module('nitro-ui-renderer/hybrids', () => ({ ImageLoader: class {} }))
@@ -61,7 +62,7 @@ const reconciler = createReconciler({
   clearContainer: (root: Node) => { root.children = [] },
   commitUpdate: (node: Node, _type: string, _before: unknown, props: Node['props']) => { node.props = props },
   finalizeInitialChildren: () => false, getRootHostContext: () => ({}), getChildHostContext: (parent: unknown) => parent,
-  getPublicInstance: (node: Node) => (node.type === 'TextInput' ? { text: '', setText: nothing } : animated),
+  getPublicInstance: (node: Node) => (node.type === 'TextInput' ? { text: '', setText: nothing, blur } : animated),
   prepareForCommit: () => null, resetAfterCommit: nothing, detachDeletedInstance: nothing, preparePortalMount: nothing,
   scheduleTimeout: setTimeout, cancelTimeout: clearTimeout, scheduleMicrotask: queueMicrotask,
   setCurrentUpdatePriority: nothing, getCurrentUpdatePriority: () => 2, resolveUpdatePriority: () => 2,
@@ -135,7 +136,7 @@ function phone({ state: first, waiting = 0, demo = false, draft = '', attached =
   }
   const dash = removed ? { projects: [] } : null
   const sessions = [...(removed ? [] : [{ name: S }]), ...Array.from({ length: waiting }, (_, i) => ({ name: `other-${i}`, claude: { state: 'permission' } }))]
-  const quiet = { phase: 'idle', lang: 'en', startedAt: null, note: null, error: null, canRetry: false, serbian: null }
+  const quiet = { phase: 'idle', startedAt: null, note: null, error: null, canRetry: false }
   const props = {
     name: S, ports: {}, server: { url: 'https://beast.invalid', token: '' }, api: {}, asks: {}, media: {}, copy: calls.copy,
     connection: { subscribe, sessions: () => sessions, state: () => dash, link: () => 'live', retry: calls.retry },
@@ -340,7 +341,7 @@ describe('a side chat that opens while its first message uploads', () => {
       newId: () => `a${++ids}`,
     })
     attachments.add([{ uri: 'file:///a.png', name: 'a.png', size: 1, mime: 'image/png' }])
-    const quiet = { phase: 'idle', lang: 'en', startedAt: null, note: null, error: null, canRetry: false, serbian: null }
+    const quiet = { phase: 'idle', startedAt: null, note: null, error: null, canRetry: false }
     const dictation = { subscribe: () => () => {}, state: () => quiet, interrupt: async () => {}, start: async () => {}, stop: async () => {} }
     const waiting = { send: mock(async (_: string) => item()), stop: async () => {} }
     const side = { send: mock(sideSend), stop: async () => {} }
@@ -455,4 +456,49 @@ test('a list that moves because its height changed keeps following the end', asy
 
 test('the list exists in every state of the chat', () => {
   for (const state of [{ loaded: false, turns: [] }, { turns: [] }, { loaded: false, turns: [], error: 'HTTP 500' }]) expect(phone({ state }).list()).toBeDefined()
+})
+
+test('recording takes the place of the text field and closes the keyboard', async () => {
+  blur.mockClear()
+  const listeners = new Set<() => void>()
+  const calls = { stop: mock(async () => {}), discard: mock(nothing) }
+  const idle = { phase: 'idle', startedAt: null as number | null, note: null, error: null, canRetry: false }
+  let state = idle
+  let level = 0
+  const dictation = {
+    ...calls, state: () => state, level: () => level, start: async () => {}, interrupt: async () => {},
+    subscribe: (fn: () => void) => {
+      listeners.add(fn)
+      return () => void listeners.delete(fn)
+    },
+  }
+  const outbox = { draft: () => '', setDraft: nothing, subscribe: () => nothing }
+  const attachments = { subscribe: () => nothing, waiting: () => false, list: () => none }
+  const none: never[] = []
+  const view = mount(<Composer {...({ session: S, chat: {}, outbox, attachments, dictation, media: {}, working: false } as unknown as ComponentProps<typeof Composer>)} />)
+  const become = (next: Partial<typeof idle>) => {
+    state = { ...idle, ...next }
+    for (const listener of [...listeners]) listener()
+    view.flush()
+  }
+  const wave = () => view.nodes().find(node => node.type === 'Wave')
+  expect(wave()).toBeUndefined()
+  expect(blur).not.toHaveBeenCalled()
+
+  become({ phase: 'recording', startedAt: Date.now() })
+  expect(blur).toHaveBeenCalledTimes(1)
+  expect(view.says('Ready, start talking')).toBe(true)
+  level = 0.8
+  await wait(90)
+  view.flush()
+  expect(wave()!.props.level).toBe(0.8)
+  expect(view.says('Listening')).toBe(true)
+  view.tap('Cancel recording')
+  expect(calls.discard).toHaveBeenCalledTimes(1)
+  view.tap('Done')
+  expect(calls.stop).toHaveBeenCalledTimes(1)
+
+  become({})
+  expect(wave()).toBeUndefined()
+  expect(view.nodes().some(node => node.type === 'TextInput')).toBe(true)
 })

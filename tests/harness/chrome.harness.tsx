@@ -1,4 +1,4 @@
-import { Accessible, BDChrome, Spinner, type AccessibleProps } from 'app-bdchrome'
+import { Accessible, BDChrome, Spinner, Wave, type AccessibleProps } from 'app-bdchrome'
 import { describe, expect, it, render, waitFor } from 'nitro-ui-harness'
 import { LiquidGlassView } from 'nitro-ui-glass'
 import { TapGestureRecognizer, TextInput, View, type TextInputRef, type ViewSpec } from 'nitro-ui-renderer'
@@ -103,6 +103,24 @@ describe('Spinner', () => {
     await rerender(spinner(14, true))
     await rerender(spinner(14, false))
     await rerender(spinner(14, true))
+    await unmount()
+  })
+})
+
+describe('Wave', () => {
+  let wave: ViewSpec | null = null
+
+  const line = (level: number, color = '#56b6f2') => (
+    <View layout={{ width: 300 }}>
+      <Wave color={color} level={level} layout={{ height: 72 }} ref={(view) => { wave = view }} />
+    </View>
+  )
+
+  it('fills the width, takes new levels and goes away', async () => {
+    const { rerender, unmount } = await render(line(0))
+    expect(size(wave)).toEqual({ width: 300, height: 72 })
+    await rerender(line(1, '#ff0000'))
+    expect(size(wave)).toEqual({ width: 300, height: 72 })
     await unmount()
   })
 })

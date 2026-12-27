@@ -96,4 +96,28 @@ final class BDChromeTests: XCTestCase {
         XCTAssertEqual(arc.width, 12 * sin(.pi / 4), accuracy: 0.01)
         XCTAssertEqual(arc.minY, 1, accuracy: 0.01)
     }
+
+    func testWaveMovesOnlyInAWindow() {
+        let view = WaveView(frame: CGRect(x: 0, y: 0, width: 200, height: 60))
+        XCTAssertNil(view.link)
+        window.addSubview(view)
+        XCTAssertNotNil(view.link)
+        view.removeFromSuperview()
+        XCTAssertNil(view.link)
+    }
+
+    func testWaveGrowsWithTheLevelAndStaysInside() throws {
+        let view = WaveView(frame: CGRect(x: 0, y: 0, width: 200, height: 60))
+        view.layoutIfNeeded()
+        let front = try XCTUnwrap(view.layers.last)
+        let quiet = try XCTUnwrap(front.path).boundingBoxOfPath
+        XCTAssertEqual(quiet.width, 200, accuracy: 0.01)
+        XCTAssertLessThan(quiet.height, 6)
+        view.level = 1
+        for _ in 0..<30 { view.advance(by: 1 / 60) }
+        let loud = try XCTUnwrap(front.path).boundingBoxOfPath
+        XCTAssertGreaterThan(loud.height, 35)
+        XCTAssertGreaterThanOrEqual(loud.minY, 0)
+        XCTAssertLessThanOrEqual(loud.maxY, 60)
+    }
 }

@@ -23,7 +23,6 @@ function setup(options: { granted?: boolean; size?: number; stored?: string; war
   let onPhase: (next: Phase) => void = () => {}
   let interrupted: () => void = () => {}
   let recording: string | null = null
-  let box = ''
   let n = 0
 
   const media: Recorder = {
@@ -65,12 +64,6 @@ function setup(options: { granted?: boolean; size?: number; stored?: string; war
     server: () => server,
     deliver: (text) => {
       delivered.push(text)
-      box = text
-    },
-    replace: (before, after) => {
-      if (!box.includes(before)) return false
-      box = box.replace(before, after)
-      return true
     },
     ports: {
       now: () => now,
@@ -129,10 +122,6 @@ function setup(options: { granted?: boolean; size?: number; stored?: string; war
       onPhase(phase)
       await flush()
     },
-    box: () => box,
-    edit: (text: string) => {
-      box = text
-    },
   }
 }
 
@@ -169,12 +158,27 @@ describe('dictation', () => {
     expect(t.requests).toEqual(['POST /api/transcribe/warm', 'GET /api/transcribe', 'GET /api/transcribe'])
   })
 
-  test('sends the chosen language and remembers it', async () => {
+  test('always sends English, also after Serbian was chosen in an older version', async () => {
     const t = setup()
-    t.dictation.setLang('sr')
-    expect(createDictation('claude-demo', t.deps).state().lang).toBe('sr')
-    await record(t)
-    expect(t.uploads[0]!.url).toContain('lang=sr')
+    t.kv.set('vlang.claude-demo', 'sr')
+    const next = createDictation('claude-demo', t.deps)
+    await record({ ...t, dictation: next })
+    expect(t.uploads[0]!.url).toContain('lang=en')
+    await t.uploads[0]!.reply(200, { text: 'dobar dan', hint: 'sr' })
+    expect(t.delivered).toEqual(['dobar dan'])
+    expect(t.files.size).toBe(0)
+  })
+
+  test('discard while recording drops it and the microphone can start again', async () => {
+    const t = setup()
+    await t.dictation.start()
+    t.dictation.discard()
+    expect(t.dictation.state().phase).toBe('idle')
+    await flush()
+    expect(t.files.size).toBe(0)
+    expect(t.uploads.length).toBe(0)
+    await t.dictation.start()
+    expect(t.dictation.state().phase).toBe('recording')
   })
 
   test('under 2000 bytes sends nothing', async () => {
@@ -285,34 +289,6 @@ describe('dictation', () => {
     const t = setup({ granted: false })
     await t.dictation.start()
     expect(t.dictation.state()).toMatchObject({ phase: 'idle', error: 'Microphone not allowed' })
-  })
-
-  test('offers to redo English that sounded Serbian', async () => {
-    const t = setup()
-    await record(t)
-    await t.uploads[0]!.reply(200, { text: 'dobar dan', hint: 'sr' })
-    expect(t.dictation.state().serbian).toBe('dobar dan')
-    expect(t.files.size).toBe(1)
-    const redone = t.dictation.redoAsSerbian()
-    await flush()
-    expect(t.uploads[1]!.url).toContain('lang=sr')
-    await t.uploads[1]!.reply(200, { text: 'Dobar dan.' })
-    await redone
-    expect(t.box()).toBe('Dobar dan.')
-    expect(t.files.size).toBe(0)
-  })
-
-  test('a redo leaves a text that was changed', async () => {
-    const t = setup()
-    await record(t)
-    await t.uploads[0]!.reply(200, { text: 'dobar dan', hint: 'sr' })
-    t.edit('something else')
-    const redone = t.dictation.redoAsSerbian()
-    await flush()
-    await t.uploads[1]!.reply(200, { text: 'Dobar dan.' })
-    await redone
-    expect(t.box()).toBe('something else')
-    expect(t.dictation.state().error).toBe('The text was already changed, so it was left as it is')
   })
 
   test('the level follows the web meter', () => {

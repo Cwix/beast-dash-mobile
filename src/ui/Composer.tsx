@@ -7,7 +7,7 @@ import type { Dictation } from '../core/dictation'
 import type { Outbox } from '../core/outbox'
 import { AttachButton, AttachmentStrip, type Pickers } from './Attachments'
 import { canSend, ComposerHeight } from './chatChrome'
-import { DictationBar, MicButton } from './Dictation'
+import { DictationBar, MicButton, useListening, VoicePanel } from './Dictation'
 import type { IconName } from './icons'
 import { Appear, Float, Icon } from './kit'
 import { Press } from './rows/parts'
@@ -78,6 +78,7 @@ export function Composer({ session, chat, outbox, attachments, dictation, media,
   const attached = useSyncExternalStore(attachments.subscribe, attachments.list).length
   const hasText = useSyncExternalStore(outbox.subscribe, () => canSend(outbox.draft(session), 0))
   const ready = hasText || attached > 0
+  const listening = useListening(dictation)
   const latest = useRef({ session, chat })
   latest.current = { session, chat }
 
@@ -95,6 +96,10 @@ export function Composer({ session, chat, outbox, attachments, dictation, media,
     show()
     return unsubscribe
   }, [input, outbox, session])
+
+  useLayoutEffect(() => {
+    if (listening) input.current?.blur()
+  }, [input, listening])
 
   const deliver = async (message: string, mode: SendMode) => {
     const from = latest.current
@@ -154,7 +159,8 @@ export function Composer({ session, chat, outbox, attachments, dictation, media,
         <Float shape="composer" layout={{ padding: (PILL_HEIGHT - TOUCH) / 2 }}>
           <DictationBar dictation={dictation} />
           <AttachmentStrip attachments={attachments} />
-          <View layout={{ flexDirection: 'row', alignItems: 'flex-end' }}>
+          {listening && <VoicePanel dictation={dictation} />}
+          <View style={{ opacity: listening ? 0 : 1 }} layout={{ flexDirection: 'row', alignItems: 'flex-end', height: listening ? 0 : undefined, overflow: listening ? 'hidden' : undefined }}>
             {!demo && <AttachButton attachments={attachments} media={media} />}
             <TextInput
               ref={input}
