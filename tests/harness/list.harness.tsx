@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { RichText } from 'app-bdtext'
 import { describe, expect, it, render, waitFor } from 'nitro-ui-harness'
 import { Keyboard, TextInput, useKeyboardInset, View, type ListRenderers, type TextInputRef, type ViewDefinitionMap } from 'nitro-ui-renderer'
@@ -61,6 +61,7 @@ function Chat() {
   const [, setVersion] = useState(0)
   chat.keyboard = useKeyboardInset()
   chat.update = () => setVersion((version) => version + 1)
+  useEffect(() => () => { Keyboard.dismiss() }, [])
   return (
     <KeyboardInset>
       <View ref={hold('list')} layout={{ flex: 1 }}>
@@ -178,4 +179,14 @@ describe('the list with a keyboard', () => {
       expect(chat.following).toBe(true)
     }, TIMEOUT)
   }
+
+  it('closes with the keyboard still open', async () => {
+    await open(true)
+    chat.rows = [...paras('p', 3000), card, end]
+    chat.update()
+    await wait(500)
+    await openKeyboard(inputs.composer!)
+    await render(<View />)
+    await wait(1000)
+  }, TIMEOUT)
 })
