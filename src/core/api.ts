@@ -61,6 +61,7 @@ export interface Api {
   pushIosUnsubscribe(token: string): Promise<Reply<PushReply>>;
   fileUrl(path: string): string;
   imageUrl(path: string): string;
+  iconUrl(icon: string): string;
   headers(): Record<string, string>;
 }
 
@@ -142,6 +143,7 @@ export function createApi(ports: Pick<Ports, 'http' | 'after'>, server: Pick<Ser
     pushIosUnsubscribe: token => post('push-ios-unsubscribe', { token }),
     fileUrl: path => address('file', { p: path }),
     imageUrl: path => address('locate-file', { p: path, image: 1 }),
+    iconUrl: icon => `${root}${icon}`,
     headers,
   };
 }

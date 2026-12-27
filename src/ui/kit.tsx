@@ -1,4 +1,4 @@
-import { Children, createContext, isValidElement, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
+import { Children, createContext, isValidElement, useContext, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from 'react'
 import { Accessible, BDChrome, Spinner } from 'app-bdchrome'
 import { RichText } from 'app-bdtext'
 import { Platform } from 'nitro-ui-core'
@@ -7,8 +7,10 @@ import {
   AnimationCurve, GestureRecognizerState, Image, LongPressGestureRecognizer, TapGestureRecognizer, Text, TextInput, useKeyboardInset, useSafeAreaInsets, useViewSize, View,
   type TextInputRef, type ViewProps, type ViewRef, type ViewSpec,
 } from 'nitro-ui-renderer'
+import type { Image as Picture } from 'nitro-ui-renderer/hybrids'
 import mark from '../assets/mark.png'
 import type { Link, Project } from '../core/contract'
+import { iconOf, NO_ICONS, type Icons } from '../core/icons'
 import { icons, type IconName } from './icons'
 import { Press } from './rows/parts'
 import { color, MONO_ADVANCE, motion, orgColor, radius, space, stateColor, techGlyph, textScale, TOUCH, type, weight } from './rows/tokens'
@@ -170,14 +172,24 @@ export function IconButton({ icon, label, onPress, disabled }: { icon: IconName;
 
 const avatarSizes = { 36: { corner: 10, glyph: 13 }, 32: { corner: 9, glyph: 12 }, 28: { corner: 8, glyph: 11 } }
 
+export const IconsContext = createContext<Icons<Picture>>(NO_ICONS)
+
 export function Avatar({ project, size, state, live }: { project: Project | null | undefined; size: 36 | 32 | 28; state?: { word: string; tint: string }; live: boolean }) {
+  const store = useContext(IconsContext)
+  const url = iconOf(project) ?? undefined
+  const image = useSyncExternalStore(store.subscribe, () => store.get(url))
   const tint = live ? orgColor(project?.org) : color.dim
   const { corner, glyph } = avatarSizes[size]
+  const side = project?.icon ? size - 4 : Math.round(size * 0.56)
   const needsYou = live && (state?.tint === stateColor.permission || state?.tint === stateColor.needsYou)
   return (
     <View layout={{ width: size, height: size }}>
-      <View style={{ background: mix(tint, color.bg, 0.18), cornerRadius: corner }} layout={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
-        <Text fontSize={glyph} fontWeight={weight('bold')} color={tint}>{techGlyph(project)}</Text>
+      <View style={{ background: mix(tint, color.bg, image ? 0.1 : 0.18), cornerRadius: corner, opacity: image && !live ? 0.45 : 1 }} layout={{ width: size, height: size, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
+        {image ? (
+          <Image image={image} recyclingKey={url} resizeMode="contain" style={{ cornerRadius: project?.icon ? corner - 2 : 0 }} layout={{ width: side, height: side }} />
+        ) : (
+          <Text fontSize={glyph} fontWeight={weight('bold')} color={tint}>{techGlyph(project)}</Text>
+        )}
       </View>
       {state && (
         <View style={{ background: needsYou ? color.surface3 : color.surface, cornerRadius: radius.pill }} layout={{ position: 'absolute', right: -5, bottom: -5, width: 16, height: 16, alignItems: 'center', justifyContent: 'center' }}>

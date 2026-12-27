@@ -528,6 +528,12 @@ function sendImage(res, p) {
   sendFile(res, path.join(FIXTURES, 'images'), path.basename(p));
 }
 
+function sendIcon(res, id) {
+  const root = path.join(FIXTURES, 'icons'), file = fs.readdirSync(root).find(name => path.parse(name).name === id);
+  if (!file) return json(res, 404, { error: 'not found' });
+  sendFile(res, root, file);
+}
+
 function post(req, res, route, q) {
   const chunks = [], upload = UPLOADS[route];
   let size = 0;
@@ -582,6 +588,7 @@ function foreign({ headers }) {
 function handle(req, res) {
   const url = new URL(req.url, 'http://localhost'), { pathname, searchParams: q } = url;
   if (Object.hasOwn(SWITCHES, pathname)) return json(res, 200, SWITCHES[pathname](q) || { ok: true });
+  if (pathname.startsWith('/icons/')) return sendFile(res, path.join(FIXTURES, 'icons'), path.basename(pathname));
   if (!pathname.startsWith('/api/')) return sendFile(res, PUBLIC, decodeURIComponent(pathname === '/' ? '/index.html' : pathname));
   if (foreign(req)) return json(res, 403, { error: 'cross-origin request refused' });
   if (!allowed(req, pathname)) return json(res, 401, { error: 'This device is not paired', pair: true });
@@ -594,6 +601,7 @@ function read(req, res, url) {
   if (pathname === '/api/pair') return json(res, 200, { mode: OPEN ? 'off' : 'on', paired: !OPEN && allowed(req) });
   if (pathname === '/api/events') return events(req, res);
   if (pathname.startsWith('/api/hl-live/')) return liveStream(req, res, decodeURIComponent(pathname.slice(13)));
+  if (pathname.startsWith('/api/icon/')) return sendIcon(res, decodeURIComponent(pathname.slice(10)));
   if (pathname === '/api/file' && q.has('p')) return sendUpload(res, q.get('p'), 'missing');
   if (pathname === '/api/locate-file' && q.get('image') === '1') return sendImage(res, q.get('p') || '');
   json(res, ...get(url));

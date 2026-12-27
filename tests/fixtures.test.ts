@@ -140,6 +140,15 @@ describe('fixture server', () => {
     expect(good(await api.version())).toEqual({ v: 'fixtures', deviceCache: false });
   });
 
+  test('two projects have an icon behind the token, the others none', async () => {
+    const icons = good(await api.state()).projects.flatMap(project => (project.icon ? [project.icon] : []));
+    expect(icons).toEqual(['/api/icon/atlas--atlas-api?v=1', '/api/icon/atlas--atlas-shop?v=1']);
+    const answers = await Promise.all(icons.map(icon => fetch(api.iconUrl(icon), { headers: api.headers() })));
+    expect(answers.map(answer => answer.headers.get('content-type'))).toEqual(['image/png', 'image/svg+xml']);
+    expect((await fetch(api.iconUrl(icons[0]!))).status).toBe(401);
+    expect((await fetch(api.iconUrl('/api/icon/tide-table'), { headers: api.headers() })).status).toBe(404);
+  });
+
   test('_hang leaves the streams open and silent, a new one works', async () => {
     const events = await open(api.events);
     await events.wait('state');

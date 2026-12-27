@@ -28,8 +28,8 @@
     }
   },
   "projects": [
-    { "id": "atlas--atlas-api", "name": "atlas-api", "dirName": "atlas-api", "path": "/home/demo/dev/atlas/atlas-api", "org": "atlas", "primary": "backend", "framework": "nest", "tech": "nest" },
-    { "id": "atlas--atlas-shop", "name": "atlas-shop", "dirName": "atlas-shop", "path": "/home/demo/dev/atlas/atlas-shop", "org": "atlas", "framework": "next", "tech": "next", "worktreePaths": ["/home/demo/dev/atlas/atlas-shop-wt-search"] },
+    { "id": "atlas--atlas-api", "name": "atlas-api", "dirName": "atlas-api", "path": "/home/demo/dev/atlas/atlas-api", "org": "atlas", "primary": "backend", "framework": "nest", "tech": "nest", "icon": "/api/icon/atlas--atlas-api?v=1" },
+    { "id": "atlas--atlas-shop", "name": "atlas-shop", "dirName": "atlas-shop", "path": "/home/demo/dev/atlas/atlas-shop", "org": "atlas", "framework": "next", "tech": "next", "worktreePaths": ["/home/demo/dev/atlas/atlas-shop-wt-search"], "icon": "/api/icon/atlas--atlas-shop?v=1" },
     { "id": "northwind--northwind-app", "name": "northwind-app", "dirName": "northwind-app", "path": "/home/demo/dev/northwind/northwind-app", "org": "northwind", "primary": "mobile", "framework": "expo", "tech": "expo" },
     { "id": "northwind--northwind-docs", "name": "northwind-docs", "dirName": "northwind-docs", "path": "/home/demo/dev/northwind/northwind-docs", "org": "northwind", "framework": "vite", "tech": "vite" },
     { "id": "tide-table", "name": "tide-table", "dirName": "tide-table", "path": "/home/demo/dev/tide-table", "stack": "python", "primary": "backend", "framework": "flask", "tech": "flask" }

@@ -6,6 +6,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import com.margelo.nitro.core.ArrayBuffer
 import com.margelo.nitro.core.Callback
 import com.margelo.nitro.core.Promise
 import com.margelo.nitro.core.callAndForget
@@ -84,6 +85,15 @@ class HybridBDMedia : HybridBDMediaSpec() {
 
   override fun discard(uri: String) {
     MediaFiles.discard(uri)
+  }
+
+  override fun renderIcon(data: ArrayBuffer, svg: Boolean, size: Double): Promise<ArrayBuffer> {
+    val bytes = if (data.size in 1..IconRenderer.MAX_BYTES) data.toByteArray() else null
+    return Promise.async {
+      requireNotNull(bytes) { "The icon is empty or too large" }
+      require(size >= 1 && size <= IconRenderer.MAX_SIDE) { "The icon size is not valid" }
+      ArrayBuffer.copy(IconRenderer.png(bytes, svg, size.toInt()))
+    }
   }
 
   companion object : HybridBDMediaSpec.Companion {

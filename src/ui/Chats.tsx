@@ -6,6 +6,7 @@ import { commandOf } from '../core/ask'
 import type { Connection, Link, PendingRequest, Project, Server, Session } from '../core/contract'
 import { DEMO_SERVER } from '../core/demo'
 import { dashboardUrl } from '../core/newchat'
+import { iconOf } from '../core/icons'
 import { Avatar, Banner, BottomFade, DemoMark, IconButton, LiveCapsule, NextCapsule, PillButton, SectionLabel, Tag, TITLE_INSET, TopItems, useRowFill } from './kit'
 import { listOrder, needsYou, nextWaiting, stateOf, type ChatInfo } from './next'
 import { openLink } from './rows/actions'
@@ -58,6 +59,7 @@ type ChatData = {
   age: string
   glyph: string
   org: string
+  icon: string
   project: Project | null
   live: boolean
   need: boolean
@@ -126,6 +128,7 @@ export function chatItems({ sessions, projects, loaded, link, savedAt, now, open
         age: ageText(claude.status?.since ?? claude.since, live ? now : savedAt ?? now),
         glyph: techGlyph(project),
         org,
+        icon: iconOf(project) ?? '',
         project,
         live,
         need: needsYou(claude),

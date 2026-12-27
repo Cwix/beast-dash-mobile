@@ -3,6 +3,7 @@ import { BDMedia } from 'app-bdmedia'
 import { createNavigationContainerRef, type NavigationContainerRefWithCurrent } from '@react-navigation/core'
 import { createStackNavigator, NavigationContainer, useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { useKeyboardInset, View } from 'nitro-ui-renderer'
+import type { Image } from 'nitro-ui-renderer/hybrids'
 import { createApi, type Api } from '../core/api'
 import { asksOf, createAsks } from '../core/ask'
 import { createAttachments, type Attachments } from '../core/attachments'
@@ -12,10 +13,12 @@ import { createConnection } from '../core/connection'
 import type { Chat as ChatModel, Ports, Server, TranscriptPage } from '../core/contract'
 import { createDemo } from '../core/demo'
 import { createDictation, type Dictation, type Recorder } from '../core/dictation'
-import { createPairLinks, moveSecrets, type PairLinks, type PendingLink } from '../core/link'
+import { createIcons, NO_ICONS, type IconRenderer, type Icons } from '../core/icons'
+import { createPairLinks,moveSecrets, type PairLinks, type PendingLink } from '../core/link'
 import { createNewChat, disconnect, trackedKv } from '../core/newchat'
 import { createOutbox, createWrite, type Write } from '../core/outbox'
 import type { PushController, PushStatus } from '../core/push'
+import { iconRenderer } from '../platform/icons'
 import { useLinks as usePhoneLinks } from '../platform/link'
 import { copyText, ports } from '../platform/ports'
 import { push, usePush, type PushScreen } from '../platform/push'
@@ -25,6 +28,7 @@ import { Chats } from './Chats'
 import { ChatScreen } from './ChatScreen'
 import { Connect, PairQuestion } from './Connect'
 import { KeyboardInset } from './KeyboardInset'
+import { IconsContext } from './kit'
 import { NewChat } from './NewChat'
 import { Settings } from './Settings'
 import { color, radius, space } from './theme'
@@ -43,12 +47,13 @@ export type Routes = {
 export type Device = {
   ports: Ports
   media: Recorder & Pickers
+  icons?: IconRenderer<Image>
   copy: (text: string) => void
   push: PushController
   usePush: (screen: PushScreen) => void
 }
 
-const phone: Device = { ports, media: new BDMedia(), copy: copyText, push, usePush }
+const phone: Device = { ports, media: new BDMedia(), icons: iconRenderer(), copy: copyText, push, usePush }
 
 const pushOff: PushStatus = { state: 'off', message: '' }
 const demoPush: PushController = {
@@ -65,7 +70,7 @@ const demoPush: PushController = {
 
 const Stack = createStackNavigator<Routes>()
 
-function createStore({ ports: base, media }: Device) {
+function createStore({ ports: base, media, icons: renderer }: Device) {
   const kv = trackedKv(base.kv)
   const scoped = { ...base, kv }
   const connection = createConnection(scoped)
@@ -91,11 +96,17 @@ function createStore({ ports: base, media }: Device) {
   })
   const attachments = new Map<string, Attachments>()
   const dictations = new Map<string, Dictation>()
+  const icons: Icons<Image> = renderer ? createIcons(scoped, (on) => createApi(scoped, on), renderer) : NO_ICONS
+  connection.subscribe(() => {
+    const state = connection.state()
+    if (server && state) icons.sync(server, state.projects ?? [], connection.link() === 'live')
+  })
 
   return {
     kv,
     ports: scoped,
     connection,
+    icons,
     write,
     outbox,
     asks,
@@ -397,41 +408,43 @@ function Root({ device, links, navigation, onDisconnected, onDemo, onLeaveDemo }
   }
 
   return (
-    <NavigationContainer
-      key={server.deviceId}
-      ref={container}
-      onReady={() => {
-        setMounted(true)
-        asking.current = false
-        track()
-      }}
-      onStateChange={track}
-    >
-      <Stack.Navigator screenOptions={{ headerShown: false }}>
-        <Stack.Screen name="Chats">
-          {() => <ChatsRoute {...screen} />}
-        </Stack.Screen>
-        <Stack.Screen name="Chat">
-          {({ route }) => <ChatRoute key={route.params.name} {...screen} name={route.params.name} />}
-        </Stack.Screen>
-        <Stack.Screen name="Menu" options={{ presentation: 'modal', sheetAllowedDetents: [0.5, 1], sheetGrabberVisible: true, sheetCornerRadius: radius.sheet }}>
-          {({ route }) => <MenuRoute {...screen} name={route.params.name} />}
-        </Stack.Screen>
-        <Stack.Screen name="NewChat">
-          {() => <NewChatRoute {...screen} />}
-        </Stack.Screen>
-        <Stack.Screen name="Settings">
-          {() => (
-            <KeyboardInset edge keyboard={false}>
-              <Settings server={server} connection={store.connection} appVersion={APP_VERSION} push={device.push} disconnect={forget} onLeaveDemo={leaveDemo} />
-            </KeyboardInset>
-          )}
-        </Stack.Screen>
-        <Stack.Screen name="Pair" options={{ presentation: 'modal', sheetAllowedDetents: [1], sheetGrabberVisible: true, sheetCornerRadius: radius.sheet }}>
-          {() => pairLink && <PairRoute key={pairLink.id} {...screen} links={links} link={pairLink} onPaired={move} />}
-        </Stack.Screen>
-      </Stack.Navigator>
-    </NavigationContainer>
+    <IconsContext.Provider value={store.icons}>
+      <NavigationContainer
+        key={server.deviceId}
+        ref={container}
+        onReady={() => {
+          setMounted(true)
+          asking.current = false
+          track()
+        }}
+        onStateChange={track}
+      >
+        <Stack.Navigator screenOptions={{ headerShown: false }}>
+          <Stack.Screen name="Chats">
+            {() => <ChatsRoute {...screen} />}
+          </Stack.Screen>
+          <Stack.Screen name="Chat">
+            {({ route }) => <ChatRoute key={route.params.name} {...screen} name={route.params.name} />}
+          </Stack.Screen>
+          <Stack.Screen name="Menu" options={{ presentation: 'modal', sheetAllowedDetents: [0.5, 1], sheetGrabberVisible: true, sheetCornerRadius: radius.sheet }}>
+            {({ route }) => <MenuRoute {...screen} name={route.params.name} />}
+          </Stack.Screen>
+          <Stack.Screen name="NewChat">
+            {() => <NewChatRoute {...screen} />}
+          </Stack.Screen>
+          <Stack.Screen name="Settings">
+            {() => (
+              <KeyboardInset edge keyboard={false}>
+                <Settings server={server} connection={store.connection} appVersion={APP_VERSION} push={device.push} disconnect={forget} onLeaveDemo={leaveDemo} />
+              </KeyboardInset>
+            )}
+          </Stack.Screen>
+          <Stack.Screen name="Pair" options={{ presentation: 'modal', sheetAllowedDetents: [1], sheetGrabberVisible: true, sheetCornerRadius: radius.sheet }}>
+            {() => pairLink && <PairRoute key={pairLink.id} {...screen} links={links} link={pairLink} onPaired={move} />}
+          </Stack.Screen>
+        </Stack.Navigator>
+      </NavigationContainer>
+    </IconsContext.Provider>
   )
 }
 

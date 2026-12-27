@@ -59,6 +59,16 @@ final class HybridBDMedia: HybridBDMediaSpec {
     return MediaFiles.size(try MediaFiles.url(uri))
   }
 
+  func renderIcon(data: ArrayBuffer, svg: Bool, size: Double) throws -> any Promise<ArrayBuffer> {
+    let bytes = data.size > 0 && data.size <= IconRenderer.maxBytes ? data.toData(copyIfNeeded: true) : nil
+    return .async {
+      guard let bytes else { throw RuntimeError("The icon is empty or too large") }
+      guard size >= 1, size <= Double(IconRenderer.maxSide) else { throw RuntimeError("The icon size is not valid") }
+      let png = try await IconRenderer.png(bytes, svg: svg, side: Int(size))
+      return try ArrayBuffer.copy(data: png)
+    }
+  }
+
   func discard(uri: String) throws {
     MediaFiles.discard(try MediaFiles.url(uri))
   }

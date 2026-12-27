@@ -33,4 +33,6 @@ export declare class BDMedia extends HybridObject {
 
   fileSize(uri: string): number
   discard(uri: string): void
+
+  renderIcon(data: ArrayBuffer, svg: boolean, size: number): Promise<ArrayBuffer>
 }
