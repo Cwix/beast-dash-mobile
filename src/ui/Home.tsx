@@ -9,7 +9,6 @@ import { BottomFade, DemoMark, Float, Icon, IconButton, LiveCapsule, NextCapsule
 import type { IconName } from './icons'
 import { nextWaiting } from './next'
 import { Overview, OverviewShown } from './Overview'
-import { Plans } from './Plans'
 import { Press } from './rows/parts'
 import { weight } from './rows/tokens'
 import { color, radius, space, type } from './theme'
@@ -20,14 +19,13 @@ const TAB_KEY = 'home.tab'
 const tabs = [
   { key: 'overview', label: 'Overview', icon: 'gauge' },
   { key: 'chats', label: 'Chats', icon: 'chat' },
-  { key: 'plans', label: 'Plans', icon: 'plan' },
 ] as const
 
 export type HomeTab = (typeof tabs)[number]['key']
 
-function TabItem({ label, icon, selected, count, spoken, onPress }: { label: string; icon: IconName; selected: boolean; count: number; spoken: string; onPress: () => void }) {
+function TabItem({ label, icon, selected, count, onPress }: { label: string; icon: IconName; selected: boolean; count: number; onPress: () => void }) {
   return (
-    <Accessible label={count > 0 ? `${label}, ${count} ${spoken}` : label} role="button" selected={selected} ripple={color.ripple} style={{ cornerRadius: radius.pill }}>
+    <Accessible label={count > 0 ? `${label}, ${count} waiting` : label} role="button" selected={selected} ripple={color.ripple} style={{ cornerRadius: radius.pill }}>
       <Press
         onTap={onPress}
         style={{ background: selected ? color.panel2 : undefined, cornerRadius: radius.pill }}
@@ -65,7 +63,6 @@ export function Home({ connection, plans, kv, server, onOpen, onNewChat, onSetti
   const sessions = useSyncExternalStore(connection.subscribe, connection.sessions)
   const link = useSyncExternalStore(connection.subscribe, connection.link)
   const savedAt = useSyncExternalStore(connection.subscribe, connection.savedAt)
-  const list = useSyncExternalStore(plans.subscribe, plans.list)
   const [tab, setTab] = useState<HomeTab>(() => tabs.find((one) => one.key === kv.get(TAB_KEY))?.key ?? 'overview')
   const [seen, setSeen] = useState<ReadonlySet<HomeTab>>(() => new Set([tab]))
 
@@ -80,8 +77,7 @@ export function Home({ connection, plans, kv, server, onOpen, onNewChat, onSetti
   }, [tab])
 
   const waiting = nextWaiting(sessions, state?.projects ?? [])
-  const questions = list?.reduce((sum, plan) => sum + plan.waiting.length, 0) ?? 0
-  const counts: Record<HomeTab, number> = { overview: 0, chats: link === 'live' ? waiting.count : 0, plans: questions }
+  const counts: Record<HomeTab, number> = { overview: 0, chats: link === 'live' ? waiting.count : 0 }
 
   const content: Record<HomeTab, () => ReactNode> = {
     overview: () => (
@@ -90,7 +86,6 @@ export function Home({ connection, plans, kv, server, onOpen, onNewChat, onSetti
       </OverviewShown.Provider>
     ),
     chats: () => <Chats connection={connection} server={server} onOpen={onOpen} />,
-    plans: () => <Plans connection={connection} plans={plans} server={server} onOpen={onPlan} />,
   }
 
   return (
@@ -128,7 +123,6 @@ export function Home({ connection, plans, kv, server, onOpen, onNewChat, onSetti
               icon={one.icon}
               selected={one.key === tab}
               count={counts[one.key]}
-              spoken={one.key === 'plans' ? (counts.plans === 1 ? 'open question' : 'open questions') : 'waiting'}
               onPress={() => {
                 BDChrome.haptic('light')
                 show(one.key)

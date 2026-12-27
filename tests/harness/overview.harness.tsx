@@ -124,13 +124,13 @@ const overview = (seen: Connection, shown: boolean) => (
 )
 
 describe('overview', () => {
-  it('puts the machine, the chats, the plans and the limits in order', () => {
+  it('puts the machine, the chats, the limits and the plans in order', () => {
     const items = itemsNow()
     const types = items.map((item) => item.type)
     expect(types.slice(0, 3)).toEqual(['title', 'tiles', 'meters'])
     expect(types.indexOf('counts')).toBeLessThan(types.indexOf('all'))
-    expect(types.indexOf('all')).toBeLessThan(types.indexOf('plan'))
-    expect(types.indexOf('plan')).toBeLessThan(types.indexOf('account'))
+    expect(types.indexOf('all')).toBeLessThan(types.indexOf('account'))
+    expect(types.lastIndexOf('account')).toBeLessThan(types.indexOf('plan'))
     expect(types.filter((type) => type === 'account')).toHaveLength(2)
     expect(items.filter((item) => item.type === 'plan').map((item) => item.key)).toEqual(['plan:northwind-app/offline-orders', 'plan:atlas-api/webhooks'])
   })
@@ -173,7 +173,7 @@ describe('overview', () => {
     expect(hidden.drawn()).toBe(settled)
   }, 30000)
 
-  it('opens first, and Android back goes to it from the other tabs', async () => {
+  it('opens first, and Android back goes to it from the chats', async () => {
     ports.kv.remove('home.tab')
     const navigation = createNavigationContainerRef<Routes>()
     const backOf = () => (navigation.getCurrentOptions() as { onAndroidBackPress?: () => void } | undefined)?.onAndroidBackPress
@@ -182,7 +182,7 @@ describe('overview', () => {
     expect(backOf()).toBeUndefined()
     await first.unmount()
 
-    ports.kv.set('home.tab', 'plans')
+    ports.kv.set('home.tab', 'chats')
     await render(<App device={device} navigation={navigation} />)
     await waitFor(() => expect(backOf()).toBeDefined())
     backOf()!()

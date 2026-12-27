@@ -17,6 +17,7 @@ import { color, radius, space, stateColor, type } from './theme'
 
 const BOTTOM_INSET = 150
 const WORKING_SHOWN = 5
+const PLANS_SHOWN = 3
 const TILE_HEIGHT = 74
 const NUMBER = 34
 const DIM = 0.5
@@ -128,17 +129,18 @@ export function overviewItems({ connection, link, state, sessions, savedAt, plan
   rows('working', working.slice(0, WORKING_SHOWN))
   items.push({ type: 'all', key: 'all', data: { open: openAll } })
 
-  const running = plans?.filter(isRunning) ?? []
-  const shown = [...running, ...(plans?.filter((plan) => !isRunning(plan) && plan.waiting.length > 0) ?? [])]
-  const failed = plans === null && live ? plansError : null
-  if (shown.length > 0 || failed) items.push({ type: 'section', key: 'section:plans', data: { title: 'Plans' } })
-  if (failed) items.push({ type: 'notice', key: 'plans-error', data: { words: failed } })
-  shown.forEach((plan, i) => items.push({ type: 'plan', key: `plan:${plan.id}`, data: planData(plan, { open: openPlan, first: i === 0, last: i === shown.length - 1 }) }))
-
   const order = state?.host.accounts ?? []
   const limits = Object.entries(state?.claude.limits ?? {}).sort(([a], [b]) => order.indexOf(a) - order.indexOf(b))
   if (limits.length > 0) items.push({ type: 'section', key: 'section:limits', data: { title: 'Limits' } })
   for (const [account, one] of limits) items.push({ type: 'account', key: `account:${account}`, data: accountData(account, one, state!, live, now) })
+
+  const asking = plans?.filter((plan) => plan.waiting.length > 0) ?? []
+  const running = plans?.filter((plan) => isRunning(plan) && plan.waiting.length === 0) ?? []
+  const shown = [...asking, ...running.slice(0, PLANS_SHOWN)]
+  const failed = plans === null && live ? plansError : null
+  if (shown.length > 0 || failed) items.push({ type: 'section', key: 'section:plans', data: { title: 'Plans' } })
+  if (failed) items.push({ type: 'notice', key: 'plans-error', data: { words: failed } })
+  shown.forEach((plan, i) => items.push({ type: 'plan', key: `plan:${plan.id}`, data: planData(plan, { open: openPlan, first: i === 0, last: i === shown.length - 1 }) }))
   return items
 }
 
