@@ -97,11 +97,12 @@ describe('chat list items', () => {
   })
 
   test('an outdated link has a banner with the browser, an unpaired one only retries', () => {
-    const outdated = build({ link: 'app-too-old' })[0]!
-    const unpaired = build({ link: 'unpaired' })[0]!
+    const outdated = build({ link: 'app-too-old' })[1]!
+    const unpaired = build({ link: 'unpaired' })[1]!
     expect(outdated.type === 'banner' && [outdated.data.words, typeof outdated.data.browser]).toEqual(['Update the app', 'function'])
     expect(unpaired.type === 'banner' && [unpaired.data.words, unpaired.data.browser]).toEqual(['Not paired', undefined])
-    expect(build({ link: 'offline' })[0]!.type).toBe('title')
+    expect(build({ link: 'app-too-old' })[0]!.type).toBe('title')
+    expect(build({ link: 'offline' }).some((item) => item.type === 'banner')).toBe(false)
   })
 
   test('an empty list knows whether the server has answered', () => {

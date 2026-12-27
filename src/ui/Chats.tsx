@@ -135,8 +135,8 @@ export function chatItems({ sessions, projects, loaded, link, savedAt, now, open
   const chats = listOrder(sessions, projects).map((session) => ({ session, org: projects.find((p) => p.id === session.project)?.org ?? '' }))
   const items: ListItem<Items>[] = []
   const banner = bannerOf(link, retry, browser)
-  if (banner) items.push({ type: 'banner', key: 'banner', data: banner })
   items.push({ type: 'title', key: 'title', data: {} })
+  if (banner) items.push({ type: 'banner', key: 'banner', data: banner })
   if (chats.length === 0) items.push({ type: 'empty', key: 'empty', data: { loaded } })
   chats.forEach(({ session, org }, i) => {
     const first = chats[i - 1]?.org !== org

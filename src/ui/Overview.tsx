@@ -104,8 +104,8 @@ export function overviewItems({ connection, link, state, sessions, savedAt, plan
   const projects = state?.projects ?? []
   const items: ListItem<Items>[] = []
   const banner = bannerOf(link, connection.retry, browser)
-  if (banner) items.push({ type: 'banner', key: 'banner', data: banner })
   items.push({ type: 'title', key: 'title', data: { host: state?.host.hostname ?? '' } })
+  if (banner) items.push({ type: 'banner', key: 'banner', data: banner })
   items.push({ type: 'tiles', key: 'tiles', data: { connection } })
   items.push({ type: 'meters', key: 'meters', data: { connection } })
 

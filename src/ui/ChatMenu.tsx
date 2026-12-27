@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { BDChrome } from 'app-bdchrome'
 import { RichText } from 'app-bdtext'
-import { Text, View } from 'nitro-ui-renderer'
+import { ScrollView, ScrollViewContent, Text, View } from 'nitro-ui-renderer'
 import type { Link, Project, Server, Session, Turn } from '../core/contract'
 import { dashboardUrl, lastAnswer, renameChat } from '../core/newchat'
 import type { Write } from '../core/outbox'
@@ -59,70 +59,74 @@ export function ChatMenu({ server, session, projects = [], turns, link, savedAt 
   }
 
   return (
-    <View style={{ background: color.bg2 }} layout={{ flex: 1, padding: space.md }}>
-      <View layout={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.sm, marginBottom: space.lg }}>
-        <Avatar project={project} size={36} live={link === 'live'} />
-        <View layout={{ flex: 1, gap: 2 }}>
-          <Text {...type.headline} color={color.text} numberOfLines={2}>{title}</Text>
-          <View layout={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 6 }}>
-            {project && (
-              <>
-                <RichText runs={[{ text: project.name, code: true }]} size={type.caption.fontSize} lineHeight={type.caption.lineHeight} color={color.muted} isUserInteractionEnabled={false} />
-                {dot}
-              </>
-            )}
-            {project?.org ? (
-              <>
-                <Text {...type.caption} color={color.muted} numberOfLines={1} iosRenderer="core-text">{project.org}</Text>
-                {dot}
-              </>
-            ) : null}
-            <LinkState link={link} savedAt={savedAt} />
-          </View>
-        </View>
-      </View>
-      {renaming ? (
-        <View layout={{ gap: space.md }}>
-          <Field
-            placeholder="Name of the chat (empty resets it)"
-            defaultValue={current}
-            disabled={busy}
-            error={error}
-            onTextChanged={(text) => {
-              label.current = text
-            }}
-          />
-          <View layout={{ flexDirection: 'row', gap: 10 }}>
-            <View layout={{ flex: 1 }}>
-              <PillButton title="Save name" kind="primary" busy={busy && 'Saving…'} onPress={save} />
-            </View>
-            <View layout={{ flex: 1 }}>
-              <PillButton title="Cancel" kind="secondary" disabled={busy} onPress={cancel} />
+    <View style={{ background: color.bg2 }} layout={{ flex: 1 }}>
+      <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never">
+        <ScrollViewContent layout={{ padding: space.md }}>
+          <View layout={{ flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.sm, marginBottom: space.lg }}>
+            <Avatar project={project} size={36} live={link === 'live'} />
+            <View layout={{ flex: 1, gap: 2 }}>
+              <Text {...type.headline} color={color.text} numberOfLines={2}>{title}</Text>
+              <View layout={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 6 }}>
+                {project && (
+                  <>
+                    <RichText runs={[{ text: project.name, code: true }]} size={type.caption.fontSize} lineHeight={type.caption.lineHeight} color={color.muted} isUserInteractionEnabled={false} />
+                    {dot}
+                  </>
+                )}
+                {project?.org ? (
+                  <>
+                    <Text {...type.caption} color={color.muted} numberOfLines={1} iosRenderer="core-text">{project.org}</Text>
+                    {dot}
+                  </>
+                ) : null}
+                <LinkState link={link} savedAt={savedAt} />
+              </View>
             </View>
           </View>
-        </View>
-      ) : (
-        <Group>
-          {onSide && <GroupRow label="Side chat" icon="side-chat" chevron onPress={onSide} />}
-          <GroupRow label="Rename" icon="pencil" chevron onPress={() => setRenaming(true)} />
-          <GroupRow
-            label="Copy last answer"
-            icon="copy"
-            value={copied ? 'Copied' : undefined}
-            disabled={answer === null}
-            onPress={() => {
-              if (answer === null) return
-              copy(answer)
-              BDChrome.haptic('light')
-              setCopied(true)
-            }}
-          />
-          <GroupRow label="Open in browser" icon="ext" onPress={() => openLink(dashboardUrl(server, session.name))} />
-        </Group>
-      )}
-      <View layout={{ marginTop: space.md }}>
-        <PillButton title="Close" kind="secondary" onPress={onClose} />
-      </View>
+          {renaming ? (
+            <View layout={{ gap: space.md }}>
+              <Field
+                placeholder="Name of the chat (empty resets it)"
+                defaultValue={current}
+                disabled={busy}
+                error={error}
+                onTextChanged={(text) => {
+                  label.current = text
+                }}
+              />
+              <View layout={{ flexDirection: 'row', gap: 10 }}>
+                <View layout={{ flex: 1 }}>
+                  <PillButton title="Save name" kind="primary" busy={busy && 'Saving…'} onPress={save} />
+                </View>
+                <View layout={{ flex: 1 }}>
+                  <PillButton title="Cancel" kind="secondary" disabled={busy} onPress={cancel} />
+                </View>
+              </View>
+            </View>
+          ) : (
+            <Group>
+              {onSide && <GroupRow label="Side chat" icon="side-chat" chevron onPress={onSide} />}
+              <GroupRow label="Rename" icon="pencil" chevron onPress={() => setRenaming(true)} />
+              <GroupRow
+                label="Copy last answer"
+                icon="copy"
+                value={copied ? 'Copied' : undefined}
+                disabled={answer === null}
+                onPress={() => {
+                  if (answer === null) return
+                  copy(answer)
+                  BDChrome.haptic('light')
+                  setCopied(true)
+                }}
+              />
+              <GroupRow label="Open in browser" icon="ext" onPress={() => openLink(dashboardUrl(server, session.name))} />
+            </Group>
+          )}
+          <View layout={{ marginTop: space.md }}>
+            <PillButton title="Close" kind="secondary" onPress={onClose} />
+          </View>
+        </ScrollViewContent>
+      </ScrollView>
     </View>
   )
 }
