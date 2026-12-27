@@ -267,6 +267,15 @@ describe('disconnect', () => {
     return { store, kv, outbox, ports, connection, steps, timers, secret: () => secret };
   };
 
+  test('one cached chat can be dropped alone', () => {
+    const cache = createCache(memory().kv);
+    cache.saveChat(server.url, 'claude-side', { turns: [] }, 1);
+    cache.saveChat(server.url, 'claude-atlas', { turns: [] }, 2);
+    cache.dropChat('claude-side');
+    expect(cache.chat(server.url, 'claude-side')).toBeNull();
+    expect(cache.chat(server.url, 'claude-atlas')).not.toBeNull();
+  });
+
   test('deletes cached chats, drafts, unconfirmed messages and the token', async () => {
     const s = setup();
     await s.outbox.send('claude-atlas', 'did it arrive', 'now');

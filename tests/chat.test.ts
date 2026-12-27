@@ -560,6 +560,17 @@ describe('older turns', () => {
   });
 });
 
+test('a side chat ignores a saved page of an earlier chat with the same name', () => {
+  const at = START - 100_000;
+  const stale = world({ from: at, saved: { ...world().server.page, turns: [user('old', 'Discarded', at - 1)] } });
+  stale.chat.open();
+  expect(stale.chat.state().turns).toEqual([]);
+
+  const own = world({ from: at, saved: { ...world().server.page, turns: [user('new', 'Kept', at + 1)] } });
+  own.chat.open();
+  expect(own.chat.state().turns.map(turn => turn.id)).toEqual(['new']);
+});
+
 describe('the rest of the state', () => {
   test('watching goes out every 10 s and claude-seen once', async () => {
     const w = await opened();

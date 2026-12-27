@@ -17,6 +17,8 @@ function world() {
   const stops: string[] = [];
   const store = new Map<string, string>();
   const sent: { session: unknown; text: unknown }[] = [];
+  const forgotten: string[] = [];
+  let timers: (() => void)[] = [];
   let link: Link = 'live';
   let ids = 0;
   let state = { settings: {}, runtime: { sessions: [] } } as unknown as DashState;
@@ -50,17 +52,25 @@ function world() {
       },
       retry: () => {},
     },
-    send: outbox.send,
+    outbox,
     async stop(session) {
       stops.push(session);
       return server.stop;
+    },
+    forget: name => void forgotten.push(name),
+    after(_, fn) {
+      timers.push(fn);
+      return () => {};
     },
   });
   const tell = () => {
     for (const fn of [...listeners]) fn();
   };
   return {
-    sides, opens, stops, sent, server, outbox, restart,
+    sides, opens, stops, sent, server, outbox, restart, forgotten,
+    wait() {
+      for (const fn of timers.splice(0)) fn();
+    },
     publish(known: Record<string, { name: string; at: number }>) {
       state = { ...state, runtime: { ...state.runtime, sides: known } };
       tell();
@@ -216,6 +226,113 @@ describe('the end of a side chat', () => {
     expect(w.sides.of(PARENT)).toMatchObject({ phase: 'open', name: SIDE, at: 500 });
     expect(w.opens).toEqual([]);
   });
+});
+
+describe('a name the server uses again', () => {
+  const sameName = () => {
+    const w = world();
+    w.server.reply = opened(SIDE);
+    return w;
+  };
+
+  test('is a new side chat after a discard, and the old one is forgotten', async () => {
+    const w = sameName();
+    await w.sides.ask(PARENT, 'Why?');
+    w.publish({ [PARENT]: { name: SIDE, at: 500 } });
+    await w.sides.discard(PARENT);
+    expect(w.forgotten).toEqual([SIDE]);
+    await w.sides.ask(PARENT, 'Again?');
+    await settle();
+    w.publish({ [PARENT]: { name: SIDE, at: 900 } });
+    expect(w.sides.of(PARENT)).toEqual({ phase: 'open', name: SIDE, at: 900, error: null, asked: null });
+  });
+
+  test('is forgotten when another device made the new side chat', async () => {
+    const w = await running();
+    w.publish({ [PARENT]: { name: SIDE, at: 500 } });
+    expect(w.forgotten).toEqual([]);
+    w.publish({ [PARENT]: { name: SIDE, at: 900 } });
+    expect(w.forgotten).toEqual([SIDE]);
+    expect(w.sides.of(PARENT)).toMatchObject({ phase: 'open', at: 900 });
+  });
+
+  test('comes back after a discard that was faster than the first listing', async () => {
+    const w = sameName();
+    const { wait, release } = held();
+    w.server.wait = wait;
+    const first = w.sides.ask(PARENT, 'Why?');
+    await w.sides.discard(PARENT);
+    release();
+    await first;
+    w.server.wait = null;
+    await w.sides.ask(PARENT, 'Again?');
+    await settle();
+    w.publish({ [PARENT]: { name: SIDE, at: 900 } });
+    expect(w.sides.of(PARENT)).toMatchObject({ phase: 'open', name: SIDE, at: 900 });
+  });
+});
+
+describe('an open whose reply was lost', () => {
+  const lost: Reply<never> = { ok: false, failure: 'lost', status: null, error: 'lost' };
+
+  test('puts the question back in the box and never sends it by itself', async () => {
+    const w = world();
+    w.server.reply = lost;
+    await w.sides.ask(PARENT, 'Why?');
+    expect(w.outbox.draft(`side:${PARENT}`)).toBe('Why?');
+    w.publish({ [PARENT]: { name: SIDE, at: 500 } });
+    expect(w.sides.of(PARENT)).toEqual({ phase: 'open', name: SIDE, at: 500, error: null, asked: null });
+    expect(w.outbox.draft(`side:${PARENT}`)).toBe('Why?');
+    expect(w.sent).toEqual([]);
+  });
+
+  test('after a discard the side chat is stopped when it shows up', async () => {
+    const w = world();
+    const { wait, release } = held();
+    w.server.wait = wait;
+    w.server.reply = lost;
+    const asked = w.sides.ask(PARENT, 'Why?');
+    await w.sides.discard(PARENT);
+    release();
+    await asked;
+    expect(w.outbox.draft(`side:${PARENT}`)).toBe('');
+    w.publish({ [PARENT]: { name: SIDE, at: 500 } });
+    expect(w.sides.of(PARENT).phase).toBe('none');
+    expect(w.stops).toEqual([SIDE]);
+  });
+
+  test('a discard is not remembered for ever', async () => {
+    const w = world();
+    const { wait, release } = held();
+    w.server.wait = wait;
+    w.server.reply = lost;
+    const asked = w.sides.ask(PARENT, 'Why?');
+    await w.sides.discard(PARENT);
+    release();
+    await asked;
+    w.wait();
+    w.publish({ [PARENT]: { name: SIDE, at: 500 } });
+    expect(w.sides.of(PARENT).phase).toBe('open');
+    expect(w.stops).toEqual([]);
+  });
+});
+
+test('a side chat that ends before it is listed does not stay opening', async () => {
+  const w = world();
+  await w.sides.ask(PARENT, 'Why?');
+  expect(w.sides.of(PARENT).phase).toBe('opening');
+  w.wait();
+  expect(w.sides.of(PARENT).phase).toBe('gone');
+});
+
+test('a question refused by a side chat that is gone moves to the box of the next one', async () => {
+  const w = await running();
+  w.server.send = { kind: 'refused', status: 404, error: 'unknown session', dropped: false };
+  const asked = w.sides.ask(PARENT, 'And how?');
+  w.publish({});
+  await asked;
+  expect(w.outbox.draft(`side:${PARENT}`)).toBe('And how?');
+  expect(w.outbox.draft(SIDE)).toBe('');
 });
 
 test('only a chat of Claude with a conversation can have one', () => {

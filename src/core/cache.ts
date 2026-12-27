@@ -25,6 +25,7 @@ export interface Cache {
   saveState(url: string, value: DashState, at: number): void;
   chat<T>(url: string, name: string): Saved<T> | null;
   saveChat(url: string, name: string, value: unknown, at: number): void;
+  dropChat(name: string): void;
   clear(): void;
 }
 
@@ -72,6 +73,9 @@ export function createCache(kv: KeyValue): Cache {
       const names = [name, ...(chats()?.names ?? []).filter(other => other !== name)];
       for (const old of names.splice(MAX_CHATS)) kv.remove(chatKey(old));
       if (write(CHATS_KEY, { url, names })) write(chatKey(name), { at, value });
+    },
+    dropChat(name) {
+      kv.remove(chatKey(name));
     },
     clear() {
       kv.remove(STATE_KEY);

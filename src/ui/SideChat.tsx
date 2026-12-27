@@ -30,7 +30,6 @@ const LIVE_SLACK = 3000
 const LOWEST_DETENT = 0.6
 const android = Platform.OS === 'android'
 
-const restored = new WeakSet<SideState>()
 const homes = new WeakMap<Outbox, Map<string, string>>()
 
 // Android lays a sheet out past the bottom of the screen below its highest detent, and reports no keyboard or fresh safe area inside it.
@@ -285,19 +284,15 @@ export function SideChat({ parent, ports, server, connection, sides, chatOf, out
   useEffect(() => {
     const known = homes.get(outbox) ?? new Map<string, string>()
     homes.set(outbox, known)
-    const from = known.get(parent) ?? blank
+    const last = known.get(parent) ?? blank
     known.set(parent, key)
-    const draft = outbox.draft(from)
-    if (from === key || !draft) return
-    outbox.setDraft(key, [outbox.draft(key).trimEnd(), draft].filter(Boolean).join('\n\n'))
-    outbox.setDraft(from, '')
+    for (const from of [last, blank]) {
+      const draft = outbox.draft(from)
+      if (from === key || !draft) continue
+      outbox.setDraft(key, [outbox.draft(key).trimEnd(), draft].filter(Boolean).join('\n\n'))
+      outbox.setDraft(from, '')
+    }
   }, [blank, key, outbox, parent])
-
-  useEffect(() => {
-    if (side.phase !== 'none' || side.asked === null || restored.has(side)) return
-    restored.add(side)
-    outbox.setDraft(blank, [side.asked, outbox.draft(blank)].filter(Boolean).join('\n\n'))
-  }, [blank, outbox, side])
 
   const talk = useMemo(() => ({
     async send(text: string, mode: SendMode): Promise<OutboxItem> {
@@ -321,7 +316,7 @@ export function SideChat({ parent, ports, server, connection, sides, chatOf, out
         <View layout={{ flex: 1 }}>
           {room ? (
             <Talk
-              key={room.name}
+              key={`${room.name} ${side.at}`}
               name={room.name}
               parent={parent}
               chat={room.chat}

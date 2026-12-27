@@ -537,7 +537,7 @@ export function createChat(name: string, parts: ChatParts): Chat {
       awaySince = ports.phase.current() === 'background' ? ports.now() : null;
       if (!page) {
         const saved = cache.read(name);
-        if (saved) {
+        if (saved && !saved.value.turns?.some(turn => (turn.ts ?? 0) < (parts.from ?? 0))) {
           page = saved.value;
           savedAt = saved.at;
           history = withPage(NO_HISTORY, saved.value);

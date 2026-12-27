@@ -1,8 +1,9 @@
 import type { Api } from './api';
-import type { Connection } from './contract';
+import type { Connection, Ports } from './contract';
 import type { Outbox, WriteOutcome } from './outbox';
 
 const NOT_LIVE = 'No connection to the server';
+const OPEN_WAIT_MS = 30000;
 
 export interface SideState {
   phase: 'none' | 'opening' | 'open' | 'gone';
@@ -15,8 +16,10 @@ export interface SideState {
 export interface SidesDeps {
   api: Pick<Api, 'sideOpen'>;
   connection: Pick<Connection, 'link' | 'sessions' | 'state' | 'subscribe' | 'retry'>;
-  send: Outbox['send'];
+  outbox: Pick<Outbox, 'send' | 'draft' | 'setDraft' | 'subscribe'>;
   stop(session: string): Promise<WriteOutcome>;
+  forget(name: string): void;
+  after: Ports['after'];
 }
 
 export interface Sides {
@@ -35,12 +38,16 @@ interface Fork {
 
 const NONE: SideState = { phase: 'none', name: null, at: null, error: null, asked: null };
 
-export function createSides({ api, connection, send, stop }: SidesDeps): Sides {
+export function createSides({ api, connection, outbox, stop, forget, after }: SidesDeps): Sides {
   const listeners = new Set<() => void>();
   const states = new Map<string, SideState>();
   const forks = new Map<string, Fork>();
   const stopping = new Map<string, Promise<WriteOutcome>>();
-  const ended = new Set<string>();
+  const ended = new Map<string, number | null>();
+  const born = new Map<string, number>();
+  const dead = new Map<string, string>();
+  const unwanted = new Set<string>();
+  const overdue = new WeakSet<SideState>();
 
   const of = (parent: string) => states.get(parent) ?? NONE;
   const set = (parent: string, change: Partial<SideState>) => {
@@ -48,9 +55,24 @@ export function createSides({ api, connection, send, stop }: SidesDeps): Sides {
     for (const fn of [...listeners]) fn();
   };
 
+  const addDraft = (parent: string, text: string, first: boolean) => {
+    const blank = `side:${parent}`;
+    const parts = first ? [text, outbox.draft(blank)] : [outbox.draft(blank).trimEnd(), text];
+    outbox.setDraft(blank, parts.filter(Boolean).join('\n\n'));
+  };
+
+  const rescue = (name: string) => {
+    const parent = dead.get(name);
+    if (parent === undefined || connection.sessions().some(session => session.name === name)) return;
+    const text = outbox.draft(name);
+    if (!text) return;
+    outbox.setDraft(name, '');
+    addDraft(parent, text, false);
+  };
+
   const flush = (parent: string, name: string) => {
     const questions = forks.get(parent)?.questions.splice(0) ?? [];
-    for (const question of questions) void send(name, question, 'now');
+    for (const question of questions) void outbox.send(name, question, 'now');
     return questions.length > 0;
   };
 
@@ -59,15 +81,33 @@ export function createSides({ api, connection, send, stop }: SidesDeps): Sides {
     if (!state) return;
     const sides = state.runtime.sides ?? {};
     for (const [parent, { name, at }] of Object.entries(sides)) {
+      if (unwanted.delete(parent)) void end(parent, name, at);
       const known = of(parent);
-      if (ended.has(name) || forks.get(parent)?.dropped) continue;
+      if (forks.get(parent)?.dropped || (ended.has(name) && (ended.get(name) ?? at) === at)) continue;
       if (known.phase === 'open' && known.name === name && known.at === at) continue;
-      const sent = flush(parent, name) || known.phase === 'opening';
+      if ((born.get(name) ?? at) !== at) forget(name);
+      born.set(name, at);
+      dead.delete(name);
+      const sent = flush(parent, name) || known.phase === 'opening' || known.asked !== null;
       set(parent, { phase: 'open', name, at, ...(sent && { error: null, asked: null }) });
     }
     if (connection.link() !== 'live') return;
-    for (const [parent, { phase }] of states) if (phase === 'open' && !Object.hasOwn(sides, parent)) set(parent, { ...NONE, phase: 'gone' });
-    for (const name of ended) if (!Object.values(sides).some(side => side.name === name)) ended.delete(name);
+    for (const [parent, side] of states) {
+      const { phase, name } = side;
+      if (name === null || (phase !== 'open' && !overdue.has(side)) || Object.hasOwn(sides, parent)) continue;
+      set(parent, { ...NONE, phase: 'gone' });
+      dead.set(name, parent);
+      rescue(name);
+    }
+    for (const name of ended.keys()) if (!Object.values(sides).some(side => side.name === name)) ended.delete(name);
+  };
+
+  const expire = (parent: string) => {
+    after(OPEN_WAIT_MS, () => {
+      if (!unwanted.has(parent)) return;
+      if (connection.link() === 'live') unwanted.delete(parent);
+      else expire(parent);
+    });
   };
 
   const open = async (parent: string, fork: Fork) => {
@@ -78,20 +118,37 @@ export function createSides({ api, connection, send, stop }: SidesDeps): Sides {
       const { name } = reply.data;
       if (fork.dropped) {
         forks.delete(parent);
-        return void end(parent, name);
+        return void end(parent, name, null);
       }
-      if (of(parent).phase === 'opening') set(parent, { name });
+      if (ended.get(name) === null) ended.delete(name);
+      if (of(parent).phase === 'opening') {
+        set(parent, { name });
+        const waiting = of(parent);
+        after(OPEN_WAIT_MS, () => {
+          overdue.add(waiting);
+          sync();
+        });
+      }
       flush(parent, name);
       forks.delete(parent);
       return sync();
     }
     forks.delete(parent);
     if (reply.failure === 'unpaired') connection.retry();
-    if (!fork.dropped && of(parent).phase === 'opening') set(parent, { ...NONE, error: reply.error, asked: fork.questions.join('\n\n') });
+    if (fork.dropped) {
+      if (reply.failure !== 'lost') return;
+      unwanted.add(parent);
+      expire(parent);
+      return sync();
+    }
+    if (of(parent).phase !== 'opening') return;
+    const asked = fork.questions.join('\n\n');
+    set(parent, { ...NONE, error: reply.error, asked });
+    addDraft(parent, asked, true);
   };
 
-  const end = async (parent: string, name: string) => {
-    ended.add(name);
+  const end = async (parent: string, name: string, at: number | null) => {
+    ended.set(name, at);
     const stopped = stop(name);
     stopping.set(parent, stopped);
     const outcome = await stopped;
@@ -103,6 +160,7 @@ export function createSides({ api, connection, send, stop }: SidesDeps): Sides {
   };
 
   connection.subscribe(sync);
+  outbox.subscribe(rescue);
   sync();
 
   return {
@@ -119,11 +177,15 @@ export function createSides({ api, connection, send, stop }: SidesDeps): Sides {
       const { name, phase } = of(parent);
       if (name) {
         if (phase === 'open') set(parent, { error: null, asked: null });
-        await send(name, text, 'now');
+        await outbox.send(name, text, 'now');
         return;
       }
       const pending = forks.get(parent);
-      if (!pending && connection.link() !== 'live') return set(parent, { ...NONE, error: NOT_LIVE, asked: text });
+      if (!pending && connection.link() !== 'live') {
+        set(parent, { ...NONE, error: NOT_LIVE, asked: text });
+        return addDraft(parent, text, true);
+      }
+      unwanted.delete(parent);
       const fork = pending ?? { questions: [], dropped: false };
       if (!fork.questions.includes(text)) fork.questions.push(text);
       fork.dropped = false;
@@ -133,12 +195,16 @@ export function createSides({ api, connection, send, stop }: SidesDeps): Sides {
       await open(parent, fork);
     },
     async discard(parent) {
-      const { name } = of(parent);
+      const { name, at } = of(parent);
       const fork = forks.get(parent);
       if (name) forks.delete(parent);
       else if (fork) Object.assign(fork, { questions: [], dropped: true });
       set(parent, NONE);
-      if (name) await end(parent, name);
+      if (!name) return;
+      dead.set(name, parent);
+      rescue(name);
+      forget(name);
+      await end(parent, name, at);
     },
     allowed(name) {
       const claude = connection.sessions().find(session => session.name === name)?.claude;
@@ -150,6 +216,9 @@ export function createSides({ api, connection, send, stop }: SidesDeps): Sides {
       forks.clear();
       stopping.clear();
       ended.clear();
+      born.clear();
+      dead.clear();
+      unwanted.clear();
       for (const fn of [...listeners]) fn();
     },
   };

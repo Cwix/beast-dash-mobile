@@ -119,8 +119,14 @@ export function createStore({ ports: base, media, icons: renderer }: Device) {
   const sides = createSides({
     api: { sideOpen: (session) => apiNow().sideOpen(session) },
     connection,
-    send: outbox.send,
+    outbox,
     stop: (session) => write('stop', { session }),
+    forget: (name) => {
+      chats.get(name)?.chat.close()
+      chats.delete(name)
+      cache.dropChat(name)
+    },
+    after: scoped.after,
   })
   const attachments = new Map<string, Attachments>()
   const dictations = new Map<string, Dictation>()
