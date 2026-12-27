@@ -12,10 +12,13 @@ import type {
   PairMode,
   PairReply,
   PastPage,
+  PlanDetail,
+  PlanSummary,
   Ports,
   PushKey,
   PushReply,
   Server,
+  SideReply,
   ToolDetail,
   TranscribeReply,
   TranscriptPage,
@@ -50,6 +53,10 @@ export interface Api {
   hlAnswer(session: string, rid: string, decision: Decision, answers?: Answers, message?: string): Promise<Reply<WriteReply>>;
   answer(session: string, since: number, choice: Decision): Promise<Reply<WriteReply>>;
   chatNew(request: NewChatRequest): Promise<Reply<NewChatReply>>;
+  sideOpen(session: string): Promise<Reply<SideReply>>;
+  plans(): Promise<Reply<{ plans: PlanSummary[] }>>;
+  plan(id: string): Promise<Reply<PlanDetail>>;
+  planAnswer(id: string, q: string, text: string): Promise<Reply<WriteReply>>;
   watching(id: string, session: string | null, active: boolean): Promise<Reply<WriteReply>>;
   claudeSeen(session: string): Promise<Reply<{ ok: boolean; seenAt?: number }>>;
   pasteImage(body: ArrayBuffer, file: { ext: string; name?: string; session?: string }): Promise<Reply<UploadReply>>;
@@ -135,6 +142,10 @@ export function createApi(ports: Pick<Ports, 'http' | 'after'>, server: Pick<Ser
     hlAnswer: (session, rid, decision, answers, message) => post('hl-answer', { session, rid, decision, answers, message }),
     answer: (session, since, choice) => post('answer', { session, since, choice }),
     chatNew: request => post('chat-new', request, NEW_CHAT_MS),
+    sideOpen: session => post('side-open', { session }, NEW_CHAT_MS),
+    plans: () => get('plans'),
+    plan: id => get(`plan/${id.split('/').map(encodeURIComponent).join('/')}`),
+    planAnswer: (id, q, text) => post('plan-answer', { id, q, text }),
     watching: (id, session, active) => post('watching', { id, session, active }),
     claudeSeen: session => post('claude-seen', { session }),
     pasteImage: (body, { ext, name, session }) => upload('paste-image', { ext, name, session }, body),
