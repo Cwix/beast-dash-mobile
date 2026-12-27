@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import { Accessible, BDChrome, Spinner } from 'app-bdchrome'
+import { Accessible, Spinner } from 'app-bdchrome'
 import { RichText } from 'app-bdtext'
 import { List, ListDataSource, TapGestureRecognizer, Text, useSafeAreaInsets, View, type ListItem, type ListRenderers } from 'nitro-ui-renderer'
 import { commandOf } from '../core/ask'
@@ -7,8 +7,8 @@ import type { Connection, Link, PendingRequest, Project, Server, Session } from 
 import { DEMO_SERVER } from '../core/demo'
 import { dashboardUrl } from '../core/newchat'
 import { iconOf } from '../core/icons'
-import { Avatar, Banner, BottomFade, DemoMark, IconButton, LiveCapsule, NextCapsule, PillButton, SectionLabel, Tag, TITLE_INSET, TopItems, useRowFill } from './kit'
-import { listOrder, needsYou, nextWaiting, stateOf, type ChatInfo } from './next'
+import { Avatar, Banner, SectionLabel, Tag, TITLE_INSET, useRowFill } from './kit'
+import { listOrder, needsYou, stateOf, type ChatInfo } from './next'
 import { openLink } from './rows/actions'
 import { techGlyph, textScale, weight } from './rows/tokens'
 import { color, radius, space, type } from './theme'
@@ -50,7 +50,7 @@ const linkWords: Record<Link, string> = {
   'server-too-old': 'Update the server',
 }
 
-type ChatData = {
+export type ChatData = {
   title: string
   where: string
   word: string
@@ -93,6 +93,34 @@ const previewOf = (claude: ChatInfo) =>
     .slice(0, PREVIEW_LENGTH)
     .replace(/\s+/g, ' ')
 
+export function chatData(session: Session, projects: Project[], { link, savedAt, now, open, first, last }: {
+  link: Link
+  savedAt: number | null
+  now: number
+  open: (name: string) => void
+  first: boolean
+  last: boolean
+}): ChatData {
+  const live = link === 'live'
+  const claude = session.claude as ChatInfo
+  const project = projects.find((p) => p.id === session.project) ?? null
+  return {
+    ...chatName(session, projects),
+    ...stateOf(claude),
+    preview: previewOf(claude),
+    age: ageText(claude.status?.since ?? claude.since, live ? now : savedAt ?? now),
+    glyph: techGlyph(project),
+    org: project?.org ?? '',
+    icon: iconOf(project) ?? '',
+    project,
+    live,
+    need: needsYou(claude),
+    first,
+    last,
+    open: () => open(session.name),
+  }
+}
+
 export function chatItems({ sessions, projects, loaded, link, savedAt, now, open, retry, browser }: {
   sessions: Session[]
   projects: Project[]
@@ -104,41 +132,27 @@ export function chatItems({ sessions, projects, loaded, link, savedAt, now, open
   retry: () => void
   browser?: () => void
 }): ListItem<Items>[] {
-  const live = link === 'live'
-  const blocked = link === 'unpaired' || link === 'app-too-old' || link === 'server-too-old'
-  const chats = listOrder(sessions, projects).map((session) => {
-    const project = projects.find((p) => p.id === session.project) ?? null
-    return { session, project, org: project?.org ?? '' }
-  })
+  const chats = listOrder(sessions, projects).map((session) => ({ session, org: projects.find((p) => p.id === session.project)?.org ?? '' }))
   const items: ListItem<Items>[] = []
-  if (blocked) items.push({ type: 'banner', key: 'banner', data: { words: linkWords[link], retry, browser: link === 'unpaired' ? undefined : browser } })
+  const banner = bannerOf(link, retry, browser)
+  if (banner) items.push({ type: 'banner', key: 'banner', data: banner })
   items.push({ type: 'title', key: 'title', data: {} })
   if (chats.length === 0) items.push({ type: 'empty', key: 'empty', data: { loaded } })
-  chats.forEach(({ session, project, org }, i) => {
-    const claude = session.claude as ChatInfo
+  chats.forEach(({ session, org }, i) => {
     const first = chats[i - 1]?.org !== org
     if (first) items.push({ type: 'org', key: `org:${org}`, data: { name: org || 'Other' } })
     items.push({
       type: 'chat',
       key: session.name,
-      data: {
-        ...chatName(session, projects),
-        ...stateOf(claude),
-        preview: previewOf(claude),
-        age: ageText(claude.status?.since ?? claude.since, live ? now : savedAt ?? now),
-        glyph: techGlyph(project),
-        org,
-        icon: iconOf(project) ?? '',
-        project,
-        live,
-        need: needsYou(claude),
-        first,
-        last: chats[i + 1]?.org !== org,
-        open: () => open(session.name),
-      },
+      data: chatData(session, projects, { link, savedAt, now, open, first, last: chats[i + 1]?.org !== org }),
     })
   })
   return items
+}
+
+export function bannerOf(link: Link, retry: () => void, browser?: () => void): { words: string; retry: () => void; browser?: () => void } | null {
+  const blocked = link === 'unpaired' || link === 'app-too-old' || link === 'server-too-old'
+  return blocked ? { words: linkWords[link], retry, browser: link === 'unpaired' ? undefined : browser } : null
 }
 
 export function sameItem(before: { data: object }, after: { data: object }): boolean {
@@ -146,7 +160,7 @@ export function sameItem(before: { data: object }, after: { data: object }): boo
   return Object.entries(before.data).every(([key, value]) => typeof value === 'function' || (typeof value === 'object' && value !== null) || next[key] === value)
 }
 
-function ChatRow({ title, where, word, tint, preview, age, project, live, need, first, last, open }: ChatData) {
+export function ChatRow({ title, where, word, tint, preview, age, project, live, need, first, last, open }: ChatData) {
   const tap = useMemo(() => new TapGestureRecognizer(), [])
   const { fill, holds } = useRowFill()
   tap.onTap = () => open()
@@ -229,14 +243,7 @@ const createSource = () =>
     isContentEqualByType: { banner: sameItem, title: sameItem, empty: sameItem, org: sameItem, chat: sameItem },
   })
 
-export function Chats({ connection, server, onOpen, onNewChat, onSettings, onLeaveDemo }: {
-  connection: Connection
-  server: Server
-  onOpen: (name: string) => void
-  onNewChat: () => void
-  onSettings: () => void
-  onLeaveDemo?: () => void
-}) {
+export function Chats({ connection, server, onOpen }: { connection: Connection; server: Server; onOpen: (name: string) => void }) {
   const safe = useSafeAreaInsets()
   const state = useSyncExternalStore(connection.subscribe, connection.state)
   const sessions = useSyncExternalStore(connection.subscribe, connection.sessions)
@@ -250,14 +257,11 @@ export function Chats({ connection, server, onOpen, onNewChat, onSettings, onLea
     return () => clearInterval(timer)
   }, [])
 
-  const projects = state?.projects ?? []
-  const waiting = nextWaiting(sessions, projects)
-
   useLayoutEffect(() => {
     source.replaceData(
       chatItems({
         sessions,
-        projects,
+        projects: state?.projects ?? [],
         loaded: state !== null,
         link,
         savedAt,
@@ -270,30 +274,12 @@ export function Chats({ connection, server, onOpen, onNewChat, onSettings, onLea
   })
 
   return (
-    <View style={{ background: color.bg }} layout={{ flex: 1 }}>
-      <List
-        dataSource={source}
-        renderers={renderers}
-        contentPadding={{ top: safe.top + TITLE_INSET, bottom: BOTTOM_INSET, left: safe.left, right: safe.right }}
-        layout={{ flex: 1 }}
-      />
-      <TopItems screen="other">
-        {onLeaveDemo ? <DemoMark onLeave={onLeaveDemo} /> : <LiveCapsule link={link} savedAt={savedAt} mark />}
-        <View layout={{ flex: 1 }} />
-        <NextCapsule
-          count={link === 'live' ? waiting.count : 0}
-          word="waiting"
-          onPress={() => {
-            BDChrome.haptic('light')
-            if (waiting.name !== null) onOpen(waiting.name)
-          }}
-        />
-        <IconButton icon="sliders" label="Settings" onPress={onSettings} />
-      </TopItems>
-      <BottomFade />
-      <View layout={{ position: 'absolute', right: safe.right + space.lg, bottom: safe.bottom + space.md }}>
-        <PillButton title="New chat" kind="primary" size={56} icon="plus" onPress={onNewChat} />
-      </View>
-    </View>
+    <List
+      dataSource={source}
+      renderers={renderers}
+      contentPadding={{ top: safe.top + TITLE_INSET, bottom: BOTTOM_INSET, left: safe.left, right: safe.right }}
+      layout={{ flex: 1 }}
+    />
   )
 }
+

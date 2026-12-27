@@ -28,13 +28,14 @@ import { copyText, ports } from '../platform/ports'
 import { push, usePush, type PushScreen } from '../platform/push'
 import type { Pickers } from './Attachments'
 import { ChatMenu } from './ChatMenu'
-import { Chats } from './Chats'
 import { ChatScreen } from './ChatScreen'
 import { Connect, PairQuestion } from './Connect'
 import { FileScreen } from './FileScreen'
+import { Home } from './Home'
 import { KeyboardInset } from './KeyboardInset'
 import { IconsContext } from './kit'
 import { NewChat } from './NewChat'
+import { Plan } from './Plan'
 import { FilesContext } from './rows/parts'
 import { Settings } from './Settings'
 import { color, radius, space } from './theme'
@@ -49,6 +50,7 @@ export type Routes = {
   Settings: undefined
   Pair: undefined
   File: FileTarget
+  Plan: { id: string }
 }
 
 export type Device = {
@@ -294,15 +296,25 @@ function Files({ store, open, children }: { store: Store; open: (file: FileTarge
 function ChatsRoute({ store, server, onLeaveDemo }: Screen) {
   const navigation = useNavigation<StackNavigationProp<Routes>>()
   return (
-    <Chats
+    <Home
       connection={store.connection}
+      plans={store.plans}
+      kv={store.ports.kv}
       server={server}
       onOpen={(name) => navigation.navigate('Chat', { name })}
       onNewChat={() => navigation.navigate('NewChat')}
       onSettings={() => navigation.navigate('Settings')}
+      onPlan={(id) => navigation.navigate('Plan', { id })}
+      onBackTo={(back) => navigation.setOptions({ onAndroidBackPress: back })}
       onLeaveDemo={onLeaveDemo}
     />
   )
+}
+
+function PlanRoute({ store, server, device, id }: Screen & { id: string }) {
+  const navigation = useNavigation<StackNavigationProp<Routes>>()
+  const [actions] = useState(() => ({ copy: device.copy, loadImage: pictureLoader(store.ports, createApi(store.ports, server), store.connection) }))
+  return <Plan id={id} connection={store.connection} plans={store.plans} actions={actions} onBack={navigation.goBack} />
 }
 
 function NewChatRoute({ store }: Screen) {
@@ -490,6 +502,9 @@ function Root({ device, links, navigation, onDisconnected, onDemo, onLeaveDemo }
           <Stack.Navigator screenOptions={{ headerShown: false }}>
             <Stack.Screen name="Chats">
               {() => <ChatsRoute {...screen} />}
+            </Stack.Screen>
+            <Stack.Screen name="Plan">
+              {({ route }) => <PlanRoute key={route.params.id} {...screen} id={route.params.id} />}
             </Stack.Screen>
             <Stack.Screen name="Chat">
               {({ route }) => <ChatRoute key={route.params.name} {...screen} name={route.params.name} />}

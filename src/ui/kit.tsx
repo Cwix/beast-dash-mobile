@@ -373,7 +373,7 @@ export function Tag({ word, color: fill }: { word: string; color: string }) {
 
 const fields = { card: { height: 48, corner: radius.field, padding: 14 }, connect: { height: 56, corner: radius.input, padding: space.lg }, search: { height: 48, corner: radius.input, padding: 14 } }
 
-export function Field({ variant = 'card', icon, placeholder, defaultValue, multiline, disabled, error, onTextChanged, ref }: {
+export function Field({ variant = 'card', icon, placeholder, defaultValue, multiline, disabled, error, onTextChanged, onFocusChange, ref }: {
   variant?: 'card' | 'connect' | 'search'
   icon?: IconName
   placeholder: string
@@ -382,6 +382,7 @@ export function Field({ variant = 'card', icon, placeholder, defaultValue, multi
   disabled?: boolean
   error?: string | null
   onTextChanged: (text: string) => void
+  onFocusChange?: (focused: boolean) => void
   ref?: Ref<TextInputRef>
 }) {
   const { height, corner, padding } = fields[variant]
@@ -399,6 +400,7 @@ export function Field({ variant = 'card', icon, placeholder, defaultValue, multi
     const timer = setInterval(check, 150)
     return () => clearInterval(timer)
   }, [keyboard])
+  useEffect(() => onFocusChange?.(focused), [focused])
   const bad = error !== undefined && error !== null
   return (
     <View layout={{ gap: space.xs }}>
