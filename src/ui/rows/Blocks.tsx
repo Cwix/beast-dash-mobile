@@ -87,7 +87,7 @@ function Table({ id, block, actions }: { id: string; block: TableBlock; actions:
         {(cut ? rows.slice(0, TABLE_ROWS + 1) : rows).map((cells, y) => (
           <View key={y} layout={{ flexDirection: 'row' }}>
             {widths.map((width, x) => (
-              <View key={x} layout={{ width, paddingHorizontal: space.sm, paddingVertical: space.xs, borderWidth: 0.5 }} style={{ borderColor: color.line }}>
+              <View key={x} layout={{ width, flexGrow: x === widths.length - 1 ? 1 : 0, paddingHorizontal: space.sm, paddingVertical: space.xs, borderWidth: 0.5 }} style={{ borderColor: color.line }}>
                 <Rich runs={(cells[x] ?? []).map(r => ({ ...r, bold: r.bold || y === 0 }))} fontSize={type.sub.fontSize} />
               </View>
             ))}

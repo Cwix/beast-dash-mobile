@@ -36,7 +36,7 @@ export function Label({ children, fontSize = size.sm, tint = color.dim, weight, 
 export function Sideways({ width, children }: { width: number; children: ReactNode }) {
   return (
     <ScrollView layout={{ flex: 0, flexDirection: 'row' }}>
-      <ScrollViewContent layout={{ flexShrink: 0, width }}>{children}</ScrollViewContent>
+      <ScrollViewContent layout={{ flexGrow: 1, flexShrink: 0, width }}>{children}</ScrollViewContent>
     </ScrollView>
   )
 }
