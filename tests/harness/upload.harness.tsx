@@ -6,7 +6,7 @@ import { AttachmentStrip } from '../../src/ui/Attachments'
 const URL = 'http://127.0.0.1:8799'
 const PICK_TIMEOUT = 180000
 const media = new BDMedia()
-const server = { url: URL, token: 'harness', deviceId: 'harness', name: 'fixtures' }
+const server = { url: URL, token: 'fixture-token-'.padEnd(43, '0'), deviceId: 'harness', name: 'fixtures' }
 
 const upload = async (file: PickedFile, query: string) => {
   let sent = 0
