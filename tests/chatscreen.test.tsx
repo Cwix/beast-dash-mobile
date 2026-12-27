@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, jest, mock, test } from 'bun:t
 import { realpathSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import type { ComponentProps, ReactNode } from 'react'
-import type { Attachment } from '../src/core/attachments'
-import type { ChatState, OutboxItem } from '../src/core/contract'
+import { createAttachments, type Attachment } from '../src/core/attachments'
+import type { ChatState, OutboxItem, Server } from '../src/core/contract'
 
 type Node = { type: string; props: Record<string, any>; children: Node[] }
 
@@ -37,6 +37,7 @@ mock.module('nitro-ui-renderer', () => ({
 }))
 
 const { ChatScreen } = await import('../src/ui/ChatScreen')
+const { Composer } = await import('../src/ui/Composer')
 const fromRenderer = createRequire(realpathSync(new URL('../node_modules/nitro-ui-renderer/package.json', import.meta.url).pathname))
 const createReconciler = fromRenderer('react-reconciler')
 
@@ -78,6 +79,37 @@ afterEach(() => {
   dismiss.mockClear()
 })
 
+function mount(element: ReactNode) {
+  const root: Node = { type: 'root', props: {}, children: [] }
+  const fiber = reconciler.createContainer(root, 1, null, false, null, '', console.error, console.error, console.error, null)
+  const show = (next: ReactNode) => {
+    reconciler.updateContainerSync(next, fiber, null, null)
+    reconciler.flushSyncWork()
+    reconciler.flushPassiveEffects()
+  }
+  open.push(() => show(null))
+  show(element)
+  const nodes = () => every(root)
+  const flush = () => {
+    reconciler.flushSyncWork()
+    reconciler.flushPassiveEffects()
+  }
+  const named = (label: string) => nodes().find(node => node.type === 'Accessible' && node.props.label === label)
+  const gestures = (label: string) => every(named(label)!).flatMap(node => (node.props.gestureRecognizers ?? []) as unknown[])
+  return {
+    show,
+    nodes,
+    flush,
+    named,
+    gestures,
+    says: (words: string) => nodes().some(node => node.type === 'Text' && node.props.children === words),
+    tap(label: string) {
+      for (const one of gestures(label)) if (one instanceof Tap) one.onTap?.()
+      flush()
+    },
+  }
+}
+
 const S = 'claude-demo'
 const item = (more: Partial<OutboxItem> = {}) => ({ id: '1', text: 'hi', mode: 'now', state: 'sent', error: null, ...more }) as OutboxItem
 
@@ -117,31 +149,14 @@ function phone({ state: first, waiting = 0, demo = false, draft = '', attached =
     onTitle: nothing, onBack: calls.back, onMenu: calls.menu, onNext: calls.next, onLeaveDemo: demo ? calls.leave : undefined,
   } as unknown as ComponentProps<typeof ChatScreen>
 
-  const root: Node = { type: 'root', props: {}, children: [] }
-  const fiber = reconciler.createContainer(root, 1, null, false, null, '', console.error, console.error, console.error, null)
-  const show = (element: ReactNode) => {
-    reconciler.updateContainerSync(element, fiber, null, null)
-    reconciler.flushSyncWork()
-    reconciler.flushPassiveEffects()
-  }
-  open.push(() => show(null))
-  show(<ChatScreen {...props} />)
-  const nodes = () => every(root)
-  const flush = () => {
-    reconciler.flushSyncWork()
-    reconciler.flushPassiveEffects()
-  }
-  const named = (label: string) => nodes().find(node => node.type === 'Accessible' && node.props.label === label)
-  const gestures = (label: string) => every(named(label)!).flatMap(node => (node.props.gestureRecognizers ?? []) as unknown[])
+  const { show, nodes, flush, named, gestures, says, tap } = mount(<ChatScreen {...props} />)
   return {
     calls,
+    draft: () => text,
     names: () => nodes().filter(node => node.type === 'Accessible').map(node => node.props.label as string),
     off: (label: string) => named(label)!.props.disabled as boolean,
-    says: (words: string) => nodes().some(node => node.type === 'Text' && node.props.children === words),
-    tap(label: string) {
-      for (const one of gestures(label)) if (one instanceof Tap) one.onTap?.()
-      flush()
-    },
+    says,
+    tap,
     hold(label: string) {
       for (const one of gestures(label)) if (one instanceof Hold) one.onLongPress?.({ state: 'began' }, animated)
       flush()
@@ -274,6 +289,107 @@ describe('the composer', () => {
     expect(p.says('No room')).toBe(true)
     p.type('hi there')
     expect(p.says('No room')).toBe(false)
+  })
+
+  test('a side question where no side chat can be made stays in the box', async () => {
+    const p = phone({ draft: '/side why' })
+    p.tap('Send')
+    await wait()
+    p.flush()
+    expect(p.calls.send).not.toHaveBeenCalled()
+    expect(p.draft()).toBe('/side why')
+    expect(p.says('Side chats are not available in this chat')).toBe(true)
+  })
+
+  test('btw where no side chat can be made goes to Claude', async () => {
+    const p = phone({ draft: '/btw why' })
+    p.tap('Send')
+    await wait()
+    p.flush()
+    expect(p.calls.send).toHaveBeenCalled()
+  })
+})
+
+describe('a side chat that opens while its first message uploads', () => {
+  const blank = 'side:claude-demo'
+  const SIDE = 'claude-side'
+
+  function sheet(sideSend: (text: string) => Promise<OutboxItem>) {
+    const drafts = new Map([[blank, 'Look']])
+    const listeners = new Set<(session: string) => void>()
+    const outbox = {
+      draft: (session: string) => drafts.get(session) ?? '',
+      setDraft(session: string, value: string) {
+        drafts.set(session, value)
+        for (const listener of [...listeners]) listener(session)
+      },
+      subscribe(fn: (session: string) => void) {
+        listeners.add(fn)
+        return () => void listeners.delete(fn)
+      },
+    }
+    let finish = () => {}
+    let ids = 0
+    const attachments = createAttachments(blank, {
+      media: {
+        upload: () => new Promise(resolve => (finish = () => resolve({ status: 200, body: '{"ok":true,"path":"/tmp/a.png"}' }))),
+        cancelUpload: nothing,
+        discard: nothing,
+      },
+      server: () => ({ url: 'https://beast.invalid', token: '' }) as Server,
+      newId: () => `a${++ids}`,
+    })
+    attachments.add([{ uri: 'file:///a.png', name: 'a.png', size: 1, mime: 'image/png' }])
+    const quiet = { phase: 'idle', lang: 'en', startedAt: null, note: null, error: null, canRetry: false, serbian: null }
+    const dictation = { subscribe: () => () => {}, state: () => quiet, interrupt: async () => {}, start: async () => {}, stop: async () => {} }
+    const waiting = { send: mock(async (_: string) => item()), stop: async () => {} }
+    const side = { send: mock(sideSend), stop: async () => {} }
+    const composer = (session: string, chat: typeof waiting) => (
+      <Composer {...({ session, chat, outbox, attachments, dictation, media: {}, working: false } as unknown as ComponentProps<typeof Composer>)} />
+    )
+    const view = mount(composer(blank, waiting))
+    return {
+      outbox,
+      waiting,
+      side,
+      tap: () => view.tap('Send'),
+      opens() {
+        outbox.setDraft(SIDE, outbox.draft(blank))
+        outbox.setDraft(blank, '')
+        view.show(composer(SIDE, side))
+      },
+      ends() {
+        outbox.setDraft(blank, outbox.draft(SIDE))
+        outbox.setDraft(SIDE, '')
+        view.show(composer(blank, waiting))
+      },
+      async uploaded() {
+        finish()
+        await wait()
+        view.flush()
+      },
+    }
+  }
+
+  test('sends the words with the file to the new side chat', async () => {
+    const s = sheet(async () => item())
+    s.tap()
+    s.opens()
+    await s.uploaded()
+    expect(s.waiting.send).not.toHaveBeenCalled()
+    expect(s.side.send.mock.calls[0]![0]).toContain('Look')
+    expect(s.side.send.mock.calls[0]![0]).toContain('/tmp/a.png')
+  })
+
+  test('a side chat that is gone leaves the words without the file path in the next box', async () => {
+    const s: ReturnType<typeof sheet> = sheet(async () => {
+      s.ends()
+      return item({ state: 'failed', error: 'unknown session' })
+    })
+    s.opens()
+    s.tap()
+    await s.uploaded()
+    expect(s.outbox.draft(blank)).toBe('Look')
   })
 })
 

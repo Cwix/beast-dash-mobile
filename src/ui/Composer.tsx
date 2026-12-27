@@ -18,6 +18,7 @@ const PILL_HEIGHT = 52
 const FIELD_LINE = 22
 const PILL_GAP = 6
 const ASIDE = /^\s*\/(side|btw)(?=\s|$)/i
+const SIDE_ONLY = /^\s*\/side(?=\s|$)/i
 
 export function Measured({ children }: { children: ReactNode }) {
   const { ref, size } = useViewSize()
@@ -66,7 +67,7 @@ export function Composer({ session, chat, outbox, attachments, dictation, media,
   inputRef?: RefObject<TextInputRef | null>
   problem?: string | null
   placeholder?: string
-  onAside?: (question: string) => void
+  onAside?: ((question: string) => void) | null
 }) {
   const safe = useSafeAreaInsets()
   const own = useRef<TextInputRef>(null)
@@ -77,6 +78,8 @@ export function Composer({ session, chat, outbox, attachments, dictation, media,
   const attached = useSyncExternalStore(attachments.subscribe, attachments.list).length
   const hasText = useSyncExternalStore(outbox.subscribe, () => canSend(outbox.draft(session), 0))
   const ready = hasText || attached > 0
+  const latest = useRef({ session, chat })
+  latest.current = { session, chat }
 
   useEffect(() => {
     const show = () => {
@@ -94,14 +97,15 @@ export function Composer({ session, chat, outbox, attachments, dictation, media,
   }, [input, outbox, session])
 
   const deliver = async (message: string, mode: SendMode) => {
-    const typed = outbox.draft(session)
+    const from = latest.current
+    const typed = outbox.draft(from.session)
     const composed = message !== typed.trim()
-    if (composed) outbox.setDraft(session, message)
+    if (composed) outbox.setDraft(from.session, message)
     onSend?.()
-    const item = await chat.send(message, mode)
+    const item = await from.chat.send(message, mode)
     if (item.state === 'failed') {
       setNotice(item.error)
-      if (composed) outbox.setDraft(session, outbox.draft(session).replace(message, () => typed))
+      if (composed) for (const box of [from.session, latest.current.session]) outbox.setDraft(box, outbox.draft(box).replace(message, () => typed))
     }
     return item
   }
@@ -114,10 +118,11 @@ export function Composer({ session, chat, outbox, attachments, dictation, media,
 
   const send = (mode: SendMode) => {
     if (!canSend(outbox.draft(session), attachments.list().length)) return
+    if (onAside === null && SIDE_ONLY.test(outbox.draft(session))) return setNotice('Side chats are not available in this chat')
     BDChrome.haptic(mode === 'now' ? 'light' : 'medium')
     setNotice(null)
-    const aside = onAside !== undefined && ASIDE.test(outbox.draft(session))
-    attachments.send(() => outbox.draft(session), (message) => (aside ? handOver(message, mode) : deliver(message, mode))).then(
+    const aside = !!onAside && ASIDE.test(outbox.draft(session))
+    attachments.send(() => outbox.draft(latest.current.session), (message) => (aside ? handOver(message, mode) : deliver(message, mode))).then(
       (result) => {
         if (result.sent) return
         if (result.reason === 'busy') setNotice('Still sending the last message')

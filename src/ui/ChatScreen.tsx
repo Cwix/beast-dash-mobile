@@ -399,7 +399,7 @@ export function ChatScreen({ name, ports, server, connection, chat, api, outbox,
               working={state.working}
               demo={!!onLeaveDemo}
               problem={notice}
-              onAside={aside && openAside}
+              onAside={aside ? openAside : null}
               onSend={() => {
                 setNotice(null)
                 setFollowing(true)
