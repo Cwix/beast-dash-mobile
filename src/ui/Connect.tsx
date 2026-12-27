@@ -115,12 +115,12 @@ export function Connect({ ports, unpaired, known = '', link = null, onPaired, on
     <View style={{ background: color.bg }} layout={{ flex: 1, paddingBottom: safe.bottom + inset }}>
       <View isUserInteractionEnabled={false} style={{ background: { type: 'linear-gradient', colors: [color.glow, color.bg] } }} layout={{ position: 'absolute', top: 0, left: 0, right: 0, height: 300 }} />
       <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never">
-        <ScrollViewContent layout={{ paddingTop: 120, paddingBottom: space.xl, paddingLeft: safe.left + space.xl, paddingRight: safe.right + space.xl }}>
-          <View layout={{ alignSelf: 'flex-start' }}>
+        <ScrollViewContent layout={{ paddingTop: inset > 0 ? safe.top + space.xl : 120, paddingBottom: space.xl, paddingLeft: safe.left + space.xl, paddingRight: safe.right + space.xl }}>
+          {inset === 0 && <View layout={{ alignSelf: 'flex-start' }}>
             <Accessible label="Beast Dash" role="image">
               <Logo size={72} corner={18} />
             </Accessible>
-          </View>
+          </View>}
           <Accessible label="Connect to Beast Dash" role="header">
             <Text {...type.display} color={color.text} layout={{ marginTop: 28, maxWidth: type.display.fontSize * 7 }}>Connect to Beast Dash</Text>
           </Accessible>
