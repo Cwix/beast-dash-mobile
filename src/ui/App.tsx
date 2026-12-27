@@ -437,6 +437,7 @@ function Root({ device, links, navigation, onDisconnected, onDemo, onLeaveDemo }
   const [store] = useState(() => createStore(device))
   const [server, setServer] = useState<Server | null | undefined>(undefined)
   const [unpaired, setUnpaired] = useState(false)
+  const [supported, setSupported] = useState(false)
   const [own] = useState(() => createNavigationContainerRef<Routes>())
   const [mounted, setMounted] = useState(false)
   const [chat, setChat] = useState<string | null>(null)
@@ -448,10 +449,13 @@ function Root({ device, links, navigation, onDisconnected, onDemo, onLeaveDemo }
 
   if (link === 'unpaired' && !unpaired) setUnpaired(true)
   if (link === 'live' && unpaired) setUnpaired(false)
+  if (paired && link === 'live' && !supported) setSupported(true)
+  if ((!paired || link === 'app-too-old' || link === 'server-too-old') && supported) setSupported(false)
   if (!paired && mounted) setMounted(false)
 
   device.usePush({
     ready: paired && mounted,
+    supported,
     chat: paired ? chat : null,
     open: (session) => {
       const list = { name: 'Chats' as const, key: container.getRootState()?.routes[0]?.key }

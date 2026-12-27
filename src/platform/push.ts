@@ -29,11 +29,12 @@ export const push = createPush({
 
 export interface PushScreen {
   ready: boolean
+  supported: boolean
   chat: string | null
   open(session: string | null): void
 }
 
-export function usePush({ ready, chat, open: openChat }: PushScreen) {
+export function usePush({ ready, supported, chat, open: openChat }: PushScreen) {
   const latest = useRef(openChat)
   latest.current = openChat
 
@@ -41,6 +42,6 @@ export function usePush({ ready, chat, open: openChat }: PushScreen) {
     open = session => latest.current(session)
     return push.start()
   }, [])
-  useEffect(() => push.setReady(ready), [ready])
+  useEffect(() => push.setReady(ready, supported), [ready, supported])
   useEffect(() => push.showChat(chat), [chat])
 }

@@ -37,7 +37,7 @@ export interface PushOptions {
 
 export interface PushController {
   start(): () => void;
-  setReady(ready: boolean): void;
+  setReady(ready: boolean, supported?: boolean): void;
   showChat(session: string | null): void;
   enable(): Promise<PushStatus>;
   disable(): Promise<PushStatus>;
@@ -104,6 +104,7 @@ export function createPush({ native, kv, phase, now, open }: PushOptions): PushC
   let offAsked = 0;
   let offDone = 0;
   let ready = false;
+  let supported = false;
   let shown: string | null = null;
   let forgotten: string | null = null;
 
@@ -165,7 +166,7 @@ export function createPush({ native, kv, phase, now, open }: PushOptions): PushC
   };
 
   const refresh = () => {
-    if (!ready || running || phase.current() !== 'active' || kv.get(WANTED) !== '1') return;
+    if (!ready || !supported || running || phase.current() !== 'active' || kv.get(WANTED) !== '1') return;
     if (now() >= nextAt || nextAt - now() > REGISTER_MS) void register(kv.get(ASKED) !== '1');
   };
 
@@ -195,8 +196,9 @@ export function createPush({ native, kv, phase, now, open }: PushOptions): PushC
         native.setActiveChat(undefined);
       };
     },
-    setReady(next) {
+    setReady(next, fits = true) {
       ready = next;
+      supported = fits;
       if (!ready) {
         nextAt = 0;
         return;

@@ -340,6 +340,20 @@ describe('registration', () => {
     expect(registered()).toBe(2);
   });
 
+  test('an app the server does not take opens the chat but does not register', async () => {
+    const { push, world, opened, registered } = rig({ 'push.wanted': '1' });
+    world.pending = pushTo('claude-a');
+    push.start();
+    push.setReady(true, false);
+    push.showChat('claude-a');
+    await settle();
+    expect(opened).toEqual(['claude-a']);
+    expect(registered()).toBe(0);
+    push.setReady(true, true);
+    await settle();
+    expect(registered()).toBe(1);
+  });
+
   test('a phone paired with another server registers there', async () => {
     const { push, calls } = rig();
     push.setReady(true);
