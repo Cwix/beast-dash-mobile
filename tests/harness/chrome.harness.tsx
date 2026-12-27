@@ -35,6 +35,19 @@ describe('BDChrome', () => {
     await waitFor(() => expect(caret).toBe(11))
     input!.blur()
   })
+
+  it('finds a deeply nested field at once', async () => {
+    let input: TextInputRef | null = null
+    let nested = <TextInput ref={(view) => { input = view }} layout={{ height: 40 }} />
+    for (let depth = 0; depth < 16; depth++) nested = <View style={{ background: '#101010' }}>{nested}</View>
+    await render(nested)
+    input!.focus()
+    await waitFor(() => expect(input!.isFocused).toBe(true))
+    const started = Date.now()
+    BDChrome.caretToEnd()
+    expect(Date.now() - started).toBeLessThan(100)
+    input!.blur()
+  })
 })
 
 describe('Accessible', () => {

@@ -39,13 +39,16 @@ final class HybridBDChrome: HybridBDChromeSpec {
 
   static func caretToEnd() throws {
     let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
-    guard let input = windows.lazy.compactMap(focusedInput).first else { return }
+    guard let input = focusedInput(in: windows) else { return }
     input.selectedTextRange = input.textRange(from: input.endOfDocument, to: input.endOfDocument)
   }
 
-  private static func focusedInput(in view: UIView) -> UITextInput? {
-    if view.isFirstResponder { return view as? UITextInput }
-    return view.subviews.lazy.compactMap(focusedInput).first
+  private static func focusedInput(in views: [UIView]) -> UITextInput? {
+    for view in views {
+      if view.isFirstResponder { return view as? UITextInput }
+      if let input = focusedInput(in: view.subviews) { return input }
+    }
+    return nil
   }
 
   private static func stacks(in controller: UIViewController) -> [UINavigationController] {
