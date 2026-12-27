@@ -234,14 +234,15 @@ export function LinkState({ link, savedAt }: { link: Link; savedAt: number | nul
 }
 
 const NAME_LENGTH = 18
-const LIVE_WIDTH = 46
+const LIVE_EMS = 4.2
 
 export function TitleCapsule({ title, project, link, savedAt, removed = false, onPress }: { title: string; project: Project | null | undefined; link: Link; savedAt: number | null; removed?: boolean; onPress?: () => void }) {
   const { words, spoken, blocked, dot } = removed ? { words: 'Removed', spoken: 'Removed', blocked: false, dot: color.dim } : linkLook(link, savedAt)
   const live = link === 'live' && !removed
   const scale = textScale()
   const { ref, size } = useViewSize()
-  const room = size ? Math.max(4, Math.floor((size.width - LIVE_WIDTH * scale) / (type.capsuleSub.fontSize * MONO_ADVANCE * scale))) : NAME_LENGTH
+  const em = type.capsuleSub.fontSize * scale
+  const room = size ? Math.max(4, Math.floor((size.width - LIVE_EMS * em) / (em * MONO_ADVANCE))) : NAME_LENGTH
   const most = Math.min(NAME_LENGTH, room)
   const name = project && project.name.length > most ? `${project.name.slice(0, most - 1)}…` : project?.name
   const label = [onPress ? 'Menu' : null, title, project?.name, spoken].filter(Boolean).join(', ')
@@ -476,7 +477,7 @@ export function GroupRow({ label, icon, leading, value, chevron, selected, disab
         <View layout={{ flex: 1, alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingRight: space.lg }}>
           <View layout={{ flex: 1 }}>
             {mono ? (
-              <RichText runs={[{ text: label, code: true }]} size={15} lineHeight={type.rowTitle.lineHeight} color={ink} isUserInteractionEnabled={false} />
+              <RichText runs={[{ text: label, code: true }]} size={type.capsule.fontSize} lineHeight={type.rowTitle.lineHeight} color={ink} isUserInteractionEnabled={false} />
             ) : (
               <Text {...type.rowTitle} fontWeight={weight('medium')} color={ink} numberOfLines={1}>{label}</Text>
             )}

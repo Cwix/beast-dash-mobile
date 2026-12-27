@@ -15,6 +15,7 @@ import { weight } from './rows/tokens'
 import { color, INPUT_MAX_HEIGHT, radius, space, TOUCH, type } from './theme'
 
 const PILL_HEIGHT = 52
+const FIELD_LINE = 22
 const PILL_GAP = 6
 
 export function Measured({ children }: { children: ReactNode }) {
@@ -149,7 +150,7 @@ export function Composer({ session, chat, outbox, attachments, dictation, media,
                 outbox.setDraft(session, change.text)
               }}
               style={{ background: 'transparent' }}
-              layout={{ flex: 1, height: undefined, minHeight: TOUCH, maxHeight: INPUT_MAX_HEIGHT, paddingHorizontal: demo ? space.md : 6, paddingVertical: (TOUCH - type.field.lineHeight) / 2 }}
+              layout={{ flex: 1, height: undefined, minHeight: TOUCH, maxHeight: INPUT_MAX_HEIGHT, paddingHorizontal: demo ? space.md : 6, paddingVertical: (TOUCH - FIELD_LINE) / 2 }}
             />
             {!demo && <MicButton dictation={dictation} />}
             {working && <Appear><Round icon="stop" label="Stop" tint={color.red} fill={color.redSoft} ring={color.redRing} onTap={stop} /></Appear>}
