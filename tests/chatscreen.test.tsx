@@ -20,6 +20,7 @@ globalThis.cancelAnimationFrame = clearTimeout
 const haptic = mock((_: string) => {})
 const dismiss = mock(() => {})
 const blur = mock(() => true)
+let capsuleWidth = 390
 
 mock.module('nitro-ui-core', () => ({ Platform: { OS: 'ios' } }))
 mock.module('nitro-ui-glass', () => ({ isLiquidGlassSupported: false, LiquidGlassContainerView: 'View', LiquidGlassView: 'View' }))
@@ -34,11 +35,12 @@ mock.module('nitro-ui-renderer', () => ({
   AnimationCurve: {}, GestureRecognizerState: { Began: 'began' }, Keyboard: { dismiss }, ListDataSource: class { items: unknown[] = []; replaceData(items: unknown[]) { this.items = items } },
   Image: 'Image', List: 'List', ScrollView: 'ScrollView', ScrollViewContent: 'ScrollViewContent', Text: 'Text', TextInput: 'TextInput', View: 'View',
   LongPressGestureRecognizer: Hold, TapGestureRecognizer: Tap,
-  useKeyboardInset: () => 0, useSafeAreaInsets: () => ({ top: 59, right: 0, bottom: 34, left: 0 }), useViewSize: () => ({ ref: () => {}, size: { width: 390, height: 60 } }),
+  useKeyboardInset: () => 0, useSafeAreaInsets: () => ({ top: 59, right: 0, bottom: 34, left: 0 }), useViewSize: () => ({ ref: () => {}, size: { width: capsuleWidth, height: 60 } }),
 }))
 
 const { ChatScreen } = await import('../src/ui/ChatScreen')
 const { Composer } = await import('../src/ui/Composer')
+const { TitleCapsule } = await import('../src/ui/kit')
 const fromRenderer = createRequire(realpathSync(new URL('../node_modules/nitro-ui-renderer/package.json', import.meta.url).pathname))
 const createReconciler = fromRenderer('react-reconciler')
 
@@ -501,4 +503,19 @@ test('recording takes the place of the text field and closes the keyboard', asyn
   become({})
   expect(wave()).toBeUndefined()
   expect(view.nodes().some(node => node.type === 'TextInput')).toBe(true)
+})
+
+test('a narrow title leaves the project name out and keeps the link state', () => {
+  const names = () => {
+    const view = mount(<TitleCapsule title="Fix the form" project={{ name: 'atlas-shop' } as ComponentProps<typeof TitleCapsule>['project']} link="live" savedAt={null} />)
+    expect(view.says('Live')).toBe(true)
+    return view.nodes().filter(node => node.type === 'RichText').map(node => node.props.runs[0].text)
+  }
+  expect(names()).toEqual(['atlas-shop'])
+  capsuleWidth = 60
+  try {
+    expect(names()).toEqual([])
+  } finally {
+    capsuleWidth = 390
+  }
 })
