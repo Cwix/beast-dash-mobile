@@ -85,7 +85,7 @@ for _ in $(seq 1 600); do
   sleep 3
 done
 . scripts/local.conf
-sed "s/$TEAM_ID/TEAM_ID/g" "$OUT.log"
+sed -e "s/$TEAM_ID/TEAM_ID/g" ${ASC_KEY_ID:+-e "s/$ASC_KEY_ID/ASC_KEY_ID/g"} ${ASC_ISSUER_ID:+-e "s/$ASC_ISSUER_ID/ASC_ISSUER_ID/g"} "$OUT.log"
 launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
 [ -s "$OUT.exit" ] || { echo "No result after 30 minutes" >&2; exit 1; }
 exit "$(cat "$OUT.exit")"

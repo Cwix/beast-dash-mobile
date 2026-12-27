@@ -51,6 +51,7 @@ case "${1:-}" in
     ;;
   upload)
     [ -d "$ARCHIVE" ] || { echo "No archive: run scripts/ios.sh archive first" >&2; exit 1; }
+    [ -z "${ASC_KEY_ID:-}" ] || [ -n "${ASC_ISSUER_ID:-}" ] || { echo "ASC_KEY_ID is set but ASC_ISSUER_ID is not, set it in scripts/local.conf" >&2; exit 1; }
     cat > "$WORK/ExportOptions.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
