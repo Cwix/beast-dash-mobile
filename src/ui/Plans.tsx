@@ -70,7 +70,7 @@ export function PlanRow({ title, line, count, pct, tint, asks, first, last, open
           />
           <View layout={{ paddingHorizontal: 14, paddingVertical: space.md, gap: 6 }}>
             <Text {...type.rowTitle} color={color.text} numberOfLines={2}>{title}</Text>
-            <Text {...type.sub} color={asks ? color.amber : color.dim} numberOfLines={1}>{line}</Text>
+            <Text {...type.sub} color={asks ? color.amber : color.dim} numberOfLines={1} iosRenderer="core-text">{line}</Text>
             <View layout={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
               <View layout={{ flex: 1 }}>
                 <Bar pct={pct} tint={tint} />

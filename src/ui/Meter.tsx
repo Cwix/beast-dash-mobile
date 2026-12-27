@@ -48,8 +48,8 @@ export function Meter({ label, value, pct, tint, note }: { label: string; value:
     <Accessible label={[label, value, note].filter(Boolean).join(', ')} role="text">
       <View layout={{ gap: 6 }}>
         <View layout={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-          <Text {...type.sub} color={color.muted} numberOfLines={1} layout={{ flex: 1 }}>{label}</Text>
-          <Text {...type.sub} color={color.text} numberOfLines={1}>{value}</Text>
+          <Text {...type.sub} color={color.muted} numberOfLines={1} iosRenderer="core-text" layout={{ flex: 1 }}>{label}</Text>
+          <Text {...type.sub} color={color.text} numberOfLines={1} iosRenderer="core-text">{value}</Text>
         </View>
         {pct !== null && <Bar pct={pct} tint={tint} />}
         {note ? <Text {...type.caption} fontWeight="regular" color={color.dim}>{note}</Text> : null}

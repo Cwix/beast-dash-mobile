@@ -276,7 +276,7 @@ function Account({ name, plan, meters, error, dim }: AccountData) {
     <View layout={{ paddingHorizontal: space.md, paddingBottom: space.sm }}>
       <View style={{ ...panel, opacity: dim ? DIM : 1 }} layout={{ borderWidth: 1, padding: space.lg, gap: space.md }}>
         <View layout={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-          <Text {...type.rowTitle} color={color.text} numberOfLines={1} layout={{ flex: 1 }}>{name}</Text>
+          <Text {...type.rowTitle} color={color.text} numberOfLines={1} iosRenderer="core-text" layout={{ flex: 1 }}>{name}</Text>
           {plan ? <Text {...type.sub} color={color.dim}>{plan}</Text> : null}
         </View>
         {meters.map((meter) => <Meter key={meter.label} {...meter} />)}

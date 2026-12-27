@@ -41,7 +41,7 @@ function TabItem({ label, icon, selected, count, spoken, onPress }: { label: str
             </View>
           )}
         </View>
-        <Text {...type.monoXs} fontWeight={weight('semibold')} color={selected ? color.text : color.dim} numberOfLines={1} textAlign="center" layout={{ alignSelf: 'stretch' }}>{label}</Text>
+        <Text {...type.monoXs} fontWeight={weight('semibold')} color={selected ? color.text : color.dim} numberOfLines={1} iosRenderer="core-text" textAlign="center" layout={{ alignSelf: 'stretch' }}>{label}</Text>
       </Press>
     </Accessible>
   )
