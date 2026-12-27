@@ -290,6 +290,29 @@ describe('answering', () => {
     expect(w.plans.failure(ID, 'q1')).toStartWith('Not confirmed');
   });
 
+  test('a sent answer that the plan never records comes back and says so', async () => {
+    const w = world({ sessions: [chat()] });
+    await settle();
+    await w.plans.answer(ID, 'q1', 'Yes');
+    await w.plans.refresh();
+    expect(w.open()).toEqual(['q2']);
+    await w.pass(ANSWER_HOLD_MS);
+    expect(w.open()).toEqual(['q1', 'q2']);
+    expect(w.plans.failure(ID, 'q1')).toStartWith('Sent, but');
+  });
+
+  test('a question that was recorded and is asked again is shown', async () => {
+    const w = world({ sessions: [chat()] });
+    await settle();
+    await w.plans.answer(ID, 'q1', 'Yes');
+    w.server.plans = [planOf([CHAT], 'q2')];
+    await w.plans.refresh();
+    w.server.plans = [planOf([CHAT], 'q1', 'q2')];
+    await w.plans.refresh();
+    expect(w.open()).toEqual(['q1', 'q2']);
+    expect(w.plans.failure(ID, 'q1')).toBeNull();
+  });
+
   test('an unconfirmed answer that was recorded is cleared away', async () => {
     const w = world({ sessions: [chat()] });
     await settle();

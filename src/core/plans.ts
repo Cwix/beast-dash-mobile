@@ -9,6 +9,7 @@ const LIST = '';
 const QUESTION_MAX = 160;
 const NOT_LIVE = 'No connection to the server';
 const NOT_CONFIRMED = 'Not confirmed. Look in the chat before you send it again.';
+const NOT_RECORDED = 'Sent, but the plan still waits for this answer. Look in the chat before you send it again.';
 
 export type PlanAnswered = { ok: true } | { ok: false; error: string; unconfirmed?: boolean };
 
@@ -47,7 +48,7 @@ export function createPlans({ api, connection, outbox, ports }: PlansDeps): Plan
   const due = new Set<string>();
   const answers = new Map<string, Promise<PlanAnswered>>();
   const errors = new Map<string, string>();
-  const unsure = new Map<string, { id: string; qid: string; since: number }>();
+  const taken = new Map<string, { id: string; qid: string; since: number; sent: boolean }>();
   const drafts = new Map<string, string>();
   const failures = new Map<string, string>();
   let loaded: PlanSummary[] | null = null;
@@ -70,13 +71,16 @@ export function createPlans({ api, connection, outbox, ports }: PlansDeps): Plan
   };
 
   const settle = (plan: PlanSummary) => {
-    for (const [key, { id, qid, since }] of unsure) {
+    for (const [key, { id, qid, since, sent }] of taken) {
       if (id !== plan.id) continue;
       const stillOpen = plan.waiting.some(question => question.id === qid);
       if (stillOpen && ports.now() - since < ANSWER_HOLD_MS) continue;
-      unsure.delete(key);
+      taken.delete(key);
       answers.delete(key);
-      if (stillOpen) continue;
+      if (stillOpen) {
+        if (sent) failures.set(key, NOT_RECORDED);
+        continue;
+      }
       drafts.delete(key);
       failures.delete(key);
     }
@@ -173,9 +177,9 @@ export function createPlans({ api, connection, outbox, ports }: PlansDeps): Plan
     answers.set(key, sent);
     changed();
     const result = await sent;
-    if (result.ok || answers.get(key) !== sent) return result;
-    if (result.unconfirmed) {
-      unsure.set(key, { id, qid, since: ports.now() });
+    if (answers.get(key) !== sent) return result;
+    if (result.ok || result.unconfirmed) {
+      taken.set(key, { id, qid, since: ports.now(), sent: result.ok });
       ports.after(ANSWER_HOLD_MS, () => void refresh());
     } else {
       answers.delete(key);
@@ -231,7 +235,7 @@ export function createPlans({ api, connection, outbox, ports }: PlansDeps): Plan
       due.clear();
       errors.clear();
       answers.clear();
-      unsure.clear();
+      taken.clear();
       drafts.clear();
       failures.clear();
       changed();
