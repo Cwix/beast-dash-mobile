@@ -496,8 +496,8 @@ function events(req, res) {
 
 function liveStream(req, res, name) {
   if (!live[name]) return json(res, 404, { error: 'not a chat session' });
-  write(openStream(req, res, listeners, name), 'snapshot', live[name]);
   if (name === LIVE && !running.size && live[name].state === 'working') begin(name);
+  write(openStream(req, res, listeners, name), 'snapshot', live[name]);
 }
 
 function json(res, status, body) {
