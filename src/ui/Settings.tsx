@@ -7,7 +7,7 @@ import type { Connection, Server } from '../core/contract'
 import { dashboardUrl } from '../core/newchat'
 import type { PushController } from '../core/push'
 import { Group, GroupRow, IconButton, LinkState, PillButton, TITLE_INSET, TopItems } from './kit'
-import { openLink } from './rows/actions'
+import { openLink, openPhoneSettings } from './rows/actions'
 import { color, radius, space, type } from './theme'
 
 const PRIVACY_URL: string = ''
@@ -66,6 +66,7 @@ export function Settings({ server, connection, appVersion, push, disconnect, onL
               ) : (
                 <GroupRow label={on ? 'Turn notifications off' : 'Turn notifications on'} icon={on ? 'bell-off' : 'bell'} onPress={run(() => (on ? push.disable() : push.enable()))} />
               )}
+              {notifications.state === 'denied' && <GroupRow label="Open phone settings" icon="ext" onPress={openPhoneSettings} />}
               {!onLeaveDemo && <GroupRow label="Open the web dashboard" icon="ext" onPress={() => openLink(dashboardUrl(server))} />}
               {PRIVACY_URL !== '' && <GroupRow label="Privacy policy" icon="lock" onPress={() => openLink(PRIVACY_URL)} />}
             </Group>

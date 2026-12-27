@@ -68,6 +68,13 @@ describe('chat list items', () => {
     expect(rowOf(build(), 'loose').preview).toBe('')
   })
 
+  test('a command or pasted text in the last prompt shows without its tags', () => {
+    const preview = (lastPrompt: string) => rowOf(build({ sessions: [chat('one', 'w', { lastPrompt })] }), 'one').preview
+    expect(preview('<command-name>/clear</command-name>\n<command-message>clear</command-message>\n<command-args></command-args>')).toBe('You: /clear')
+    expect(preview('<command-message>model</command-message>\n<command-name>/model</command-name>\n<command-args>opus</command-args>')).toBe('You: /model opus')
+    expect(preview('Look at <pasted_content id="1">this log</pasted_content>')).toBe('You: Look at this log')
+  })
+
   test('only a chat with a permission or a question needs you', () => {
     expect(['ask', 'idle', 'done'].map((key) => rowOf(build(), key).need)).toEqual([true, false, false])
   })

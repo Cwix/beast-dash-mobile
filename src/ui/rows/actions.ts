@@ -18,3 +18,7 @@ export type RowActions = {
 export const openLink = (url: string): void => {
   if (isWebLink(url)) Linking.openURL(url).catch(() => {})
 }
+
+export const openPhoneSettings = (): void => {
+  Linking.openSettings().catch(() => {})
+}

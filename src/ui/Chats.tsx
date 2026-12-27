@@ -80,8 +80,14 @@ const askText = (ask: PendingRequest) => {
   return ask.tool && ask.input ? `${ask.tool}: ${commandOf(ask.tool, ask.input)}` : ask.what
 }
 
+const promptText = (prompt: string) => {
+  const command = /<command-name>([^<]*)/.exec(prompt)?.[1]
+  if (command) return `${command} ${/<command-args>([^<]*)/.exec(prompt)?.[1] ?? ''}`.trim()
+  return prompt.replace(/<\/?pasted_content[^>]*>/g, '').trim()
+}
+
 const previewOf = (claude: ChatInfo) =>
-  ((claude.ask && askText(claude.ask)) || claude.limitText || (claude.lastPrompt ? `You: ${claude.lastPrompt}` : claude.lastMessage) || '')
+  ((claude.ask && askText(claude.ask)) || claude.limitText || (claude.lastPrompt ? `You: ${promptText(claude.lastPrompt)}` : claude.lastMessage) || '')
     .slice(0, PREVIEW_LENGTH)
     .replace(/\s+/g, ' ')
 
@@ -150,7 +156,7 @@ function ChatRow({ title, where, word, tint, preview, age, project, live, need, 
   const second = [
     loud ? null : <Text key="word" {...type.sub} fontWeight={weight('semibold')} color={live ? tint : color.dim}>{word}</Text>,
     name ? <RichText key="where" runs={[{ text: name, code: true }]} size={type.monoSm.fontSize} lineHeight={type.sub.lineHeight} color={live ? color.muted : color.dim} isUserInteractionEnabled={false} /> : null,
-    preview ? <Text key="preview" {...type.sub} color={color.dim} numberOfLines={1} layout={{ flexShrink: 1 }}>{preview}</Text> : null,
+    preview ? <Text key="preview" {...type.sub} color={color.dim} numberOfLines={1} layout={{ flexGrow: 1, flexShrink: 1 }}>{preview}</Text> : null,
   ].filter((part) => part !== null)
   return (
     <View layout={{ paddingHorizontal: space.md }}>
