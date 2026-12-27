@@ -18,6 +18,7 @@ import dots from '../assets/icons/dots.svg'
 import ext from '../assets/icons/ext.svg'
 import file from '../assets/icons/file.svg'
 import folder from '../assets/icons/folder.svg'
+import gauge from '../assets/icons/gauge.svg'
 import globe from '../assets/icons/globe.svg'
 import key from '../assets/icons/key.svg'
 import lock from '../assets/icons/lock.svg'
@@ -78,6 +79,7 @@ export const icons = {
   plan,
   lock,
   folder,
+  gauge,
 }
 
 export type IconName = keyof typeof icons

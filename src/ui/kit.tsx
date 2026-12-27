@@ -18,7 +18,7 @@ import { color, MONO_ADVANCE, motion, orgColor, radius, space, stateColor, techG
 export { orgColor, techGlyph } from './rows/tokens'
 
 type Screen = 'chat' | 'other'
-type Shape = 'circle' | 'capsule' | 'composer'
+type Shape = 'circle' | 'capsule' | 'composer' | 'dock'
 type Layout = ViewProps['layout']
 
 const android = Platform.OS === 'android'
@@ -50,7 +50,7 @@ const mix = (top: string, bottom: string, share: number) => {
 
 const faded = (alpha: number) => `rgba(${channels(color.bg).join(',')},${alpha})`
 
-const cornerOf = (shape: Shape) => (shape === 'composer' ? radius.composer : android ? radius.input : TOUCH / 2)
+const cornerOf = (shape: Shape) => (shape === 'composer' ? radius.composer : android ? radius.input : shape === 'dock' ? radius.sheet : TOUCH / 2)
 
 function usePress(onPress: (() => void) | undefined, scales: boolean) {
   const tap = useMemo(() => new TapGestureRecognizer(), [])
