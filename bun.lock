@@ -78,6 +78,7 @@
   "patchedDependencies": {
     "nitro-networking@0.8.0": "patches/nitro-networking@0.8.0.patch",
     "nitro-ui-renderer@0.8.0": "patches/nitro-ui-renderer@0.8.0.patch",
+    "nitro-ui-navigation@0.8.0": "patches/nitro-ui-navigation@0.8.0.patch",
   },
   "packages": {
     "@isaacs/nonrecursive-glob-match": ["@isaacs/nonrecursive-glob-match@1.1.13", "", {}, "sha512-ap2HdFYRGVOtvlEWco4U6rroKG8eFIjVCZPggbCBzctGQ/b/U6AFpfYiQazEkpo7aHxf6e7rJjjuRttbcgCylQ=="],

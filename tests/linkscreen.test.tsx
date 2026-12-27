@@ -6,6 +6,7 @@ import { createElement, type ReactNode } from 'react'
 import { ASK_GAP_MS } from '../src/core/ask'
 import type { HttpRequest, Ports, Server } from '../src/core/contract'
 import type { PushStatus } from '../src/core/push'
+import type { PushScreen } from '../src/platform/push'
 import type { Device, Routes } from '../src/ui/App'
 
 type Node = { type: string; props: Record<string, any>; children: Node[] }
@@ -96,6 +97,7 @@ async function start(saved: Server | null, initialURLs: string[] = []) {
   const kv = new Map<string, string>([['outbox.work', DRAFT], ['kv.keys', JSON.stringify(['outbox.work'])]])
   const requests: HttpRequest[] = []
   const pushed: string[] = []
+  let tapped: PushScreen['open'] = () => {}
   const answer = { pair: async (): Promise<[number, object]> => [200, { ok: true, id: 'new', token: 'new' }] }
   const listeners = new Set<(url: string) => void>()
   scene = {
@@ -139,7 +141,7 @@ async function start(saved: Server | null, initialURLs: string[] = []) {
       },
       restore: () => void pushed.push(`restore with ${box.saved?.token}`),
     },
-    usePush: () => {},
+    usePush: ({ open }: PushScreen) => void (tapped = open),
   } as unknown as Device
   const navigation = createNavigationContainerRef<Routes>()
   const root: Node = { type: 'root', props: {}, children: [] }
@@ -194,6 +196,11 @@ async function start(saved: Server | null, initialURLs: string[] = []) {
     reads: (text: string) => top().some(node => node.type === 'RichText' && node.props.runs[0].text === text),
     says: (text: string) => top().some(node => node.type === 'Text' && node.props.children === text),
     chat: () => every(root).find(node => node.type === 'ChatScreen'),
+    async tapPush(session: string | null) {
+      tapped(session)
+      await wait()
+    },
+    list: () => every(root).find(node => node.type === 'Screen' && node.props.name === 'Chats'),
     screens: () => every(root).filter(node => node.type === 'Screen').map(node => node.props.name),
   }
 }
@@ -209,6 +216,23 @@ describe('a file of a chat', () => {
     p.navigation.goBack()
     await wait()
     expect(p.screens()).toEqual(['Chats'])
+  })
+})
+
+describe('a tap on a notification', () => {
+  test('changes only what is above the list, because iOS leaves a dead screen when the first one is replaced', async () => {
+    const p = await start(HOME)
+    const list = p.list()
+    p.navigation.navigate('Chat', { name: 'one' })
+    p.navigation.navigate('Menu', { name: 'one' })
+    await wait()
+    await p.tapPush('two')
+    expect(p.screens()).toEqual(['Chats', 'Chat'])
+    expect(p.navigation.getCurrentRoute()?.params).toEqual({ name: 'two' })
+    expect(p.list()).toBe(list)
+    await p.tapPush(null)
+    expect(p.screens()).toEqual(['Chats'])
+    expect(p.list()).toBe(list)
   })
 })
 

@@ -454,7 +454,7 @@ function Root({ device, links, navigation, onDisconnected, onDemo, onLeaveDemo }
     ready: paired && mounted,
     chat: paired ? chat : null,
     open: (session) => {
-      const list = { name: 'Chats' as const }
+      const list = { name: 'Chats' as const, key: container.getRootState()?.routes[0]?.key }
       const routes = session ? [list, { name: 'Chat' as const, params: { name: session } }] : [list]
       container.reset({ index: routes.length - 1, routes })
     },
