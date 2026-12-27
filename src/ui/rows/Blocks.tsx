@@ -17,6 +17,7 @@ const TABLE_ROWS = 60
 const INDENT = 16
 const MARKER = 22
 const CELL_MIN = 56
+const BOLD = 1.15
 const CELL_MAX = 260
 const PICTURE_HEIGHT = 200
 const PICTURES = 32
@@ -78,7 +79,7 @@ function Table({ id, block, actions }: { id: string; block: TableBlock; actions:
   const [all, toggle] = useOpen(id)
   const rows = [block.head, ...block.rows]
   const widths = block.head.map((_, i) => {
-    const widest = rows.reduce((n, r) => Math.max(n, widthOf(r[i] ?? [])), 0)
+    const widest = rows.reduce((n, r, y) => Math.max(n, widthOf(r[i] ?? []) * (y === 0 ? BOLD : 1)), 0)
     return Math.min(CELL_MAX, Math.max(CELL_MIN, Math.ceil(widest) + space.sm * 2))
   })
   const cut = !all && block.rows.length > TABLE_ROWS
