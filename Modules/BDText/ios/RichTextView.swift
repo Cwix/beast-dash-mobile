@@ -4,6 +4,8 @@ internal import NitroUIErrorReporting
 internal import UIKit
 
 final class RichTextView: UITextView, UITextViewDelegate {
+  static let written = NSAttributedString.Key("bdWrittenLink")
+
   var onLink: (any Callback<(String), Void>)?
   var selectsText = false
 
@@ -54,9 +56,9 @@ final class RichTextView: UITextView, UITextViewDelegate {
 
   @available(iOS 17.0, *)
   func textView(_ textView: UITextView, primaryActionFor textItem: UITextItem, defaultAction: UIAction) -> UIAction? {
-    guard case .link(let url) = textItem.content else { return defaultAction }
-    let written = textStorage.attribute(.link, at: textItem.range.location, effectiveRange: nil) as? String
-    let link = written ?? url.absoluteString
+    guard case .link = textItem.content,
+          let link = textStorage.attribute(Self.written, at: textItem.range.location, effectiveRange: nil) as? String
+    else { return defaultAction }
     return UIAction { [weak self] _ in
       do {
         try self?.onLink?.callSync(link)

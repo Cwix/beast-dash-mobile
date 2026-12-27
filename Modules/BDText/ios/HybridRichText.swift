@@ -82,7 +82,7 @@ final class HybridRichText: HybridRichTextSpec {
     let isCodeBlock = runs.allSatisfy { $0.code == true }
     let codeFontSize = codeSize ?? (isCodeBlock ? size : size * 0.9)
     let content = NSMutableAttributedString()
-    for run in runs {
+    for (index, run) in runs.enumerated() {
       var attributes: [NSAttributedString.Key: Any] = [
         .font: font(for: run, codeSize: codeFontSize),
         .foregroundColor: run.code == true ? codeTextColor : textColor,
@@ -92,7 +92,8 @@ final class HybridRichText: HybridRichTextSpec {
         attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
       }
       if let link = run.link {
-        attributes[.link] = link
+        attributes[.link] = URL(string: "bd-link:\(index)")
+        attributes[RichTextView.written] = link
       }
       content.append(NSAttributedString(string: run.text, attributes: attributes))
     }
