@@ -16,6 +16,8 @@ import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
 import androidx.core.app.RemoteInput
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 
 internal object PushNotifications {
   const val EXTRA_PUSH = "bdpush.push"
@@ -27,6 +29,7 @@ internal object PushNotifications {
   private const val ASKS = "asks"
   private const val UPDATES = "updates"
   private const val FAILURE_MILLIS = 10_000L
+  private const val REPLIED_MILLIS = 1_000L
   private val askKinds = setOf("permission", "permission-open", "question", "secret")
 
   @Volatile var activeChat: String? = null
@@ -69,6 +72,18 @@ internal object PushNotifications {
 
   fun cancel(context: Context, push: PushPayload) {
     if (isCurrent(context, push)) manager(context).cancel(push.tag, PUSH)
+  }
+
+  // Android keeps a notification after a typed reply and ignores cancel until the app posts it again.
+  suspend fun cancelReplied(context: Context, push: PushPayload) {
+    if (!isCurrent(context, push)) return
+    show(context, push, quiet = true)
+    withTimeoutOrNull(REPLIED_MILLIS) {
+      while (isCurrent(context, push)) {
+        delay(100)
+        cancel(context, push)
+      }
+    }
   }
 
   fun clear(context: Context, session: String) {

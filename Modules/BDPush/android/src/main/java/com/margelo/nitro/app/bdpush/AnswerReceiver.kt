@@ -39,6 +39,7 @@ class AnswerReceiver : BroadcastReceiver() {
     val server = ServerSecret.read(context) ?: return refuse(context, push, "This phone is not paired. Open the app to pair it.")
     PushNotifications.cancel(context, push)
     val failure = Dashboard(context, server).post(answer.path, answer.body, ANSWER_MILLIS)
+    if (typed != null) PushNotifications.cancelReplied(context, push)
     if (failure != null) PushNotifications.showFailure(context, failure, push)
   }
 
