@@ -173,6 +173,7 @@ describe('one tap sends one answer to the request on the card', () => {
     p.tap('Allow')
     await wait(20)
     expect(p.says('Not confirmed')).toBe(true)
+    expect(p.named('Not confirmed')?.props.role).toBe('text')
     p.tap('Allow')
     await wait(20)
     expect(p.writes).toHaveLength(2)
@@ -187,6 +188,7 @@ describe('one tap sends one answer to the request on the card', () => {
     await wait(20)
     expect(p.writes).toEqual([])
     expect(p.says('This request is not open any more')).toBe(true)
+    expect(p.named('This request is not open any more')?.props.role).toBe('text')
     expect(p.tapsOf('Allow')).toEqual([])
     expect(p.named('Allow')!.props.disabled).toBe(true)
   })
@@ -230,6 +232,7 @@ describe('a card that may not send has no live buttons', () => {
       p.draw(p.first)
       expect([...p.tapsOf('Allow'), ...p.tapsOf('Deny')]).toEqual([])
       expect(p.says('Still connecting, try again in a moment')).toBe(true)
+      expect(p.named('Still connecting, try again in a moment')?.props.role).toBe('text')
       p.net.link = 'live'
       p.draw(p.first)
       expect(p.tapsOf('Allow')).toHaveLength(1)

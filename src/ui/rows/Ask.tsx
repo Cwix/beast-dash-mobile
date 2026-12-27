@@ -280,6 +280,7 @@ function Card({ data: { ask, enabled }, asks, actions }: { data: AskRow; asks: A
   }
   const card = { draft, change, reply, off: !enabled || fresh || phase !== 'open', phase }
   const waiting = answerable && !enabled && phase === 'open'
+  const note = waiting ? 'Still connecting, try again in a moment' : error
 
   return (
     <View style={{ background: color.surface, borderColor: color.line2, cornerRadius: radius.card }} layout={{ borderWidth: 1, overflow: 'hidden' }}>
@@ -295,8 +296,11 @@ function Card({ data: { ask, enabled }, asks, actions }: { data: AskRow; asks: A
             <PillButton title="Open in browser" kind="secondary" icon="ext" onPress={asks.openInBrowser} />
           </>
         )}
-        {waiting ? <Text {...type.sub} color={color.muted}>Still connecting, try again in a moment</Text> : null}
-        {error && !waiting ? <Text {...type.sub} color={color.red}>{error}</Text> : null}
+        {note ? (
+          <Accessible label={note} role="text">
+            <Text {...type.sub} color={waiting ? color.muted : color.red}>{note}</Text>
+          </Accessible>
+        ) : null}
       </View>
     </View>
   )
