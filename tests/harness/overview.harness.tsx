@@ -59,7 +59,7 @@ beforeAll(async () => {
   connection = createConnection(ports)
   connection.start()
   const write = createWrite(ports, server)
-  plans = createPlans({ api: createApi(ports, server), connection, outbox: createOutbox({ ports, write, link: connection.link, onUnpaired: connection.retry }) })
+  plans = createPlans({ api: createApi(ports, server), connection, outbox: createOutbox({ ports, write, link: connection.link, onUnpaired: connection.retry }), ports })
   await waitFor(() => expect(connection.link()).toBe('live'), { timeout: 4000 })
   await waitFor(() => expect(connection.stats() !== null && connection.history() !== null && plans.list() !== null).toBe(true), { timeout: 4000 })
 })

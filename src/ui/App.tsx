@@ -114,6 +114,7 @@ export function createStore({ ports: base, media, icons: renderer }: Device) {
     },
     connection,
     outbox,
+    ports: scoped,
   })
   const sides = createSides({
     api: { sideOpen: (session) => apiNow().sideOpen(session) },

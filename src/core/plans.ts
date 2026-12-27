@@ -1,19 +1,22 @@
 import type { Api, Reply } from './api';
-import type { Connection, PlanDetail, PlanQuestion, PlanSummary, Session } from './contract';
+import type { Connection, PlanDetail, PlanQuestion, PlanSummary, Ports, Session } from './contract';
 import type { Outbox } from './outbox';
 
 export const MAX_ANSWER = 2000;
+export const ANSWER_HOLD_MS = 120000;
 
 const LIST = '';
 const QUESTION_MAX = 160;
 const NOT_LIVE = 'No connection to the server';
+const NOT_CONFIRMED = 'Not confirmed. Look in the chat before you send it again.';
 
-export type PlanAnswered = { ok: true } | { ok: false; error: string };
+export type PlanAnswered = { ok: true } | { ok: false; error: string; unconfirmed?: boolean };
 
 export interface PlansDeps {
   api: Pick<Api, 'plans' | 'plan' | 'planAnswer'>;
   connection: Pick<Connection, 'link' | 'sessions' | 'subscribe' | 'onPlan' | 'retry'>;
   outbox: Pick<Outbox, 'send' | 'discard' | 'draft' | 'setDraft'>;
+  ports: Pick<Ports, 'now' | 'after'>;
 }
 
 export interface Plans {
@@ -25,6 +28,9 @@ export interface Plans {
   close(id: string): void;
   refresh(): Promise<void>;
   answer(id: string, qid: string, text: string): Promise<PlanAnswered>;
+  draft(id: string, qid: string): string;
+  setDraft(id: string, qid: string, text: string): void;
+  failure(id: string, qid: string): string | null;
   clear(): void;
 }
 
@@ -35,12 +41,15 @@ export function answerMessage(topic: string, { id, q }: PlanQuestion, answer: st
   return `Plan ${topic}, answer to ${id} ("${clipTo(oneLine(q), QUESTION_MAX)}"): ${answer} — record it with plan answer ${id} "<this answer>" --plan ${topic}, then carry on with the plan.`;
 }
 
-export function createPlans({ api, connection, outbox }: PlansDeps): Plans {
+export function createPlans({ api, connection, outbox, ports }: PlansDeps): Plans {
   const listeners = new Set<() => void>();
   const opened = new Map<string, number>();
   const due = new Set<string>();
   const answers = new Map<string, Promise<PlanAnswered>>();
   const errors = new Map<string, string>();
+  const unsure = new Map<string, { id: string; qid: string; since: number }>();
+  const drafts = new Map<string, string>();
+  const failures = new Map<string, string>();
   let loaded: PlanSummary[] | null = null;
   let details = new Map<string, PlanDetail>();
   let shown: { list: PlanSummary[] | null; details: Map<string, PlanDetail> } = { list: null, details };
@@ -58,6 +67,19 @@ export function createPlans({ api, connection, outbox }: PlansDeps): Plans {
       details: new Map([...details].map(([id, plan]) => [id, unanswered(plan)])),
     };
     for (const fn of [...listeners]) fn();
+  };
+
+  const settle = (plan: PlanSummary) => {
+    for (const [key, { id, qid, since }] of unsure) {
+      if (id !== plan.id) continue;
+      const stillOpen = plan.waiting.some(question => question.id === qid);
+      if (stillOpen && ports.now() - since < ANSWER_HOLD_MS) continue;
+      unsure.delete(key);
+      answers.delete(key);
+      if (stillOpen) continue;
+      drafts.delete(key);
+      failures.delete(key);
+    }
   };
 
   const take = <T>(key: string, reply: Reply<T>, keep: (data: T) => void) => {
@@ -79,10 +101,20 @@ export function createPlans({ api, connection, outbox }: PlansDeps): Plans {
       due.delete(key);
       if (key === LIST) {
         const reply = await api.plans();
-        if (own === details) take(key, reply, data => (loaded = data.plans));
+        if (own === details) {
+          take(key, reply, data => {
+            loaded = data.plans;
+            data.plans.forEach(settle);
+          });
+        }
       } else {
         const reply = await api.plan(key);
-        if (own === details) take(key, reply, data => own.set(key, data));
+        if (own === details) {
+          take(key, reply, data => {
+            own.set(key, data);
+            settle(data);
+          });
+        }
       }
     }
     if (own === details) running = null;
@@ -109,6 +141,7 @@ export function createPlans({ api, connection, outbox }: PlansDeps): Plans {
 
   const tell = async (session: string, text: string): Promise<PlanAnswered> => {
     const item = await outbox.send(session, text, 'now');
+    if (item.state === 'unconfirmed') return { ok: false, error: NOT_CONFIRMED, unconfirmed: true };
     if (item.state !== 'failed') return { ok: true };
     outbox.discard(session, item.id);
     outbox.setDraft(session, `${outbox.draft(session)}\n`.replace(`${text}\n`, () => '').replace(/\n$/, ''));
@@ -121,6 +154,34 @@ export function createPlans({ api, connection, outbox }: PlansDeps): Plans {
     if (reply.failure === 'unpaired') connection.retry();
     else void load(LIST, ...(opened.has(id) ? [id] : []));
     return { ok: false, error: reply.error };
+  };
+
+  const submit = async (id: string, qid: string, typed: string): Promise<PlanAnswered> => {
+    const key = keyOf(id, qid);
+    const known = answers.get(key);
+    if (known) return known;
+    const plan = loaded?.find(one => one.id === id) ?? details.get(id);
+    const question = plan?.waiting.find(one => one.id === qid);
+    if (!plan || !question) return { ok: false, error: 'This question is not open any more' };
+    const text = oneLine(typed);
+    if (!text) return { ok: false, error: 'Write an answer first' };
+    if (text.length > MAX_ANSWER) return { ok: false, error: `An answer can have ${MAX_ANSWER} characters at most` };
+    if (connection.link() !== 'live') return { ok: false, error: NOT_LIVE };
+    const session = chatOf(plan);
+    if (session?.claude?.state === 'permission') return { ok: false, error: 'Claude is at a permission prompt, answer it first' };
+    const sent = session && plan.topic ? tell(session.name, answerMessage(plan.topic, question, text)) : record(id, qid, text);
+    answers.set(key, sent);
+    changed();
+    const result = await sent;
+    if (result.ok || answers.get(key) !== sent) return result;
+    if (result.unconfirmed) {
+      unsure.set(key, { id, qid, since: ports.now() });
+      ports.after(ANSWER_HOLD_MS, () => void refresh());
+    } else {
+      answers.delete(key);
+      changed();
+    }
+    return result;
   };
 
   connection.subscribe(onLink);
@@ -148,27 +209,21 @@ export function createPlans({ api, connection, outbox }: PlansDeps): Plans {
     },
     refresh,
     async answer(id, qid, typed) {
-      const known = answers.get(keyOf(id, qid));
-      if (known) return known;
-      const plan = loaded?.find(one => one.id === id) ?? details.get(id);
-      const question = plan?.waiting.find(one => one.id === qid);
-      if (!plan || !question) return { ok: false, error: 'This question is not open any more' };
-      const text = oneLine(typed);
-      if (!text) return { ok: false, error: 'Write an answer first' };
-      if (text.length > MAX_ANSWER) return { ok: false, error: `An answer can have ${MAX_ANSWER} characters at most` };
-      if (connection.link() !== 'live') return { ok: false, error: NOT_LIVE };
-      const session = chatOf(plan);
-      if (session?.claude?.state === 'permission') return { ok: false, error: 'Claude is at a permission prompt, answer it first' };
-      const sent = session && plan.topic ? tell(session.name, answerMessage(plan.topic, question, text)) : record(id, qid, text);
-      answers.set(keyOf(id, qid), sent);
-      changed();
-      const result = await sent;
-      if (!result.ok && answers.get(keyOf(id, qid)) === sent) {
-        answers.delete(keyOf(id, qid));
+      const key = keyOf(id, qid);
+      const own = details;
+      if (failures.delete(key)) changed();
+      const result = await submit(id, qid, typed);
+      if (own !== details) return result;
+      if (result.ok) drafts.delete(key);
+      else {
+        failures.set(key, result.error);
         changed();
       }
       return result;
     },
+    draft: (id, qid) => drafts.get(keyOf(id, qid)) ?? '',
+    setDraft: (id, qid, text) => void drafts.set(keyOf(id, qid), text),
+    failure: (id, qid) => failures.get(keyOf(id, qid)) ?? null,
     clear() {
       loaded = null;
       details = new Map();
@@ -176,6 +231,9 @@ export function createPlans({ api, connection, outbox }: PlansDeps): Plans {
       due.clear();
       errors.clear();
       answers.clear();
+      unsure.clear();
+      drafts.clear();
+      failures.clear();
       changed();
     },
   };

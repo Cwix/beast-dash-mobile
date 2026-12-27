@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type ComponentProps } from 'react'
+import { useEffect, useState, useSyncExternalStore, type ComponentProps } from 'react'
 import { Accessible, BDChrome, Spinner } from 'app-bdchrome'
 import { RichText } from 'app-bdtext'
 import { Keyboard, ScrollView, ScrollViewContent, Text, useKeyboardInset, useSafeAreaInsets, View } from 'nitro-ui-renderer'
@@ -89,23 +89,23 @@ function Phase({ phase, open, tasks, actions, onToggle, onTask }: {
   )
 }
 
-function Question({ question, actions, draft, error, live, onText, onFocusChange, onSend }: {
+function Question({ id, plans, question, actions, live, onFocusChange, onSend }: {
+  id: string
+  plans: Plans
   question: PlanQuestion
   actions: Actions
-  draft: string
-  error: string | null
   live: boolean
-  onText: (text: string) => void
   onFocusChange: (focused: boolean) => void
   onSend: () => void
 }) {
+  const error = useSyncExternalStore(plans.subscribe, () => plans.failure(id, question.id))
   const about = [question.id, question.blocks.length > 0 ? `blocks ${question.blocks.join(', ')}` : ''].filter(Boolean).join(' · ')
   return (
     <View style={{ ...panel, borderColor: color.amber }} layout={{ borderWidth: 1, padding: space.lg, gap: space.sm }}>
       {blocksOf(question.q).map((block, i) => <BlockView key={i} id={`question:${question.id}:${i}`} block={block} actions={actions} />)}
       {blocksOf(question.detail ?? '').map((block, i) => <BlockView key={i} id={`detail:${question.id}:${i}`} block={block} actions={actions} tint={color.muted} fontSize={type.sub.fontSize} />)}
       {mono(about, color.dim)}
-      <Field placeholder="Your answer" multiline defaultValue={draft} error={error} onTextChanged={onText} onFocusChange={onFocusChange} />
+      <Field placeholder="Your answer" multiline defaultValue={plans.draft(id, question.id)} error={error} onTextChanged={(text) => plans.setDraft(id, question.id, text)} onFocusChange={onFocusChange} />
       <PillButton title="Send" kind="primary" size={44} disabled={!live} onPress={onSend} />
       {!live && <Text {...type.sub} color={color.dim}>No connection. Your text stays here.</Text>}
     </View>
@@ -137,8 +137,6 @@ export function Plan({ id, connection, plans, actions, onBack }: { id: string; c
   const link = useSyncExternalStore(connection.subscribe, connection.link)
   const plan = useSyncExternalStore(plans.subscribe, () => plans.detail(id))
   const failed = useSyncExternalStore(plans.subscribe, () => plans.error(id))
-  const drafts = useRef(new Map<string, string>())
-  const [errors, setErrors] = useState<ReadonlyMap<string, string>>(new Map())
   const [phases, setPhases] = useState<ReadonlySet<number>>(new Set())
   const [tasks, setTasks] = useState<ReadonlySet<string>>(new Set())
   const [focused, setFocused] = useState<string | null>(null)
@@ -155,13 +153,10 @@ export function Plan({ id, connection, plans, actions, onBack }: { id: string; c
     if (current !== undefined) setPhases((open) => new Set([...open, current]))
   }, [current])
 
-  const send = async (qid: string) => {
+  const send = (qid: string) => {
     BDChrome.haptic('light')
     void Keyboard.dismiss()
-    setErrors((known) => new Map([...known].filter(([key]) => key !== qid)))
-    const result = await plans.answer(id, qid, drafts.current.get(qid) ?? '')
-    if (result.ok) drafts.current.delete(qid)
-    else setErrors((known) => new Map([...known, [qid, result.error]]))
+    void plans.answer(id, qid, plans.draft(id, qid))
   }
 
   return (
@@ -179,14 +174,13 @@ export function Plan({ id, connection, plans, actions, onBack }: { id: string; c
               {plan.waiting.filter((question) => !answering || question.id === answering).map((question) => (
                 <Question
                   key={question.id}
+                  id={id}
+                  plans={plans}
                   question={question}
                   actions={actions}
-                  draft={drafts.current.get(question.id) ?? ''}
-                  error={errors.get(question.id) ?? null}
                   live={live}
-                  onText={(text) => drafts.current.set(question.id, text)}
                   onFocusChange={(has) => setFocused((known) => (has ? question.id : known === question.id ? null : known))}
-                  onSend={() => void send(question.id)}
+                  onSend={() => send(question.id)}
                 />
               ))}
               {answering ? (

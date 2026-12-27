@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { Reply } from '../src/core/api';
 import type { Link, OutboxItem, PlanDetail, PlanEvent, PlanSummary, Session } from '../src/core/contract';
-import { MAX_ANSWER, answerMessage, createPlans } from '../src/core/plans';
+import { ANSWER_HOLD_MS, MAX_ANSWER, answerMessage, createPlans } from '../src/core/plans';
 
 const ID = 'shop/offline';
 const CHAT = 'claude-shop';
@@ -20,6 +20,8 @@ function world({ sessions = [] as Session[], link = 'live' as Link } = {}) {
   const sent: { session: string; text: string; mode: string }[] = [];
   const drafts = new Map<string, string>();
   const discarded: string[] = [];
+  const timers: (() => void)[] = [];
+  let now = 0;
   const server = {
     plans: [planOf([CHAT], 'q1', 'q2')],
     wait: null as Promise<void> | null,
@@ -65,9 +67,21 @@ function world({ sessions = [] as Session[], link = 'live' as Link } = {}) {
       draft: session => drafts.get(session) ?? '',
       setDraft: (session, text) => void drafts.set(session, text),
     },
+    ports: {
+      now: () => now,
+      after(_, fn) {
+        timers.push(fn);
+        return () => {};
+      },
+    },
   });
   return {
     plans, calls, sent, server, drafts, discarded,
+    async pass(ms: number) {
+      now += ms;
+      for (const fn of timers.splice(0)) fn();
+      await settle();
+    },
     open: () => plans.list()![0]!.waiting.map(one => one.id),
     setLink(next: Link) {
       link = next;
@@ -258,6 +272,48 @@ describe('answering', () => {
     expect(w.open()).toEqual(['q1', 'q2']);
     expect(w.discarded).toEqual(['o1']);
     expect(w.drafts.get(CHAT)).toBe('Half a thought');
+  });
+
+  test('an unconfirmed answer keeps the text and the question comes back if the server still asks', async () => {
+    const w = world({ sessions: [chat()] });
+    await settle();
+    w.plans.setDraft(ID, 'q1', 'Yes');
+    w.server.item = { state: 'unconfirmed', error: 'Not confirmed' };
+    expect(await w.plans.answer(ID, 'q1', 'Yes')).toMatchObject({ ok: false, unconfirmed: true });
+    expect(w.plans.draft(ID, 'q1')).toBe('Yes');
+    expect(w.plans.failure(ID, 'q1')).toStartWith('Not confirmed');
+    await w.plans.refresh();
+    expect(w.open()).toEqual(['q2']);
+    await w.pass(ANSWER_HOLD_MS);
+    expect(w.open()).toEqual(['q1', 'q2']);
+    expect(w.plans.draft(ID, 'q1')).toBe('Yes');
+    expect(w.plans.failure(ID, 'q1')).toStartWith('Not confirmed');
+  });
+
+  test('an unconfirmed answer that was recorded is cleared away', async () => {
+    const w = world({ sessions: [chat()] });
+    await settle();
+    w.plans.setDraft(ID, 'q1', 'Yes');
+    w.server.item = { state: 'unconfirmed', error: 'Not confirmed' };
+    await w.plans.answer(ID, 'q1', 'Yes');
+    w.server.plans = [planOf([CHAT], 'q2')];
+    await w.plans.refresh();
+    expect(w.plans.draft(ID, 'q1')).toBe('');
+    expect(w.plans.failure(ID, 'q1')).toBeNull();
+  });
+
+  test('the text and the error of an answer stay in the store until it is taken', async () => {
+    const w = world();
+    await settle();
+    w.plans.setDraft(ID, 'q1', 'Yes');
+    w.server.answer = refused(409, 'the plan is being written');
+    await w.plans.answer(ID, 'q1', 'Yes');
+    expect(w.plans.draft(ID, 'q1')).toBe('Yes');
+    expect(w.plans.failure(ID, 'q1')).toBe('the plan is being written');
+    w.server.answer = ok({ ok: true });
+    await w.plans.answer(ID, 'q1', 'Yes');
+    expect(w.plans.draft(ID, 'q1')).toBe('');
+    expect(w.plans.failure(ID, 'q1')).toBeNull();
   });
 
   test('is checked before anything is sent', async () => {
