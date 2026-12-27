@@ -8,6 +8,7 @@ export interface ChatListProps {
   onNearTop: () => void
   following: boolean
   onFollowingChange: (following: boolean) => void
+  onTap?: () => void
   topInset?: number
 }
 
@@ -32,20 +33,22 @@ const config: ListDataSourceConfig<RowData> = {
 
 const itemsOf = (rows: Row[]) => rows.map(({ key, kind, hash, data }) => ({ key, type: kind, hash, data }) as Item)
 
+const hideKeyboard = () => void Keyboard.dismiss()
+
 function Bound({ index, onBind, children }: { index: number; onBind: (index: number) => void; children: ReactNode }) {
   useLayoutEffect(() => onBind(index), [index, onBind])
   return children
 }
 
-export function ChatList({ rows, renderers, onNearTop, following, onFollowingChange, topInset }: ChatListProps) {
+export function ChatList({ rows, renderers, onNearTop, following, onFollowingChange, onTap = hideKeyboard, topInset }: ChatListProps) {
   const [source] = useState(() => new ListDataSource<RowData>(config))
   const [request, setRequest] = useState(0)
   const viewport = useRef<ViewRef>(null)
   const tap = useMemo(() => {
     const recognizer = new TapGestureRecognizer()
-    recognizer.onTap = () => void Keyboard.dismiss()
+    recognizer.onTap = () => onTap()
     return recognizer
-  }, [])
+  }, [onTap])
   const end = useRef<ViewRef>(null)
   const latest = useRef({ rows, following, onNearTop, onFollowingChange })
   const idle = useRef<ReturnType<typeof setTimeout>>(undefined)

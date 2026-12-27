@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useSyncExternalStore, type RefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { Accessible, BDChrome } from 'app-bdchrome'
 import { Platform } from 'nitro-ui-core'
 import { Text, useKeyboardInset, useSafeAreaInsets, useViewSize, useWindowScene, View, type ListRenderers, type TextInputRef, type ViewRef } from 'nitro-ui-renderer'
@@ -103,7 +103,7 @@ function AnswerActions({ text, onPut, copy }: { text: string; onPut: (text: stri
 
 type Answered = { answer?: string }
 
-function Talk({ name, parent, chat, api, ports, server, connection, outbox, asks, copy, demo, following, onFollowingChange, onNotice, onPut, topInset, under }: {
+function Talk({ name, parent, chat, api, ports, server, connection, outbox, asks, copy, demo, following, onFollowingChange, onNotice, onPut, onTap, topInset, under }: {
   name: string
   parent: string
   chat: Chat
@@ -119,6 +119,7 @@ function Talk({ name, parent, chat, api, ports, server, connection, outbox, asks
   onFollowingChange: (following: boolean) => void
   onNotice: (words: string | null) => void
   onPut: (text: string) => void
+  onTap: () => void
   topInset: number
   under: number
 }) {
@@ -163,6 +164,7 @@ function Talk({ name, parent, chat, api, ports, server, connection, outbox, asks
           onNearTop={() => void chat.older()}
           following={following}
           onFollowingChange={onFollowingChange}
+          onTap={onTap}
           topInset={topInset}
         />
         <BottomFade height={120} tone={color.bg2} />
@@ -265,6 +267,10 @@ export function SideChat({ parent, ports, server, connection, sides, chatOf, out
   const side = useSyncExternalStore(sides.subscribe, () => sides.of(parent))
   const sessions = useSyncExternalStore(connection.subscribe, connection.sessions)
   const [height] = useState(createHeight)
+  const own = useRef<TextInputRef>(null)
+  const input = inputRef ?? own
+  // Keyboard.dismiss() does not reach the window of a sheet on Android.
+  const hideKeyboard = useCallback(() => void input.current?.blur(), [input])
   const composer = useSyncExternalStore(height.subscribe, height.get)
   const [following, setFollowing] = useState(true)
   const [notice, setNotice] = useState<string | null>(null)
@@ -331,6 +337,7 @@ export function SideChat({ parent, ports, server, connection, sides, chatOf, out
               onFollowingChange={setFollowing}
               onNotice={setNotice}
               onPut={put}
+              onTap={hideKeyboard}
               topInset={topInset}
               under={safe.bottom}
             />
@@ -356,7 +363,7 @@ export function SideChat({ parent, ports, server, connection, sides, chatOf, out
               media={media}
               working={working}
               demo={demo}
-              inputRef={inputRef}
+              inputRef={input}
               placeholder="Ask a side question…"
               problem={side.error ?? notice}
               onSend={() => {
