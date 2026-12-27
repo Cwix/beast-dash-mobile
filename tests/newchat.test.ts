@@ -178,6 +178,14 @@ describe('a failed create keeps the first message', () => {
     }
   });
 
+  test('editing the text keeps it as not confirmed, emptying it does not', async () => {
+    const { r } = await fail(async () => Promise.reject(new Error('reset')));
+    r.chats.setDraft('keep me too');
+    expect(r.make().unconfirmed()).toBe(true);
+    r.chats.setDraft('');
+    expect(r.make().unconfirmed()).toBe(false);
+  });
+
   test('a kill in the middle of the request leaves it as not confirmed', () => {
     const r = rig(() => new Promise<HttpResponse>(() => {}));
     r.chats.setDraft('keep me');
@@ -284,6 +292,14 @@ describe('disconnect', () => {
     expect([...s.store.map.keys()]).toEqual([]);
     expect(s.secret()).toBeNull();
     expect(s.steps).toEqual(['push', 'stop', 'revoke', 'secret']);
+  });
+
+  test('a token that cannot be deleted keeps the saved chats and drafts', async () => {
+    const s = setup();
+    const before = [...s.store.map.keys()];
+    const ports = { ...s.ports, secrets: { ...s.ports.secrets, write: async () => Promise.reject(new Error('locked')) } };
+    await expect(disconnect(ports, s.connection, async () => {}, async () => {})).rejects.toThrow('locked');
+    expect([...s.store.map.keys()]).toEqual(before);
   });
 
   test('a late write from an old outbox leaves nothing behind', async () => {

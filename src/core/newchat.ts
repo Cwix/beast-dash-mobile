@@ -200,7 +200,7 @@ export function createNewChat({ kv, api, link, keep, onUnpaired }: NewChatDeps):
     draft: () => saved().text,
     setDraft(text) {
       const before = saved();
-      if (text !== before.text) store(text, false);
+      if (text !== before.text) store(text, before.unconfirmed && text !== '');
     },
     unconfirmed: () => saved().unconfirmed && !flight,
     recent: () => stringsAt(kv, RECENT_KEY),
@@ -253,6 +253,6 @@ export async function disconnect(
   await tryFor(ports, pushOff);
   connection.stop();
   await tryFor(ports, revoke);
-  ports.kv.wipe();
   await ports.secrets.write(null);
+  ports.kv.wipe();
 }
