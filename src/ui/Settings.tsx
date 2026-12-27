@@ -53,7 +53,7 @@ export function Settings({ server, connection, appVersion, push, disconnect, onL
           </Accessible>
           <View layout={{ gap: space.md }}>
             <View style={{ background: color.surface, borderColor: color.line, cornerRadius: radius.card }} layout={{ borderWidth: 1, padding: space.lg, gap: space.xs }}>
-              <Text {...type.headline} color={color.text} numberOfLines={1}>{state?.settings.serverName || server.name}</Text>
+              <Text {...type.headline} color={color.text} numberOfLines={1} iosRenderer="core-text">{state?.settings.serverName || server.name}</Text>
               <RichText runs={[{ text: server.url, code: true }]} size={type.mono.fontSize} lineHeight={type.mono.lineHeight} color={color.muted} />
               <Text {...type.sub} color={color.dim}>
                 {[`App ${appVersion}`, state?.host.version && `Server ${state.host.version}`].filter(Boolean).join(' · ')}

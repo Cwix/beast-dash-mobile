@@ -107,7 +107,7 @@ export function FileScreen({ path, line, home, api, loadImage, copy: write, onCl
     <View style={{ background: color.bg2 }} layout={{ flex: 1, paddingTop: space.lg, paddingLeft: safe.left, paddingRight: safe.right }}>
       <View layout={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingLeft: space.lg, paddingRight: space.sm, paddingBottom: space.sm }}>
         <View layout={{ flex: 1, gap: 2 }}>
-          <Text {...type.rowTitle} color={color.text} numberOfLines={1} ellipsizeMode="tail">{name}</Text>
+          <Text {...type.rowTitle} color={color.text} numberOfLines={1} iosRenderer="core-text" ellipsizeMode="tail">{name}</Text>
           <Text {...type.sub} color={color.dim} numberOfLines={2}>{found ? `${short} · ${sizeOf(found.size)}` : short}</Text>
         </View>
         {view?.state === 'text' && !view.truncated && (

@@ -31,7 +31,7 @@ export function ChatMenu({ server, session, projects = [], turns, link, savedAt 
   const answer = lastAnswer(turns)
   const project = projects.find((p) => p.id === session.project)
   const { title } = chatName(session, projects)
-  const dot = <Text {...type.caption} color={color.muted}>·</Text>
+  const dot = <Text {...type.caption} color={color.muted} numberOfLines={1} iosRenderer="core-text">·</Text>
 
   useEffect(() => {
     if (!copied) return
@@ -73,7 +73,7 @@ export function ChatMenu({ server, session, projects = [], turns, link, savedAt 
             )}
             {project?.org ? (
               <>
-                <Text {...type.caption} color={color.muted}>{project.org}</Text>
+                <Text {...type.caption} color={color.muted} numberOfLines={1} iosRenderer="core-text">{project.org}</Text>
                 {dot}
               </>
             ) : null}

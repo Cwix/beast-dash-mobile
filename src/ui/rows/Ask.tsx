@@ -67,7 +67,7 @@ function Buttons({ phase, children }: { phase: Phase; children: ReactNode }) {
         <Accessible label="Answered" role="text">
           <View layout={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
             <Icon name="check" size={16} color={color.green} />
-            <Text {...type.callout} fontWeight={weight('semibold')} color={color.muted}>Answered</Text>
+            <Text {...type.callout} fontWeight={weight('semibold')} color={color.muted} numberOfLines={1} iosRenderer="core-text">Answered</Text>
           </View>
         </Accessible>
       ) : children}
@@ -193,7 +193,7 @@ function Skip({ off, busy, onPress }: { off: boolean; busy: boolean; onPress: ()
   return (
     <Accessible label={busy ? SENDING : 'Skip'} role="button" disabled={off} ripple={color.ripple} style={{ cornerRadius: BUTTON / 2 }}>
       <Press onTap={off ? undefined : onPress} layout={{ minHeight: BUTTON, minWidth: type.capsule.fontSize * 6.5, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center' }}>
-        <Text {...type.capsule} color={off ? color.off : color.muted} numberOfLines={1}>{busy ? SENDING : 'Skip'}</Text>
+        <Text {...type.capsule} color={off ? color.off : color.muted} numberOfLines={1} iosRenderer="core-text">{busy ? SENDING : 'Skip'}</Text>
       </Press>
     </Accessible>
   )

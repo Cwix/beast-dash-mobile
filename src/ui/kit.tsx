@@ -188,7 +188,7 @@ export function Avatar({ project, size, state, live }: { project: Project | null
         {image ? (
           <Image image={image} recyclingKey={url} resizeMode="contain" style={{ cornerRadius: project?.icon ? corner - 2 : 0 }} layout={{ width: side, height: side }} />
         ) : (
-          <Text fontSize={glyph} fontWeight={weight('bold')} color={tint}>{techGlyph(project)}</Text>
+          <Text fontSize={glyph / textScale()} fontWeight={weight('bold')} color={tint} numberOfLines={1} iosRenderer="core-text">{techGlyph(project)}</Text>
         )}
       </View>
       {state && (
@@ -239,7 +239,7 @@ export function LinkState({ link, savedAt }: { link: Link; savedAt: number | nul
     <Accessible label={spoken} role="text">
       <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
         <LinkDot link={link} tint={dot} size={6} />
-        <Text {...type.caption} fontWeight="regular" color={blocked ? color.red : color.muted} layout={{ flexShrink: 1 }}>{words}</Text>
+        <Text {...type.caption} fontWeight="regular" color={blocked ? color.red : color.muted} numberOfLines={1} iosRenderer="core-text" layout={{ flexShrink: 1 }}>{words}</Text>
       </View>
     </Accessible>
   )
@@ -263,16 +263,16 @@ export function TitleCapsule({ title, project, link, savedAt, removed = false, o
       <Float shape="capsule" onPress={onPress} layout={{ gap: 10, paddingLeft: space.sm, paddingRight: space.md }}>
         <Avatar project={project} size={28} live={live} />
         <View ref={ref} layout={{ flex: 1 }}>
-          <Text {...type.capsule} color={color.text} numberOfLines={1}>{title}</Text>
+          <Text {...type.capsule} color={color.text} numberOfLines={1} iosRenderer="core-text">{title}</Text>
           <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 5, height: type.capsuleSub.lineHeight * scale, overflow: 'hidden' }}>
             {live && name ? (
               <>
                 <RichText runs={[{ text: name, code: true }]} size={type.capsuleSub.fontSize} lineHeight={type.capsuleSub.lineHeight} color={color.muted} isUserInteractionEnabled={false} />
-                <Text {...type.capsuleSub} color={color.muted}>·</Text>
+                <Text {...type.capsuleSub} color={color.muted} numberOfLines={1} iosRenderer="core-text">·</Text>
               </>
             ) : null}
             <LinkDot link={link} tint={dot} size={6} />
-            <Text {...type.capsuleSub} color={blocked ? color.red : color.muted} numberOfLines={1} layout={{ flexShrink: 1 }}>{words}</Text>
+            <Text {...type.capsuleSub} color={blocked ? color.red : color.muted} numberOfLines={1} iosRenderer="core-text" layout={{ flexShrink: 1 }}>{words}</Text>
           </View>
         </View>
         {onPress && <Icon name="chevron-down" size={14} color={color.dim} />}
@@ -292,11 +292,11 @@ export function Logo({ size, corner }: { size: number; corner: number }) {
 export function LiveCapsule({ link, savedAt, mark: marked }: { link: Link; savedAt: number | null; mark?: boolean }) {
   const { words, spoken, blocked, dot } = linkLook(link, savedAt)
   return (
-    <Accessible label={spoken} role="text" style={{ cornerRadius: cornerOf('capsule') }}>
+    <Accessible label={spoken} role="text" style={{ cornerRadius: cornerOf('capsule') }} layout={{ flexShrink: 1 }}>
       <Float shape="capsule" layout={{ gap: space.sm, paddingLeft: marked ? 9 : 14, paddingRight: 14 }}>
         {marked && <Logo size={26} corner={8} />}
         <LinkDot link={link} tint={dot} size={7} />
-        <Text {...type.callout} fontWeight={weight('semibold')} color={blocked ? color.red : color.text} numberOfLines={1}>{words}</Text>
+        <Text {...type.callout} fontWeight={weight('semibold')} color={blocked ? color.red : color.text} numberOfLines={1} iosRenderer="core-text" layout={{ flexShrink: 1 }}>{words}</Text>
       </Float>
     </Accessible>
   )
@@ -308,9 +308,9 @@ export function NextCapsule({ count, word, onPress }: { count: number; word?: st
     <Accessible label={`Next waiting chat, ${count}`} role="button" ripple={color.ripple} style={{ cornerRadius: cornerOf('capsule') }}>
       <Float shape="capsule" onPress={onPress} layout={{ gap: 6, paddingLeft: 11, paddingRight: space.sm }}>
         <View style={{ background: color.amber, cornerRadius: radius.tag }} layout={{ minWidth: 22, minHeight: 22, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' }}>
-          <Text fontSize={13} fontWeight={weight('bold')} color={color.onAmber}>{String(count)}</Text>
+          <Text fontSize={13} fontWeight={weight('bold')} color={color.onAmber} numberOfLines={1} iosRenderer="core-text">{String(count)}</Text>
         </View>
-        {word ? <Text {...type.callout} fontWeight={weight('semibold')} color={color.text}>{word}</Text> : null}
+        {word ? <Text {...type.callout} fontWeight={weight('semibold')} color={color.text} numberOfLines={1} iosRenderer="core-text">{word}</Text> : null}
         <Icon name="chevron-right" size={14} color={color.text} />
       </Float>
     </Accessible>
@@ -356,7 +356,7 @@ export function PillButton({ title, kind, size = 52, icon, busy, disabled, onPre
           }}
         >
           {icon && <Icon name={icon} size={size >= 52 ? 20 : 18} color={look.ink} />}
-          <Text {...font} fontWeight={weight(size === 36 ? 'semibold' : 'bold')} color={look.ink} numberOfLines={1} textAlign="center" layout={{ flexGrow: icon ? 0 : 1 }}>{busy || title}</Text>
+          <Text {...font} fontWeight={weight(size === 36 ? 'semibold' : 'bold')} color={look.ink} numberOfLines={1} iosRenderer="core-text" textAlign="center" layout={{ flexGrow: icon ? 0 : 1 }}>{busy || title}</Text>
         </View>
       </View>
     </Accessible>
@@ -366,7 +366,7 @@ export function PillButton({ title, kind, size = 52, icon, busy, disabled, onPre
 export function Tag({ word, color: fill }: { word: string; color: string }) {
   return (
     <View style={{ background: fill, cornerRadius: radius.tag }} layout={{ minHeight: 22, paddingHorizontal: space.sm, alignItems: 'center', justifyContent: 'center' }}>
-      <Text {...type.caption} fontWeight={weight('bold')} color={fill === color.amber ? color.onAmber : color.onOrange}>{word}</Text>
+      <Text {...type.caption} fontWeight={weight('bold')} color={fill === color.amber ? color.onAmber : color.onOrange} numberOfLines={1} iosRenderer="core-text">{word}</Text>
     </View>
   )
 }
@@ -493,10 +493,10 @@ export function GroupRow({ label, icon, leading, value, chevron, selected, disab
             {mono ? (
               <RichText runs={[{ text: label, code: true }]} size={type.capsule.fontSize} lineHeight={type.rowTitle.lineHeight} color={ink} isUserInteractionEnabled={false} />
             ) : (
-              <Text {...type.rowTitle} fontWeight={weight('medium')} color={ink} numberOfLines={1}>{label}</Text>
+              <Text {...type.rowTitle} fontWeight={weight('medium')} color={ink} numberOfLines={1} iosRenderer="core-text">{label}</Text>
             )}
           </View>
-          {value ? <Text {...type.sub} color={color.dim} numberOfLines={1}>{value}</Text> : null}
+          {value ? <Text {...type.sub} color={color.dim} numberOfLines={1} iosRenderer="core-text">{value}</Text> : null}
           {chevron && <Icon name="chevron-right" size={16} color={color.dim} />}
           {selected && <Icon name="check" size={18} color={color.accent} />}
           {!(last ?? lastInGroup) && <View style={{ background: color.line }} layout={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 1 }} />}
@@ -510,7 +510,7 @@ export function SectionLabel({ title, inset = 20 }: { title: string; inset?: num
   return (
     <Accessible label={title} role="header">
       <View layout={{ paddingTop: 20, paddingBottom: space.sm, paddingHorizontal: inset }}>
-        <Text {...type.caption} color={color.dim} numberOfLines={1}>{title.toUpperCase()}</Text>
+        <Text {...type.caption} color={color.dim} numberOfLines={1} iosRenderer="core-text">{title.toUpperCase()}</Text>
       </View>
     </Accessible>
   )
@@ -525,7 +525,7 @@ export function DemoMark({ short, onLeave }: { short?: boolean; onLeave: () => v
     const timer = setTimeout(() => setOpen(false), 4000)
     return () => clearTimeout(timer)
   }, [open])
-  const word = <Text {...type.callout} fontWeight={weight('bold')} color={color.amber}>Demo</Text>
+  const word = <Text {...type.callout} fontWeight={weight('bold')} color={color.amber} numberOfLines={1} iosRenderer="core-text">Demo</Text>
   if (short && !open) {
     return (
       <Accessible label="Demo" role="button" ripple={color.ripple} style={{ cornerRadius: cornerOf('capsule') }}>
@@ -541,7 +541,7 @@ export function DemoMark({ short, onLeave }: { short?: boolean; onLeave: () => v
       <Accessible label="Leave demo" role="button" ripple={color.ripple} style={{ cornerRadius: radius.input }}>
         <Press onTap={onLeave} layout={{ height: TOUCH - 2, justifyContent: 'center' }}>
           <View style={{ background: color.panel2, cornerRadius: radius.input }} layout={{ minHeight: 32, paddingHorizontal: space.md, justifyContent: 'center' }}>
-            <Text {...type.callout} fontWeight={weight('semibold')} color={color.text}>Leave demo</Text>
+            <Text {...type.callout} fontWeight={weight('semibold')} color={color.text} numberOfLines={1} iosRenderer="core-text">Leave demo</Text>
           </View>
         </Press>
       </Accessible>

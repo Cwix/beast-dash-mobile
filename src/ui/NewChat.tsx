@@ -137,7 +137,7 @@ export function NewChat({ connection, creator, onOpen }: { connection: Connectio
                             layout={{ minHeight: 40, borderWidth: 1, flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.lg }}
                           >
                             <View style={{ background: accountTints[account] ?? color.purple, cornerRadius: radius.pill }} layout={{ width: 8, height: 8 }} />
-                            <Text {...type.capsule} color={chosen ? color.text : color.muted}>{loginName(state, account)}</Text>
+                            <Text {...type.capsule} color={chosen ? color.text : color.muted} numberOfLines={1} iosRenderer="core-text">{loginName(state, account)}</Text>
                           </View>
                         </Press>
                       </Accessible>

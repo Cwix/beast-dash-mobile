@@ -71,7 +71,7 @@ function Quiet({ icon, title, onPress }: { icon: IconName; title: string; onPres
     <Accessible label={title} role="button" ripple={color.ripple} style={{ cornerRadius: radius.lg }}>
       <Press onTap={onPress} layout={{ minHeight: TOUCH, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: space.sm }}>
         <Icon name={icon} size={14} color={color.muted} />
-        <Text {...type.caption} fontWeight={weight('semibold')} color={color.muted}>{title}</Text>
+        <Text {...type.caption} fontWeight={weight('semibold')} color={color.muted} numberOfLines={1} iosRenderer="core-text">{title}</Text>
       </Press>
     </Accessible>
   )
@@ -217,7 +217,7 @@ function Head({ exists, working, connection, onDiscard, onClose }: {
       </View>
       <View layout={{ flex: 1, minHeight: TOUCH, justifyContent: 'center', gap: 2 }}>
         <Accessible label={asking ? 'Discard this side chat?' : 'Side chat'} role="header">
-          <Text {...type.headline} color={color.text} numberOfLines={1}>{asking ? 'Discard it?' : 'Side chat'}</Text>
+          <Text {...type.headline} color={color.text} numberOfLines={1} iosRenderer="core-text">{asking ? 'Discard it?' : 'Side chat'}</Text>
         </Accessible>
         <Text {...type.caption} color={color.muted}>A copy of this chat. Nothing is written back.</Text>
         {link !== 'live' && <LinkState link={link} savedAt={savedAt} />}

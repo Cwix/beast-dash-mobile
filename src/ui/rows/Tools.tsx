@@ -188,7 +188,7 @@ function Line({ lead, label, meta, trail, tint, strong, spoken, inset, onTap, on
       <View gestureRecognizers={holds} style={{ background: fill, cornerRadius: radius.md }}>
         <Press onTap={onTap} onHold={onHold} layout={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: TOUCH, paddingLeft: inset }}>
           <View layout={{ width: 16, alignItems: 'center' }}>{lead}</View>
-          <Text {...type.callout} fontWeight={weight(strong ? 'semibold' : 'regular')} color={tint} numberOfLines={1} ellipsizeMode="tail" layout={{ flex: 1 }}>{label}</Text>
+          <Text {...type.callout} fontWeight={weight(strong ? 'semibold' : 'regular')} color={tint} numberOfLines={1} iosRenderer="core-text" ellipsizeMode="tail" layout={{ flex: 1 }}>{label}</Text>
           {meta ? <Machine text={meta} /> : null}
           {trail}
         </Press>
@@ -254,7 +254,7 @@ function Todos({ todos }: { todos: NonNullable<ToolStep['todos']> }) {
     <Card gap={space.xs}>
       {todos.map((t, i) => (
         <View key={i} layout={{ flexDirection: 'row', gap: space.sm }}>
-          <Text {...type.callout} color={t.s === 'completed' ? color.green : color.cyan}>{t.s === 'completed' ? '✓' : t.s === 'in_progress' ? '→' : '○'}</Text>
+          <Text {...type.callout} color={t.s === 'completed' ? color.green : color.cyan} numberOfLines={1} iosRenderer="core-text">{t.s === 'completed' ? '✓' : t.s === 'in_progress' ? '→' : '○'}</Text>
           <Text {...type.callout} color={t.s === 'completed' ? color.dim : t.s === 'in_progress' ? color.text : color.muted} layout={{ flexShrink: 1 }}>{t.c}</Text>
         </View>
       ))}

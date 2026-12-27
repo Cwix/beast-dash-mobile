@@ -50,7 +50,7 @@ function LangChip({ lang, on, onPress }: { lang: Lang; on: boolean; onPress: () 
     <Accessible label={word} role="button" selected={on} ripple={color.ripple} style={{ cornerRadius: TOUCH / 2 }}>
       <Press onTap={onPress} layout={{ minWidth: TOUCH, height: TOUCH, justifyContent: 'center' }}>
         <View style={{ background: on ? color.accentSoft : undefined, borderColor: on ? color.accentEdge : color.line2, cornerRadius: radius.pill }} layout={{ height: 36, borderWidth: 1, paddingHorizontal: space.md, alignItems: 'center', justifyContent: 'center' }}>
-          <Text {...type.sub} fontWeight={weight('semibold')} color={on ? color.text : color.muted}>{word}</Text>
+          <Text {...type.sub} fontWeight={weight('semibold')} color={on ? color.text : color.muted} numberOfLines={1} iosRenderer="core-text">{word}</Text>
         </View>
       </Press>
     </Accessible>

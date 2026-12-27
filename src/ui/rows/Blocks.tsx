@@ -43,7 +43,7 @@ export function RowButton({ title, icon, tint = color.muted, onTap }: { title: s
     <Accessible label={title} role="button" ripple={color.ripple} style={{ cornerRadius: radius.md }}>
       <Press onTap={onTap} layout={{ minHeight: TOUCH, minWidth: TOUCH, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: space.sm }}>
         {icon && <Icon name={icon} size={14} color={tint} />}
-        <Text {...type.caption} color={tint}>{title}</Text>
+        <Text {...type.caption} color={tint} numberOfLines={1} iosRenderer="core-text">{title}</Text>
       </Press>
     </Accessible>
   )
@@ -180,7 +180,7 @@ function PlayMark({ seconds }: { seconds: number | undefined }) {
       </View>
       {seconds ? (
         <View style={{ background: 'rgba(12,13,18,0.72)', cornerRadius: radius.pill }} layout={{ position: 'absolute', right: space.sm, bottom: space.sm, paddingHorizontal: space.sm, paddingVertical: 2 }}>
-          <Text {...type.caption} color={color.text}>{clock(seconds)}</Text>
+          <Text {...type.caption} color={color.text} numberOfLines={1} iosRenderer="core-text">{clock(seconds)}</Text>
         </View>
       ) : null}
     </View>
@@ -202,7 +202,7 @@ function Picture({ block, actions }: { block: ImageBlock; actions: BlockActions 
   }, [src])
   const name = nameOf(src)
   const { width, aspectRatio } = tileOf(size)
-  if (state === 'missing') return <Text {...type.sub} color={color.dim} numberOfLines={1} ellipsizeMode="tail">{block.alt || src}</Text>
+  if (state === 'missing') return <Text {...type.sub} color={color.dim} numberOfLines={1} iosRenderer="core-text" ellipsizeMode="tail">{block.alt || src}</Text>
   const failed = state === 'failed' && !video
   const show = () => {
     const known = pictures.get(actions.loadImage)
@@ -234,7 +234,7 @@ function Picture({ block, actions }: { block: ImageBlock; actions: BlockActions 
         ) : null}
         <View isUserInteractionEnabled={false} style={{ borderColor: color.line, cornerRadius: radius.lg }} layout={{ ...cover, borderWidth: 1 }} />
       </View>
-      {block.alt && block.alt !== name ? <Text {...type.sub} color={color.dim} numberOfLines={1} ellipsizeMode="tail">{block.alt}</Text> : null}
+      {block.alt && block.alt !== name ? <Text {...type.sub} color={color.dim} numberOfLines={1} iosRenderer="core-text" ellipsizeMode="tail">{block.alt}</Text> : null}
     </Press>
   )
 }
@@ -259,7 +259,7 @@ export function BlockView({ id, block, actions, tint, fontSize }: { id: string; 
               {item.checked === null ? (
                 <Machine text={item.marker} font={{ fontSize: type.mono.fontSize, lineHeight: type.body.lineHeight }} />
               ) : (
-                <Text {...type.body} color={color.dim}>{item.checked ? '☑' : '☐'}</Text>
+                <Text {...type.body} color={color.dim} numberOfLines={1} iosRenderer="core-text">{item.checked ? '☑' : '☐'}</Text>
               )}
             </View>
             <View layout={{ flexShrink: 1 }}>

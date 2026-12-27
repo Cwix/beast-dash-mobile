@@ -50,7 +50,7 @@ function Task({ task, open, actions, onToggle }: { task: PlanTask; open: boolean
           <Mark status={task.status} />
           {mono(task.id, color.muted)}
           <Text {...type.callout} color={task.status === 'done' || task.status === 'skipped' ? color.dim : color.text} layout={{ flex: 1 }}>{task.title}</Text>
-          {task.model ? <Text {...type.caption} fontWeight="regular" color={color.dim}>{task.model}</Text> : null}
+          {task.model ? <Text {...type.caption} fontWeight="regular" color={color.dim} numberOfLines={1} iosRenderer="core-text">{task.model}</Text> : null}
         </Press>
       </Accessible>
       {open && (

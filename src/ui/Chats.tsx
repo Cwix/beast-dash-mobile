@@ -171,7 +171,7 @@ export function ChatRow({ title, where, word, tint, preview, age, project, live,
   }
   const name = where.length > NAME_LENGTH ? `${where.slice(0, NAME_LENGTH - 1)}…` : where
   const second = [
-    loud ? null : <Text key="word" {...type.sub} fontWeight={weight('semibold')} color={live ? tint : color.dim}>{word}</Text>,
+    loud ? null : <Text key="word" {...type.sub} fontWeight={weight('semibold')} color={live ? tint : color.dim} numberOfLines={1} iosRenderer="core-text">{word}</Text>,
     name ? <RichText key="where" runs={[{ text: name, code: true }]} size={type.monoSm.fontSize} lineHeight={type.sub.lineHeight} color={live ? color.muted : color.dim} isUserInteractionEnabled={false} /> : null,
     preview ? <Text key="preview" {...type.sub} color={color.dim} numberOfLines={1} iosRenderer="core-text" layout={{ flexGrow: 1, flexShrink: 1 }}>{preview}</Text> : null,
   ].filter((part) => part !== null)
@@ -200,7 +200,7 @@ export function ChatRow({ title, where, word, tint, preview, age, project, live,
               )}
             </View>
             <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 5, height: type.sub.lineHeight * textScale(), overflow: 'hidden' }}>
-              {second.flatMap((part, i) => (i ? [<Text key={`dot${i}`} {...type.sub} color={color.dim}>·</Text>, part] : [part]))}
+              {second.flatMap((part, i) => (i ? [<Text key={`dot${i}`} {...type.sub} color={color.dim} numberOfLines={1} iosRenderer="core-text">·</Text>, part] : [part]))}
             </View>
             {!last && <View style={{ background: color.line }} layout={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 1 }} />}
           </View>

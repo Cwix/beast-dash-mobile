@@ -10,11 +10,12 @@ import type { IconName } from './icons'
 import { nextWaiting } from './next'
 import { Overview, OverviewShown } from './Overview'
 import { Press } from './rows/parts'
-import { weight } from './rows/tokens'
+import { textScale, weight } from './rows/tokens'
 import { color, radius, space, type } from './theme'
 
 const FAB = 56
 const TAB_KEY = 'home.tab'
+const LARGE_TEXT = 1.2
 
 const tabs = [
   { key: 'overview', label: 'Overview', icon: 'gauge' },
@@ -35,7 +36,7 @@ function TabItem({ label, icon, selected, count, onPress }: { label: string; ico
           <Icon name={icon} size={20} color={selected ? color.text : color.dim} />
           {count > 0 && (
             <View style={{ background: color.amber, cornerRadius: radius.pill }} layout={{ position: 'absolute', top: -5, left: 13, minWidth: 16, minHeight: 16, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center' }}>
-              <Text fontSize={11} fontWeight={weight('bold')} color={color.onAmber}>{String(count)}</Text>
+              <Text fontSize={11 / textScale()} fontWeight={weight('bold')} color={color.onAmber} numberOfLines={1} iosRenderer="core-text">{String(count)}</Text>
             </View>
           )}
         </View>
@@ -58,6 +59,7 @@ export function Home({ connection, plans, kv, server, onOpen, onNewChat, onSetti
   onLeaveDemo?: () => void
 }) {
   const safe = useSafeAreaInsets()
+  const large = textScale() > LARGE_TEXT
   const focused = useIsFocused()
   const state = useSyncExternalStore(connection.subscribe, connection.state)
   const sessions = useSyncExternalStore(connection.subscribe, connection.sessions)
@@ -101,11 +103,11 @@ export function Home({ connection, plans, kv, server, onOpen, onNewChat, onSetti
         </View>
       ))}
       <TopItems screen="other">
-        {onLeaveDemo ? <DemoMark onLeave={onLeaveDemo} /> : <LiveCapsule link={link} savedAt={savedAt} mark />}
+        {onLeaveDemo ? <DemoMark short={large} onLeave={onLeaveDemo} /> : <LiveCapsule link={link} savedAt={savedAt} mark />}
         <View layout={{ flex: 1 }} />
         <NextCapsule
           count={counts.chats}
-          word="waiting"
+          word={large ? undefined : 'waiting'}
           onPress={() => {
             BDChrome.haptic('light')
             if (waiting.name !== null) onOpen(waiting.name)

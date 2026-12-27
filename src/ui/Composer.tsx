@@ -173,7 +173,7 @@ export function Composer({ session, chat, outbox, attachments, dictation, media,
             {waiting ? (
               <Accessible label="Cancel" role="button" ripple={color.ripple} style={{ cornerRadius: TOUCH / 2 }}>
                 <Press onTap={attachments.cancelSend} layout={{ height: TOUCH, paddingHorizontal: space.md, alignItems: 'center', justifyContent: 'center' }}>
-                  <Text {...type.callout} fontWeight={weight('semibold')} color={color.text}>Cancel</Text>
+                  <Text {...type.callout} fontWeight={weight('semibold')} color={color.text} numberOfLines={1} iosRenderer="core-text">Cancel</Text>
                 </Press>
               </Accessible>
             ) : (

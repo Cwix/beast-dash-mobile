@@ -170,7 +170,7 @@ function Tile({ label, pct, detail, times, values, tint, dim }: { label: string;
           <View style={{ opacity: dim ? DIM : 1 }} layout={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
             <Columns times={times} values={values} tint={tint} height={TILE_HEIGHT} />
           </View>
-          <Text {...type.caption} color={color.dim}>{label}</Text>
+          <Text {...type.caption} color={color.dim} numberOfLines={1} iosRenderer="core-text">{label}</Text>
           <View style={{ opacity: dim ? DIM : 1 }}>
             <RichText runs={[{ text: value, code: true, bold: true }]} size={NUMBER} lineHeight={NUMBER + 8} color={tint === color.cyan ? color.text : tint} isUserInteractionEnabled={false} />
           </View>
@@ -264,7 +264,7 @@ function Counts({ working, waiting, done, live }: Items['counts']) {
           {cells.map((cell) => (
             <View key={cell.word} layout={{ flex: 1, alignItems: 'center', gap: 2 }}>
               <RichText runs={[{ text: String(cell.count), code: true, bold: true }]} size={type.title.fontSize} lineHeight={type.title.lineHeight} color={cell.tint} isUserInteractionEnabled={false} />
-              <Text {...type.sub} color={color.dim}>{cell.word}</Text>
+              <Text {...type.sub} color={color.dim} numberOfLines={1} iosRenderer="core-text">{cell.word}</Text>
             </View>
           ))}
         </View>
@@ -279,7 +279,7 @@ function Account({ name, plan, meters, error, dim }: AccountData) {
       <View style={{ ...panel, opacity: dim ? DIM : 1 }} layout={{ borderWidth: 1, padding: space.lg, gap: space.md }}>
         <View layout={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
           <Text {...type.rowTitle} color={color.text} numberOfLines={1} iosRenderer="core-text" layout={{ flex: 1 }}>{name}</Text>
-          {plan ? <Text {...type.sub} color={color.dim}>{plan}</Text> : null}
+          {plan ? <Text {...type.sub} color={color.dim} numberOfLines={1} iosRenderer="core-text">{plan}</Text> : null}
         </View>
         {meters.map((meter) => <Meter key={meter.label} {...meter} />)}
         {error ? <Text {...type.sub} fontWeight={weight('regular')} color={color.red}>{error}</Text> : null}
