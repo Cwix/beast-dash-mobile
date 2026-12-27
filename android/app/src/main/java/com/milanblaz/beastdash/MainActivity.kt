@@ -14,4 +14,9 @@ class MainActivity : NitroActivity() {
     val bars = SystemBarStyle.dark(Color.TRANSPARENT)
     enableEdgeToEdge(bars, bars)
   }
+
+  // NitroUI crashes when a new Activity starts before the finished one is destroyed.
+  override fun finishAfterTransition() {
+    if (!moveTaskToBack(true)) super.finishAfterTransition()
+  }
 }
