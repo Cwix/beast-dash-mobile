@@ -171,6 +171,24 @@ describe('blocksOf', () => {
     expect(parts.map(p => text(p.runs)).join(' ')).toBe(source)
   })
 
+  test('keeps the styles of a very long paragraph', () => {
+    const part = (i: number) => `Some **bold words ${i}** and \`code ${i}\` in [link ${i}](https://example.com/${i}) here. `
+    const source = Array.from({ length: 400 }, (_, i) => part(i)).join('').trim()
+    const all = only(source, 'para').flatMap(b => b.runs)
+    expect(all.filter(r => r.bold).map(r => r.text).join(' ')).toBe(Array.from({ length: 400 }, (_, i) => `bold words ${i}`).join(' '))
+    expect(all.filter(r => r.code).map(r => r.text).join(' ')).toBe(Array.from({ length: 400 }, (_, i) => `code ${i}`).join(' '))
+    expect(all.filter(r => r.link).map(r => r.text).join(' ')).toBe(Array.from({ length: 400 }, (_, i) => `link ${i}`).join(' '))
+  })
+
+  test('keeps all text of a long paragraph with a mark that never closes', () => {
+    for (const mark of ['**', '`', '[']) {
+      const source = `${mark}${'word '.repeat(4000)}`.trim()
+      expect(only(source, 'para').map(p => text(p.runs)).join(' ')).toBe(source)
+    }
+    const solid = 'abc_defg'.repeat(4000)
+    expect(only(solid, 'para').map(p => text(p.runs)).join('')).toBe(solid)
+  })
+
   test('keeps a code block that has a long line of stars', () => {
     const banner = '*'.repeat(80)
     expect(blocksOf(`\`\`\`c\n/${banner}\nint a;\n\`\`\``)).toEqual([{ kind: 'code', lang: 'c', text: `/${banner}\nint a;` }])

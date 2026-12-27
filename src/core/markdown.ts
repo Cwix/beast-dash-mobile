@@ -4,6 +4,7 @@ import { isPicture, isVideo } from './pictures'
 
 const LIST_DEPTH = 8
 const PARA_CHARS = 4000
+const LEX_CHARS = 2000
 const CACHE_CHARS = 2_000_000
 const TOO_DEEP = /^[ \t]*(?:(?:>|[-+*]|\d{1,9}[.)])[ \t]*){32}|^[ \t]{64,}(?:[-+*]|\d{1,9}[.)])[ \t]|[*_~]{64}/m
 const FENCED = /^ {0,3}(`{3,}|~{3,})[^`\n]*\n[\s\S]*?(?:^ {0,3}\1[`~]*[ \t]*$|$(?![\s\S]))/gm
@@ -222,11 +223,48 @@ let cached = 0
 
 const plain = (text: string): Block[] => splitRuns([{ text }], PARA_CHARS).map(runs => ({ kind: 'para', runs }))
 
+function pieces(src: string): string[] {
+  if (src.length <= LEX_CHARS) return [src]
+  const out: string[] = []
+  let from = 0
+  let safe = 0
+  let code = ''
+  let bold = false
+  let brackets = 0
+  for (const { 0: mark, index } of src.matchAll(/`+|\*\*|[[\]]|\s+/g)) {
+    if (mark[0] === '`') code = code ? (code === mark ? '' : code) : mark
+    else if (mark.trim()) {
+      if (code) continue
+      if (mark === '**') bold = !bold
+      else brackets = Math.max(0, brackets + (mark === '[' ? 1 : -1))
+    } else {
+      const stuck = index - from > LEX_CHARS * 2
+      if (stuck || (!code && !bold && !brackets)) safe = index + mark.length
+      if (index - from < LEX_CHARS || safe === from) continue
+      out.push(src.slice(from, safe))
+      from = safe
+      if (!stuck) continue
+      code = ''
+      bold = false
+      brackets = 0
+    }
+  }
+  if (from < src.length) out.push(src.slice(from))
+  return out.flatMap(piece => (piece.length > LEX_CHARS * 4 ? piece.match(/[\s\S]{1,2000}/g)! : [piece]))
+}
+
+class PieceLexer extends Lexer {
+  override inlineTokens(src: string, tokens: Token[] = []): Token[] {
+    for (const piece of pieces(src)) super.inlineTokens(piece, tokens)
+    return tokens
+  }
+}
+
 function rich(section: string): Block[] {
   if (TOO_DEEP.test(section.replace(FENCED, ''))) return plain(section)
   try {
     const out: Block[] = []
-    for (const t of new Lexer().lex(section)) block(t, 0, out)
+    for (const t of new PieceLexer().lex(section)) block(t, 0, out)
     return out
   } catch {
     return plain(section)
