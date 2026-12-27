@@ -8,6 +8,7 @@ import type { DashState, HttpResponse, Phase, Ports } from '../src/core/contract
 import { DEMO_SERVER, DELTA_MS, TOOL_MS, createDemo, type Demo } from '../src/core/demo';
 import { createOutbox, createWrite } from '../src/core/outbox';
 import { applyOps } from '../src/core/patch';
+import { answerMessage } from '../src/core/plans';
 import { rowsOf } from '../src/core/rows';
 import { SseParser } from '../src/core/sse';
 
@@ -253,7 +254,7 @@ describe('streams', () => {
     const controller = new AbortController();
     const events = await open(demo, '/api/events', controller.signal);
     await flush();
-    expect(timers.size).toBe(1);
+    expect(timers.size).toBe(2);
     controller.abort();
     await flush();
     expect(events.ended()).toBe(true);
@@ -355,6 +356,81 @@ describe('queue and stop', () => {
     const [answer, event] = (await turnsOf(api, WORKING)).slice(-2);
     expect(answer!.stopped).toBeNumber();
     expect(event).toMatchObject({ role: 'event', status: 'interrupted' });
+  });
+});
+
+describe('measurements, plans and side chats', () => {
+  const RUNNING = 'recipe-box/shopping-list';
+  const WAITING = 'todo-api/reminders';
+
+  test('the measurements come with a full history and move', async () => {
+    const { demo, advance } = world();
+    const events = await open(demo, '/api/events');
+    await flush();
+    expect(events.names()).toEqual(['state', 'history', 'stats']);
+    const history = events.events[1]!.body;
+    for (const points of Object.values(history)) expect(points).toHaveLength(180);
+    expect(new Set(history.cpu).size).toBeGreaterThan(10);
+    await advance(10_000);
+    const samples = events.events.filter(event => event.name === 'stats').map(event => event.body);
+    expect(samples.length).toBeGreaterThan(3);
+    expect(samples.at(-1).ts).toBeGreaterThan(samples[0].ts);
+    expect(samples.at(-1).cpu.pct).not.toBe(samples[0].cpu.pct);
+  });
+
+  test('a plan is answered on the server', async () => {
+    const { demo, api } = world();
+    const events = await open(demo, '/api/events');
+    const { plans } = dataOf(await api.plans());
+    expect(plans.map(plan => [plan.id, plan.waiting.length, plan.finished])).toEqual([[RUNNING, 1, false], [WAITING, 1, false], ['blog-theme/dark-mode', 0, true]]);
+    for (const { id, total } of plans) expect(dataOf(await api.plan(id)).phases.flatMap(phase => phase.tasks)).toHaveLength(total);
+    expect(dataOf(await api.plan(WAITING)).waiting[0]!.detail).toBeTruthy();
+    expect(await api.plan('todo-api/nothing')).toMatchObject({ ok: false, status: 404 });
+
+    expect(dataOf(await api.planAnswer(WAITING, 'q1', 'At seven')).ok).toBe(true);
+    await flush();
+    expect(events.events.at(-1)).toMatchObject({ name: 'plan', body: { id: WAITING, removed: false } });
+    expect(dataOf(await api.plan(WAITING))).toMatchObject({ waiting: [], next: { id: 'T2' } });
+    expect(await api.planAnswer(WAITING, 'q1', 'At seven')).toMatchObject({ ok: false, status: 409 });
+  });
+
+  test('a plan is answered through its chat', async () => {
+    const { demo, api, advance } = world();
+    const events = await open(demo, '/api/events');
+    const plan = dataOf(await api.plan(RUNNING));
+    await api.send(plan.sessions[0]!, answerMessage(plan.topic!, plan.waiting[0]!, 'In a group at the end'));
+    expect(dataOf(await api.plan(RUNNING)).waiting).toHaveLength(1);
+    await advance(90_000);
+    expect(events.events.filter(event => event.name === 'plan')).toHaveLength(1);
+    expect(dataOf(await api.plan(RUNNING)).waiting).toEqual([]);
+  });
+
+  test('a side chat answers, stays out of the list and ends', async () => {
+    const { demo, api, advance } = world();
+    const before = (await stateOf(api)).runtime.sessions.length;
+    const { name } = dataOf(await api.sideOpen(IDLE));
+    expect(dataOf(await api.sideOpen(IDLE))).toMatchObject({ name, existed: true });
+    expect(await api.sideOpen('claude-missing')).toMatchObject({ ok: false, status: 404 });
+    await advance(1_000);
+    const { runtime } = await stateOf(api);
+    expect(runtime.sides).toEqual({ [IDLE]: { name, at: expect.any(Number) } });
+    expect(runtime.sessions).toHaveLength(before);
+
+    const parent = await turnsOf(api, IDLE);
+    const live = await open(demo, `/api/hl-live/${name}`);
+    expect(dataOf(await api.send(name, 'What is this about?')).ok).toBe(true);
+    await advance(90_000);
+    expect(squeeze(live.names())).toContain('delta');
+    const own = (await turnsOf(api, name)).filter(turn => turn.ts! >= runtime.sides![IDLE]!.at);
+    expect(own.map(turn => turn.role)).toEqual(['user', 'assistant']);
+    expect(await turnsOf(api, IDLE)).toEqual(parent);
+
+    const write = createWrite(demo.ports, DEMO_SERVER);
+    expect(await write('stop', { session: name })).toMatchObject({ kind: 'ok' });
+    await flush();
+    expect(live.events.at(-1)).toMatchObject({ name: 'gone', body: { forgotten: true } });
+    expect(live.ended()).toBe(true);
+    expect((await stateOf(api)).runtime.sides).toEqual({});
   });
 });
 

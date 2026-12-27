@@ -7,6 +7,7 @@ import type {
   LiveEvent,
   PendingRequest,
   Ports,
+  Runtime,
   ScheduleJob,
   Server,
   Session,
@@ -18,6 +19,8 @@ import type {
 } from './contract';
 import { DEV_ROOT, HOME, MODEL, REPLIES, demoProjects, historyOf, seedChats } from './demo/data';
 import type { Beat, Call, SeedAsk, SeedChat } from './demo/data';
+import { detailOf, planId, seedPlans, summaryOf, type SeedPlan } from './demo/plans';
+import { STATS_MS, historyAt, statsAt } from './demo/stats';
 
 export const DEMO_SERVER: Server = { url: 'https://demo.invalid', token: 'demo', deviceId: 'demo', name: 'Demo' };
 
@@ -106,12 +109,15 @@ export function createDemo(base: DemoBase): Demo {
     beats.map((beat, i) => (typeof beat === 'string' ? { k: 'text', text: beat } : stepOf(beat, `${id}-tool-${i}`, true)));
 
   const sessions: Session[] = [];
+  const asides: Session[] = [];
+  const sides: NonNullable<Runtime['sides']> = {};
+  const plans = seedPlans(startedAt);
   const jobs: ScheduleJob[] = [];
   const dash = {
     host: { version: VERSION, hostname: 'demo', home: HOME, devRoot: DEV_ROOT, startedAt, accounts: ['personal'] },
     settings: { serverName: 'Demo', accountLabels: { personal: 'Personal' } },
     projects: demoProjects(),
-    runtime: { ts: startedAt, sessions },
+    runtime: { ts: startedAt, sessions, sides },
     claude: { limits: {}, schedule: jobs },
   };
 
@@ -119,13 +125,13 @@ export function createDemo(base: DemoBase): Demo {
     seq++;
     for (const stream of watchers) stream.send('patch', { from: seq - 1, to: seq, ops: [[path, value]] });
   };
-  const sessionOf = (name: string) => sessions.find(one => one.name === name);
+  const sessionOf = (name: string) => [...sessions, ...asides].find(one => one.name === name);
   const update = (room: Room, change: Partial<NonNullable<Session['claude']>>) => {
     const index = sessions.findIndex(one => one.name === room.name);
-    const claude = sessions[index]?.claude;
+    const claude = sessionOf(room.name)?.claude;
     if (!claude) return;
     Object.assign(claude, { lastEventAt: base.now() }, change);
-    publish(['runtime', 'sessions', index, 'claude'], claude);
+    if (index >= 0) publish(['runtime', 'sessions', index, 'claude'], claude);
   };
   const publishJobs = () => publish(['claude', 'schedule'], jobs);
 
@@ -140,13 +146,13 @@ export function createDemo(base: DemoBase): Demo {
   const textOf = (steps: Step[]) => steps.flatMap(step => (step.k === 'text' ? [step.text] : [])).join('\n\n');
   const toolsOf = (steps: Step[]) => steps.filter(step => step.k === 'tool');
 
-  const addRoom = (name: string, project: string | null, cwd: string, label: string, turns: Turn[]): Room => {
+  const addRoom = (name: string, project: string | null, cwd: string, label: string, turns: Turn[], list = sessions): Room => {
     const sessionId = `demo-${name}`;
     const room: Room = { name, sessionId, turns, run: null, pending: [], ask: null, inbox: [], streams: new Set(), revision: 1 };
     const prompts = turns.filter(turn => turn.role === 'user').map(turn => turn.text ?? '');
     const since = turns.at(-1)?.ts ?? base.now();
     rooms.set(name, room);
-    sessions.push({
+    list.push({
       name,
       project,
       label: '',
@@ -255,8 +261,21 @@ export function createDemo(base: DemoBase): Demo {
     });
   };
 
+  const answerPlan = (plan: SeedPlan | undefined, qid: string) => {
+    if (!plan?.waiting.some(question => question.id === qid)) return false;
+    plan.waiting = plan.waiting.filter(question => question.id !== qid);
+    for (const task of plan.phases.flatMap(phase => phase.tasks)) {
+      if (task.status === 'blocked' && !plan.waiting.some(question => question.blocks.includes(task.id))) task.status = 'todo';
+    }
+    plan.mtime = base.now();
+    for (const stream of watchers) stream.send('plan', { id: planId(plan), mtime: plan.mtime, removed: false });
+    return true;
+  };
+
   const finish = (room: Room, run: Run, interrupted: boolean) => {
     run.cancel();
+    const [, topic, qid] = /^Plan (\S+), answer to (q\d+) /.exec(room.turns.at(-1)?.text ?? '') ?? [];
+    if (qid && !interrupted) answerPlan(plans.find(plan => plan.topic === topic), qid);
     const now = base.now();
     const ms = now - run.startedAt;
     const steps = run.steps.map(step => (step.k === 'tool' && !step.done ? { ...step, stale: true } : step));
@@ -390,7 +409,7 @@ export function createDemo(base: DemoBase): Demo {
     };
     async function* chunks() {
       try {
-        while (!done) {
+        while (!done || queue.length) {
           const chunk = queue.shift();
           if (chunk) yield chunk;
           else await new Promise<void>(resolve => (wake = resolve));
@@ -412,8 +431,21 @@ export function createDemo(base: DemoBase): Demo {
   };
 
   const events = (signal?: AbortSignal): HttpResponse => {
-    const stream = openStream(signal, EVENTS_PING, one => watchers.delete(one));
+    let cancelStats = () => {};
+    const stream = openStream(signal, EVENTS_PING, one => {
+      cancelStats();
+      watchers.delete(one);
+    });
+    const measure = () => {
+      cancelStats = later(STATS_MS, () => {
+        stream.send('stats', statsAt(base.now(), startedAt));
+        measure();
+      });
+    };
     stream.send('state', { ...dash, seq });
+    stream.send('history', historyAt(base.now(), startedAt));
+    stream.send('stats', statsAt(base.now(), startedAt));
+    measure();
     watchers.add(stream);
     return stream.response;
   };
@@ -522,6 +554,43 @@ export function createDemo(base: DemoBase): Demo {
     return [200, text ? { ...made, sent: true } : { ...made, empty: true }];
   };
 
+  const openSide = (body: Body): Reply => {
+    const parent = rooms.get(String(body.session));
+    const from = sessions.find(one => one.name === parent?.name);
+    if (!parent || !from) return [404, { ok: false, error: 'unknown session' }];
+    const open = asides.find(one => one.claude?.side === parent.name);
+    if (open) return [200, { ok: true, name: open.name, existed: true }];
+    const name = nextId('side').replace('demo', 'claude');
+    const cwd = from.cwd ?? DEV_ROOT;
+    const at = base.now();
+    const room = addRoom(name, from.project ?? null, cwd, 'Side chat', [...allTurns(parent)], asides);
+    update(room, { side: parent.name });
+    later(NEXT_MS, () => {
+      if (!rooms.has(name)) return;
+      sides[parent.name] = { name, at };
+      publish(['runtime', 'sides'], sides);
+    });
+    return [200, { ok: true, name, sessionId: room.sessionId, cwd, account: 'personal' }];
+  };
+
+  const endChat = (name: string) => {
+    const room = rooms.get(name);
+    if (!room) return;
+    room.run?.cancel();
+    Object.assign(room, { run: null, inbox: [] });
+    emit(room, { ev: 'gone', forgotten: true });
+    for (const stream of [...room.streams]) stream.close();
+    rooms.delete(name);
+    const parent = sessionOf(name)?.claude?.side;
+    for (const list of [sessions, asides]) list.splice(0, list.length, ...list.filter(one => one.name !== name));
+    jobs.splice(0, jobs.length, ...jobs.filter(job => job.session !== name));
+    if (parent) delete sides[parent];
+    else publish(['runtime', 'sessions'], sessions);
+    publish(['runtime', 'sides'], sides);
+    const side = asides.find(one => one.claude?.side === name);
+    if (side) endChat(side.name);
+  };
+
   const inChat = (body: Body, act: (room: Room) => Reply): Reply => {
     const room = rooms.get(String(body.session));
     return room ? act(room) : [404, { ok: false, error: 'not a chat session' }];
@@ -536,6 +605,11 @@ export function createDemo(base: DemoBase): Demo {
     transcript: (name, query) => transcript(name, query),
     'transcript-past': (name, query) => past(name, query),
     'transcript-tool': (_, query) => toolDetail(query),
+    plans: () => [200, { plans: plans.map(summaryOf).sort((a, b) => b.mtime - a.mtime), requests: [] }],
+    plan: id => {
+      const plan = plans.find(one => planId(one) === id);
+      return plan ? [200, detailOf(plan)] : [404, { error: 'no such plan' }];
+    },
     transcribe: () => [200, { ok: true, installed: true, loaded: true }],
     'push/key': () => [200, { key: '', subs: 0 }],
     'locate-file': () => [404, { error: 'The demo has no files to show' }],
@@ -599,6 +673,17 @@ export function createDemo(base: DemoBase): Demo {
         return [200, { ok: true }];
       }),
     'chat-new': createChat,
+    'side-open': openSide,
+    stop: body => {
+      endChat(String(body.session));
+      return [200, { ok: true }];
+    },
+    'plan-answer': body => {
+      const plan = plans.find(one => planId(one) === body.id);
+      if (!plan) return [404, { ok: false, error: 'no such plan' }];
+      if (!String(body.text ?? '').trim()) return [400, { ok: false, error: 'answer must be 1-2000 characters' }];
+      return answerPlan(plan, String(body.q)) ? [200, { ok: true, id: planId(plan) }] : [409, { ok: false, error: `no open question ${body.q}` }];
+    },
     watching: body => {
       const room = body.active === true ? rooms.get(String(body.session)) : undefined;
       if (room && sessionOf(room.name)?.claude?.unseen) update(room, { unseen: false, needsYou: room.pending.length > 0, seenAt: base.now() });
@@ -643,14 +728,14 @@ export function createDemo(base: DemoBase): Demo {
   const http = async (request: HttpRequest): Promise<HttpResponse> => {
     if (closed || request.signal?.aborted) throw new Error('The request was aborted');
     const url = new URL(request.url);
-    const [, first = '', second = ''] = url.pathname.split('/').filter(Boolean);
-    const arg = decodeURIComponent(second);
+    const [, first = '', ...rest] = url.pathname.split('/').filter(Boolean);
+    const arg = decodeURIComponent(rest.join('/'));
     if (request.method === 'GET' && first === 'events') return events(request.signal);
     if (request.method === 'GET' && first === 'hl-live') {
       const room = rooms.get(arg);
       return room ? live(room, request.signal) : answer(404, { error: 'not a chat session' });
     }
-    const route = first === 'push' || second === 'warm' ? `${first}/${second}` : first;
+    const route = first === 'push' || arg === 'warm' ? `${first}/${arg}` : first;
     if (request.method === 'GET') {
       return Object.hasOwn(reads, route) ? answer(...reads[route]!(arg, url.searchParams)) : answer(404, { error: 'not found' });
     }
