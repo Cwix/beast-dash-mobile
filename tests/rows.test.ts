@@ -103,6 +103,11 @@ describe('rowsOf', () => {
     expect(two[0]!.hash).not.toBe(one[0]!.hash)
   })
 
+  test('a question that has no words yet makes no row, its card shows it', () => {
+    const rows = rowsOf(state({ turns: [claude([tool('t1', 'AskUserQuestion')])] }))
+    expect(rows.filter((r) => r.kind === 'tools')).toEqual([])
+  })
+
   test('never folds a question or a to-do list', () => {
     const rows = rowsOf(state({ turns: [claude([tool('t1', 'Bash'), tool('t2', 'AskUserQuestion', { qs: ['?'] }), tool('t3', 'TodoWrite', { todos: [{ c: 'a', s: 'pending' }] }), tool('t4', 'Bash')])] }))
     expect(rows.filter(r => r.kind === 'tools').length).toBe(4)

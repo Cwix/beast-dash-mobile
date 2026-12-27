@@ -107,6 +107,7 @@ function stepRows(prefix: string, turnId: string, steps: Step[]): Row[] {
   }
   for (const step of steps) {
     if (step.k === 'tool') {
+      if (step.name === 'AskUserQuestion' && !step.qs?.length) continue
       flushText()
       if (isInline(step)) {
         flushTools()
