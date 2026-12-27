@@ -773,3 +773,16 @@ index 79f24a60875f16866ec5b1f31258f5099ae91804..4b0b30d7f31b3d572a27193c3ef38316
      val matrix = windowMatrix
      view.getMatrixToWindow(matrix)
      val rect = windowRect
+diff --git a/android/src/main/java/com/margelo/nitro/renderer/NativeTextInputView.kt b/android/src/main/java/com/margelo/nitro/renderer/NativeTextInputView.kt
+index dddd9ca..1bee8b6 100644
+--- a/android/src/main/java/com/margelo/nitro/renderer/NativeTextInputView.kt
++++ b/android/src/main/java/com/margelo/nitro/renderer/NativeTextInputView.kt
+@@ -48,6 +48,8 @@ internal class NativeTextInputView(context: Context) : EditText(context) {
+     }
+ 
+   override fun setText(text: CharSequence?, type: TextView.BufferType?) {
++    // Before API 28 getText throws while the EditText constructor runs.
++    if (decideEdit == null) return super.setText(text?.toString() ?: "", type)
+     val current = getText()?.toString() ?: ""
+     val proposed = text?.toString() ?: ""
+     val accepted = acceptedText(current, proposed)
