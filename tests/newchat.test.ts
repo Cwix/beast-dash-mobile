@@ -280,15 +280,15 @@ describe('disconnect', () => {
     const s = setup();
     await s.outbox.send('claude-atlas', 'did it arrive', 'now');
     expect([...s.store.map.values()].join()).toContain('did it arrive');
-    await disconnect(s.ports, s.connection, async () => void s.steps.push('push'));
+    await disconnect(s.ports, s.connection, async () => void s.steps.push('push'), async () => void s.steps.push('revoke'));
     expect([...s.store.map.keys()]).toEqual([]);
     expect(s.secret()).toBeNull();
-    expect(s.steps).toEqual(['push', 'stop', 'secret']);
+    expect(s.steps).toEqual(['push', 'stop', 'revoke', 'secret']);
   });
 
   test('a late write from an old outbox leaves nothing behind', async () => {
     const s = setup();
-    await disconnect(s.ports, s.connection, async () => {});
+    await disconnect(s.ports, s.connection, async () => {}, async () => {});
     s.outbox.setDraft('claude-atlas', 'typed late');
     expect([...s.store.map.keys()]).toEqual([]);
   });
@@ -299,13 +299,17 @@ describe('disconnect', () => {
     expect([...s.store.map.keys()]).toEqual([]);
   });
 
-  test('push that fails or hangs does not stop it', async () => {
+  test('a server that fails or hangs does not stop it', async () => {
     const failed = setup();
-    await disconnect(failed.ports, failed.connection, async () => Promise.reject(new Error('offline')));
+    const offline = async () => Promise.reject(new Error('offline'));
+    await disconnect(failed.ports, failed.connection, offline, offline);
     expect(failed.secret()).toBeNull();
     const hung = setup();
-    const done = disconnect(hung.ports, hung.connection, () => new Promise(() => {}));
+    const done = disconnect(hung.ports, hung.connection, () => new Promise(() => {}), () => new Promise(() => {}));
     hung.timers[0]!();
+    await Bun.sleep(0);
+    expect(hung.secret()).not.toBeNull();
+    hung.timers[1]!();
     await done;
     expect(hung.secret()).toBeNull();
     expect([...hung.store.map.keys()]).toEqual([]);

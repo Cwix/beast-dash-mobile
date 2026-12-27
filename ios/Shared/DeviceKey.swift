@@ -26,6 +26,10 @@ enum DeviceKey {
         return SecItemAdd(new as CFDictionary, nil) == errSecSuccess ? key : nil
     }
 
+    static func remove() {
+        SecItemDelete(item as CFDictionary)
+    }
+
     private static func find() -> (key: Data?, status: OSStatus) {
         var result: CFTypeRef?
         let query = item.merging([kSecReturnData: true, kSecMatchLimit: kSecMatchLimitOne]) { $1 }

@@ -180,7 +180,7 @@ function advancePlan(plan) {
 
 const watchers = new Set(), listeners = new Set(), posts = [];
 const running = new Map();
-const tokens = new Set([TOKEN]), uploads = new Map(), leaks = [], voice = { loaded: false, starting: false };
+const tokens = new Map([[TOKEN, 'fixture-device']]), uploads = new Map(), leaks = [], voice = { loaded: false, starting: false };
 const pushKey = crypto.createECDH('prime256v1').generateKeys('base64url'), pushSubs = new Set(), iosSubs = new Set();
 const api = { api: 1, apiMin: 1 };
 let base = clone(state), seq = 1, skipPatch = false, failNext = null, lostNext = null, slowMs = 0, hangNew = false, wrongCodes = 0, turnCount = 0, chatCount = 0, askCount = 0;
@@ -349,6 +349,12 @@ function next(name) {
 const isText = x => typeof x === 'string' && x.trim() !== '';
 const UNREACHABLE = { ok: false, error: 'chat runner is not reachable' };
 const WRITES = {
+  'pair/remove'(b) {
+    const token = [...tokens.keys()].find(key => tokens.get(key) === b.id);
+    if (!token) return [404, { error: 'unknown device' }];
+    tokens.delete(token);
+    return [200, { ok: true }];
+  },
   send(b) {
     if (!files[b.session] || !isText(b.text)) return [400, { ok: false, error: 'not a chat session' }];
     if (live[b.session].stale) return [400, UNREACHABLE];
@@ -496,7 +502,7 @@ function pair(b) {
   const id = crypto.randomBytes(8).toString('hex');
   if (b.kind !== 'tool') return [200, { ok: true, id }];
   const token = crypto.randomBytes(32).toString('base64url');
-  tokens.add(token);
+  tokens.set(token, id);
   return [200, { ok: true, id, token }];
 }
 

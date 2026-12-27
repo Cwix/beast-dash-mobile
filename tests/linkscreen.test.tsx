@@ -92,12 +92,12 @@ const linkTo = (address: string, code = 'ABCD-2345') => `beastdash://pair?addres
 const DRAFT = JSON.stringify({ draft: 'half a message', entries: [], receipts: [], pulls: [] })
 const off: PushStatus = { state: 'off', message: '' }
 
-async function start(saved: Server | null, initialURLs: string[] = []) {
+async function start(saved: Server | null, initialURLs: string[] = [], { apiMin = 1, events }: { apiMin?: number; events?: string } = {}) {
   const box = { saved }
   const kv = new Map<string, string>([['outbox.work', DRAFT], ['kv.keys', JSON.stringify(['outbox.work'])]])
   const requests: HttpRequest[] = []
   const pushed: string[] = []
-  let tapped: PushScreen['open'] = () => {}
+  let screen!: PushScreen
   const answer = { pair: async (): Promise<[number, object]> => [200, { ok: true, id: 'new', token: 'new' }] }
   const listeners = new Set<(url: string) => void>()
   scene = {
@@ -113,9 +113,11 @@ async function start(saved: Server | null, initialURLs: string[] = []) {
       requests.push(request)
       if (request.url.endsWith('/api/version')) {
         if (JSON.stringify(request.headers ?? {}).includes('revoked')) return reply(401, { pair: true })
-        return reply(200, { v: '9', api: 99, apiMin: 1 })
+        return reply(200, { v: '9', api: 99, apiMin })
       }
       if (request.url.endsWith('/api/pair')) return reply(...(await answer.pair()))
+      if (request.url.endsWith('/api/pair/remove')) return reply(200, { ok: true })
+      if (events && request.url.endsWith('/api/events')) return { ...reply(200, {}), stream: () => new ReadableStream<Uint8Array>({ start: stream => stream.enqueue(new TextEncoder().encode(events)) }) }
       return new Promise(() => {})
     },
     now: () => Date.now(),
@@ -141,7 +143,7 @@ async function start(saved: Server | null, initialURLs: string[] = []) {
       },
       restore: () => void pushed.push(`restore with ${box.saved?.token}`),
     },
-    usePush: ({ open }: PushScreen) => void (tapped = open),
+    usePush: (next: PushScreen) => void (screen = next),
   } as unknown as Device
   const navigation = createNavigationContainerRef<Routes>()
   const root: Node = { type: 'root', props: {}, children: [] }
@@ -170,6 +172,7 @@ async function start(saved: Server | null, initialURLs: string[] = []) {
   const button = (label: string) => top().find(node => node.type === 'Accessible' && node.props.label === label && node.props.role === 'button')
   return {
     box, kv, requests, pushed, answer, media, navigation,
+    push: () => screen,
     pairs: () => requests.filter(request => request.url.endsWith('/api/pair')).map(({ url, body }) => ({ url, code: JSON.parse(body as string).code })),
     touched: (origin: string) => requests.some(request => request.url.startsWith(origin)),
     async link(...urls: string[]) {
@@ -197,7 +200,7 @@ async function start(saved: Server | null, initialURLs: string[] = []) {
     says: (text: string) => top().some(node => node.type === 'Text' && node.props.children === text),
     chat: () => every(root).find(node => node.type === 'ChatScreen'),
     async tapPush(session: string | null) {
-      tapped(session)
+      screen.open(session)
       await wait()
     },
     list: () => every(root).find(node => node.type === 'Screen' && node.props.name === 'Chats'),
@@ -233,6 +236,19 @@ describe('a tap on a notification', () => {
     await p.tapPush(null)
     expect(p.screens()).toEqual(['Chats'])
     expect(p.list()).toBe(list)
+  })
+})
+
+describe('a phone registers for notifications', () => {
+  const events = `event: state\ndata: ${JSON.stringify({ seq: 1, host: {}, settings: {}, projects: [], runtime: { ts: 1, sessions: [] }, claude: {} })}\n\n`
+
+  test('only after a server that takes this app answered', async () => {
+    expect((await start(HOME)).push()).toMatchObject({ ready: true, supported: false })
+    expect((await start(HOME, [], { events })).push()).toMatchObject({ ready: true, supported: true })
+  })
+
+  test('never with a server the app is too old for', async () => {
+    expect((await start(HOME, [], { apiMin: 1000, events })).push()).toMatchObject({ ready: true, supported: false })
   })
 })
 
@@ -272,6 +288,8 @@ describe('a phone that is not paired', () => {
     await p.tap('Delete and disconnect')
     expect(p.box.saved).toBeNull()
     expect(p.fields()).toEqual(['', ''])
+    const removed = p.requests.filter(request => request.url === `${NEW}/api/pair/remove`)
+    expect(removed.map(({ body, headers }) => [body, headers?.authorization])).toEqual([['{"id":"new"}', 'Bearer new']])
   })
 
   test('a link changes the fields of an open Connect and guards the button for a moment', async () => {

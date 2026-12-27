@@ -543,7 +543,7 @@ function Root({ device, links, navigation, onDisconnected, onDemo, onLeaveDemo }
   const screen = { store, server, device, onLeaveDemo: leaveDemo }
   const forget = async () => {
     store.end()
-    await disconnect(store.ports, store.connection, device.push.forget)
+    await disconnect(store.ports, store.connection, device.push.forget, () => createApi(store.ports, server).pairRemove(server.deviceId))
     onDisconnected()
   }
   const move = (next: Server) => {

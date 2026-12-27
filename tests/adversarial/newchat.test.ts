@@ -92,15 +92,15 @@ test('broken saved values do not stop the new chat screen', () => {
   }
 });
 
-test('Disconnect leaves nothing behind, whatever push does and whenever the app dies', async () => {
-  const pushes: (() => Promise<unknown>)[] = [async () => {}, async () => { throw new Error('x'); }, () => new Promise(() => {}), () => { throw new Error('native module missing'); }];
-  for (const [i, pushOff] of pushes.entries()) {
+test('Disconnect leaves nothing behind, whatever push and the server do and whenever the app dies', async () => {
+  const works: (() => Promise<unknown>)[] = [async () => {}, async () => { throw new Error('x'); }, () => new Promise(() => {}), () => { throw new Error('native module missing'); }];
+  for (const [i, work] of works.entries()) {
     const w = world(() => ({ json: {} }));
     const kv = trackedKv(w.kv);
     kv.set('outbox.claude-one', 'private text');
     kv.set('cache.claude-one', 'private page');
     let stopped = false;
-    const done = disconnect({ ...w.ports, kv }, { stop: () => { stopped = true; } }, pushOff).catch(() => {});
+    const done = disconnect({ ...w.ports, kv }, { stop: () => { stopped = true; } }, work, work).catch(() => {});
     await w.clock.advance(10_000);
     await done;
     kv.set('late.write', 'private late');

@@ -30,6 +30,7 @@ final class PushRegistration {
     }
 
     func unregister() async -> PushResult {
+        DeviceKey.remove()
         guard UIApplication.shared.isRegisteredForRemoteNotifications else { return PushResult(state: "off", message: "") }
         var known = token
         if known == nil { known = await freshToken() }

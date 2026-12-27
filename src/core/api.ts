@@ -39,6 +39,7 @@ export interface Api {
   version(): Promise<Reply<VersionInfo>>;
   pairMode(): Promise<Reply<PairMode>>;
   pair(code: string, label: string): Promise<Reply<PairReply>>;
+  pairRemove(id: string): Promise<Reply<WriteReply>>;
   state(): Promise<Reply<DashState>>;
   events(signal: AbortSignal): Promise<HttpResponse>;
   live(session: string, signal: AbortSignal): Promise<HttpResponse>;
@@ -128,6 +129,7 @@ export function createApi(ports: Pick<Ports, 'http' | 'after'>, server: Pick<Ser
     version: () => get('version'),
     pairMode: () => get('pair'),
     pair: (code, label) => post('pair', { code, label, kind: 'tool' }),
+    pairRemove: id => post('pair/remove', { id }),
     state: () => get('state'),
     events: signal => stream('events', signal),
     live: (session, signal) => stream(`hl-live/${encodeURIComponent(session)}`, signal),

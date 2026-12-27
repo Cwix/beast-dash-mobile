@@ -120,6 +120,14 @@ describe('fixture server', () => {
     expect(bad(await stranger.pair('BEAST234', 'Phone'))).toEqual(['refused', 429]);
   });
 
+  test('a phone can remove its own pairing, and its token stops working', async () => {
+    const { id, token } = good(await api.pair('BEAST234', 'Phone'));
+    const phone = createApi(ports, { url, token });
+    good(await phone.pairRemove(id));
+    expect(bad(await phone.state())).toEqual(['unpaired', 401]);
+    good(await api.state());
+  });
+
   test('a request from another origin is refused', async () => {
     const headers = { ...api.headers(), origin: 'https://other.example' };
     expect((await fetch(`${url}/api/state`, { headers })).status).toBe(403);

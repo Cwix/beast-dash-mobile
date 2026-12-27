@@ -235,18 +235,24 @@ export function lastAnswer(turns: Turn[]): string | null {
 export const dashboardUrl = (server: Pick<Server, 'url'>, session?: string): string =>
   `${server.url.replace(/\/+$/, '')}/${session ? `?term=${encodeURIComponent(session)}` : ''}`;
 
-export async function disconnect(
-  ports: Pick<Ports, 'secrets' | 'after'> & { kv: TrackedKv },
-  connection: Pick<Connection, 'stop'>,
-  pushOff: () => Promise<unknown>,
-): Promise<void> {
+async function tryFor(ports: Pick<Ports, 'after'>, work: () => Promise<unknown>): Promise<void> {
   let cancel = () => {};
   const late = new Promise<void>(resolve => {
     cancel = ports.after(PUSH_OFF_MS, resolve);
   });
-  await Promise.race([Promise.resolve().then(pushOff).catch(() => {}), late]);
+  await Promise.race([Promise.resolve().then(work).catch(() => {}), late]);
   cancel();
+}
+
+export async function disconnect(
+  ports: Pick<Ports, 'secrets' | 'after'> & { kv: TrackedKv },
+  connection: Pick<Connection, 'stop'>,
+  pushOff: () => Promise<unknown>,
+  revoke: () => Promise<unknown>,
+): Promise<void> {
+  await tryFor(ports, pushOff);
   connection.stop();
+  await tryFor(ports, revoke);
   ports.kv.wipe();
   await ports.secrets.write(null);
 }
