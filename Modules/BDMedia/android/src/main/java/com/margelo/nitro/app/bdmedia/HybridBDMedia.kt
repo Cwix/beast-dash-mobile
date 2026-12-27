@@ -96,6 +96,11 @@ class HybridBDMedia : HybridBDMediaSpec() {
     }
   }
 
+  override fun poster(url: String, headers: Map<String, String>, maxEdge: Double): Promise<VideoPoster> = Promise.parallel {
+    val (jpeg, seconds) = VideoPosters.make(url, headers, maxEdge.toInt())
+    VideoPoster(image = ArrayBuffer.copy(jpeg), seconds = seconds)
+  }
+
   companion object : HybridBDMediaSpec.Companion {
     override fun constructor() = HybridBDMedia()
   }

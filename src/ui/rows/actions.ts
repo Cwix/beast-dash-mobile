@@ -6,6 +6,7 @@ import { isWebLink } from '../../core/markdown'
 export type RowActions = {
   copy(text: string): void
   loadImage(path: string): Promise<ArrayBuffer>
+  pictures?(): string[]
   toolDetail(id: string): Promise<ToolDetail>
   sendQueued(id: string): void
   dequeue(id: string): void

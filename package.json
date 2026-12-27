@@ -25,6 +25,7 @@
     "app-bdplatform": "workspace:*",
     "app-bdpush": "workspace:*",
     "app-bdtext": "workspace:*",
+    "app-bdviewer": "workspace:*",
     "marked": "18.4.4",
     "nitro-ui-core": "0.8.0",
     "nitro-ui-renderer": "0.8.0",

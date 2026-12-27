@@ -84,7 +84,7 @@ describe('the kit', () => {
   })
 
   it('draws every icon at its size', async () => {
-    expect(names).toHaveLength(41)
+    expect(names).toHaveLength(42)
     for (const name of names) expect(await sizeOf(<Icon name={name} size={20} color={color.text} />)).toEqual({ width: 20, height: 20 })
   })
 

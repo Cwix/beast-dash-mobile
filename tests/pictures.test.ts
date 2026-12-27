@@ -3,9 +3,10 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { join } from 'node:path'
 import { createApi, type Api } from '../src/core/api'
 import type { Connection, DashState, Ports } from '../src/core/contract'
-import { MissingPicture, pictureLoader } from '../src/core/pictures'
+import { MissingPicture, pictureLoader, pictureSize, videoSource } from '../src/core/pictures'
 
 const ports = {
+  now: () => Date.now(),
   async http({ url, ...init }) {
     const response = await fetch(url, init)
     return {
@@ -63,6 +64,28 @@ describe('pictures of a chat', () => {
     const full = await load('/home/demo/Downloads/spring-cover.png')
     expect(png(full)).toBe('PNG')
     expect(await load('~/Downloads/spring-cover.png')).toEqual(full)
+  })
+
+  test('tells the size of a picture from its first bytes', async () => {
+    const load = pictureLoader(ports, api, link(HOME).connection)
+    expect(pictureSize(await load('~/Downloads/spring-poster.jpg'))).toEqual({ width: 900, height: 1400 })
+    const cover = Buffer.from(await load('~/Downloads/spring-cover.png'))
+    expect(pictureSize(await load('~/Downloads/spring-cover.png'))).toEqual({ width: cover.readUInt32BE(16), height: cover.readUInt32BE(20) })
+    const gif = Buffer.from('474946383961400020000000', 'hex')
+    expect(pictureSize(new Uint8Array(gif).buffer)).toEqual({ width: 64, height: 32 })
+    const turned = Buffer.from('ffd8ffe100224578696600004d4d002a00000008000101120003000000010006000000000000ffc0001108001000200000000000', 'hex')
+    expect(pictureSize(new Uint8Array(turned).buffer)).toEqual({ width: 16, height: 32 })
+    const webp = Buffer.from('524946460000000057454250565038580a00000000000000630000310000', 'hex')
+    expect(pictureSize(new Uint8Array(webp).buffer)).toEqual({ width: 100, height: 50 })
+    expect(pictureSize(new ArrayBuffer(3))).toBeNull()
+  })
+
+  test('gives the address of a video, and says when it is gone', async () => {
+    const { connection } = link(HOME)
+    const { url, headers, name } = await videoSource(api, connection, '~/Downloads/spring-teaser.mp4')
+    expect(name).toBe('spring-teaser.mp4')
+    expect((await fetch(url, { headers })).status).toBe(200)
+    expect(await videoSource(api, connection, '/tmp/gone.mp4').catch((error) => error)).toBeInstanceOf(MissingPicture)
   })
 
   test('a path from ~ waits for the first state', async () => {

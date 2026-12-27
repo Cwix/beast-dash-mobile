@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { ChatState, Row, Step, ToolStep, Turn } from '../src/core/contract'
-import { copyTextOf, durationText, groupSummary, rowsOf, toolLook } from '../src/core/rows'
+import { copyTextOf, durationText, groupSummary, picturesOf, rowsOf, toolLook } from '../src/core/rows'
 
 let chats = 0
 let turns = 0
@@ -34,6 +34,11 @@ const kinds = (rows: Row[]) => rows.map(r => r.kind)
 describe('rowsOf', () => {
   test('gives only the end row for an empty chat', () => {
     expect(rowsOf(state())).toEqual([{ key: 'end', kind: 'end', hash: expect.any(String), data: { working: false, since: null } }])
+  })
+
+  test('lists the pictures of a chat in order, each once and without videos', () => {
+    const turns = [claude([say('![x](/a.png) and /clip.mp4'), tool('t1', 'Read'), say('> ![q](/b.jpg)')]), user('q'), claude([say('![x](/a.png) ![c](/c.webp)')])]
+    expect(picturesOf(state({ turns }))).toEqual(['/a.png', '/b.jpg', '/c.webp'])
   })
 
   test('has unique keys', () => {

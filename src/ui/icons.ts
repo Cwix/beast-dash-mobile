@@ -26,6 +26,7 @@ import mic from '../assets/icons/mic.svg'
 import pencil from '../assets/icons/pencil.svg'
 import photo from '../assets/icons/photo.svg'
 import plan from '../assets/icons/plan.svg'
+import play from '../assets/icons/play.svg'
 import plus from '../assets/icons/plus.svg'
 import power from '../assets/icons/power.svg'
 import read from '../assets/icons/read.svg'
@@ -51,6 +52,7 @@ export const icons = {
   sliders,
   'arrow-up': arrowUp,
   'arrow-down': arrowDown,
+  play,
   stop,
   mic,
   clip,

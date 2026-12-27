@@ -454,11 +454,19 @@ describe('fixture server', () => {
     const second = good(await api.pasteImage(bytes.buffer, file));
     expect(first.size).toBe(6);
     expect(second.path).toEndWith('/my photo-2.png');
-    for (const address of [api.fileUrl(first.path), api.imageUrl(second.path)]) {
+    const { id, rel } = good(await api.locate(first.path));
+    for (const address of [api.fileUrl(id, rel), api.imageUrl(second.path)]) {
       const response = await fetch(address, { headers: api.headers() });
       expect(new Uint8Array(await response.arrayBuffer())).toEqual(bytes);
     }
-    expect((await fetch(api.fileUrl('/home/demo/none.png'), { headers: api.headers() })).status).toBe(404);
+    expect((await fetch(api.fileUrl('_downloads', 'none.png'), { headers: api.headers() })).status).toBe(404);
+  });
+
+  test('a video comes in the parts a player asks for', async () => {
+    const { id, rel, size } = good(await api.locate('/home/demo/Downloads/spring-teaser.mp4'));
+    const part = await fetch(api.fileUrl(id, rel), { headers: { ...api.headers(), range: 'bytes=4-7' } });
+    expect([part.status, part.headers.get('content-type'), part.headers.get('content-range')]).toEqual([206, 'video/mp4', `bytes 4-7/${size}`]);
+    expect(await part.text()).toBe('ftyp');
   });
 
   test('locate-file serves the picture of the chat and tells where a file is', async () => {

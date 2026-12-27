@@ -1,0 +1,22 @@
+{
+  "environment": "bare",
+  "cxxNamespace": [
+    "app",
+    "bdviewer"
+  ],
+  "apple": {
+    "moduleName": "BDViewer"
+  },
+  "android": {
+    "namespace": [
+      "app",
+      "bdviewer"
+    ],
+    "cxxLibName": "BDViewer"
+  },
+  "ignorePaths": [
+    "**/node_modules",
+    "**/.build",
+    "**/.swiftpm"
+  ]
+}

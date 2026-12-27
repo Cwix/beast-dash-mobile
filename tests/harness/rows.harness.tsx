@@ -92,12 +92,18 @@ describe('a user message', () => {
   })
 
   it('a picture has room', async () => {
-    const block = await inMessage('![a](/tmp/a.png)')
-    expect(block.width).toBeGreaterThan(110)
+    const block = await message('![a.png](/tmp/a.png)')
+    const room = COLUMN * SHARE - 30
+    expect(Math.abs(block.height - 22 - (room * 9) / 16)).toBeLessThan(2)
   })
 })
 
 describe('an answer', () => {
+  it('a picture keeps its shape in the width that is left', async () => {
+    const block = await inAnswer('![a.png](/tmp/a.png)')
+    expect(Math.abs(block.height - (COLUMN * 9) / 16)).toBeLessThan(2)
+  })
+
   for (const [name, { text, before }] of Object.entries(items)) {
     it(`${name} takes the width that is left`, async () => {
       const block = await inAnswer(text.replace('Fix the form', LONG))

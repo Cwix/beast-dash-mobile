@@ -1,5 +1,6 @@
 import type { Block, ChatState, Row, RowData, RowKind, RowOf, Step, ToolStep, Turn } from './contract'
 import { blocksOf } from './markdown'
+import { isVideo } from './pictures'
 
 const LIVE_SLACK = 3000
 
@@ -185,7 +186,16 @@ export function rowsOf(state: ChatState): Row[] {
   return out
 }
 
-const halted = (steps: Step[]): Step[] => steps.map(step => (step.k === 'tool' && !step.done ? { ...step, stale: true } : step))
+const picturesIn = (b: Block): string[] => {
+  if (b.kind === 'quote') return b.blocks.flatMap(picturesIn)
+  return b.kind === 'image' && !isVideo(b.src) ? [b.src] : []
+}
+
+export const picturesOf = (state: ChatState): string[] => [
+  ...new Set(rowsOf(state).flatMap(r => (r.kind === 'image' || r.kind === 'quote' ? picturesIn(r.data) : []))),
+]
+
+const halted =(steps: Step[]): Step[] => steps.map(step => (step.k === 'tool' && !step.done ? { ...step, stale: true } : step))
 
 export const removedRowsOf = (state: ChatState): Row[] =>
   rowsOf({

@@ -105,6 +105,13 @@ describe('blocksOf', () => {
     ])
   })
 
+  test('shows a video the same way as a picture', () => {
+    expect(only('The recording is ~/Downloads/demo.mp4 and [the raw one](/tmp/raw.mov).', 'image')).toEqual([
+      { kind: 'image', src: '~/Downloads/demo.mp4', alt: 'demo.mp4' },
+      { kind: 'image', src: '/tmp/raw.mov', alt: 'raw.mov' },
+    ])
+  })
+
   test('does not load a remote image by itself', () => {
     const source = '![logo](https://example.com/logo.png)'
     expect(only(source, 'image')).toEqual([])

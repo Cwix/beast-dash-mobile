@@ -1,11 +1,12 @@
 import type { Api } from './api'
 import type { DashState } from './contract'
+import { isPicture, isVideo } from './pictures'
 
 export type FileTarget = { path: string; line?: number }
 
 export type FileView =
   | { state: 'text'; name: string; size: number; text: string; truncated: boolean; markdown: boolean }
-  | { state: 'image'; name: string; size: number }
+  | { state: 'media'; name: string; size: number }
   | { state: 'unsupported'; name: string; size: number }
   | { state: 'refused' | 'lost'; message: string }
 
@@ -13,8 +14,7 @@ export type Line = { number: number | null; text: string; hit: boolean }
 
 type Roots = Pick<DashState, 'host' | 'projects'> | null
 
-const IMAGE = /\.(png|jpe?g|gif|webp)$/i
-const MEDIA = /\.(pdf|mp4|mov|webm|m4v|mkv)$/i
+const PDF = /\.pdf$/i
 const MARKDOWN = /\.(md|markdown)$/i
 const SEGMENT = /.{1,1000}/gsu
 const CHUNK_LINES = 30
@@ -42,8 +42,8 @@ export async function loadFile(api: Pick<Api, 'locate' | 'read'>, path: string):
   const found = await api.locate(path)
   if (!found.ok) return { state: found.failure === 'refused' ? 'refused' : 'lost', message: found.error }
   const { id, rel, name, size } = found.data
-  if (IMAGE.test(name)) return { state: 'image', name, size }
-  if (MEDIA.test(name)) return { state: 'unsupported', name, size }
+  if (isPicture(name) || isVideo(name)) return { state: 'media', name, size }
+  if (PDF.test(name)) return { state: 'unsupported', name, size }
   const read = await api.read(id, rel)
   if (!read.ok) return { state: read.failure === 'refused' ? 'refused' : 'lost', message: read.error }
   const { text, truncated } = read.data

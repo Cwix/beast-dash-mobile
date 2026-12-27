@@ -1,0 +1,7 @@
+android.sourceSets.main.res.srcDir(new File(buildscript.sourceFile.parentFile, "src/main/res"))
+
+dependencies {
+  implementation("androidx.viewpager2:viewpager2:1.1.0")
+  implementation("androidx.media3:media3-exoplayer:1.11.2")
+  implementation("androidx.media3:media3-ui:1.11.2")
+}

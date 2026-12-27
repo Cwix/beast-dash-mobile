@@ -18,7 +18,7 @@ import { createIcons, NO_ICONS, type IconRenderer, type Icons } from '../core/ic
 import { createPairLinks,moveSecrets, type PairLinks, type PendingLink } from '../core/link'
 import { createNewChat, disconnect, trackedKv } from '../core/newchat'
 import { createOutbox, createWrite, type Write } from '../core/outbox'
-import { pictureLoader } from '../core/pictures'
+import { isPicture, isVideo, pictureLoader, pictureUrl, videoSource } from '../core/pictures'
 import { createPlans } from '../core/plans'
 import type { PushController, PushStatus } from '../core/push'
 import { createSides } from '../core/side'
@@ -26,6 +26,7 @@ import { iconRenderer } from '../platform/icons'
 import { useLinks as usePhoneLinks } from '../platform/link'
 import { copyText, ports } from '../platform/ports'
 import { push, usePush, type PushScreen } from '../platform/push'
+import { viewer, type Viewer } from '../platform/viewer'
 import type { Pickers } from './Attachments'
 import { ChatMenu } from './ChatMenu'
 import { ChatScreen } from './ChatScreen'
@@ -36,12 +37,13 @@ import { KeyboardInset } from './KeyboardInset'
 import { IconsContext } from './kit'
 import { NewChat } from './NewChat'
 import { Plan } from './Plan'
-import { FilesContext } from './rows/parts'
+import { FilesContext, type Files as FileActions } from './rows/parts'
 import { Settings } from './Settings'
 import { SideChat } from './SideChat'
 import { color, radius, space } from './theme'
 
 const APP_VERSION = '0.3.0'
+const POSTER_EDGE = 960
 
 export type Routes = {
   Chats: undefined
@@ -59,12 +61,13 @@ export type Device = {
   ports: Ports
   media: Recorder & Pickers
   icons?: IconRenderer<Image>
+  viewer?: Viewer
   copy: (text: string) => void
   push: PushController
   usePush: (screen: PushScreen) => void
 }
 
-const phone: Device = { ports, media: new BDMedia(), icons: iconRenderer(), copy: copyText, push, usePush }
+const phone: Device = { ports, media: new BDMedia(), icons: iconRenderer(), viewer, copy: copyText, push, usePush }
 
 const pushOff: PushStatus = { state: 'off', message: '' }
 const demoPush: PushController = {
@@ -144,6 +147,7 @@ export function createStore({ ports: base, media, icons: renderer }: Device) {
     write,
     outbox,
     asks,
+    api: apiNow,
     newChat,
     plans,
     sides,
@@ -325,15 +329,45 @@ function FileRoute({ store, server, device, path, line }: Screen & FileTarget) {
   )
 }
 
-function Files({ store, open, children }: { store: Store; open: (file: FileTarget) => void; children: ReactNode }) {
-  const roots = useSyncExternalStore(store.connection.subscribe, () => rootsKey(store.connection.state()))
-  const files = useMemo(() => ({
-    reaches: (link: string) => filePath(link, store.connection.state()) !== null,
-    open: (link: string) => {
-      const file = filePath(link, store.connection.state())
-      if (file) open(file)
+function mediaOf(store: Store, viewer: Viewer | undefined, open: (file: FileTarget) => void) {
+  const lengths = new Map<string, number>()
+  const source = (path: string) => videoSource(store.api(), store.connection, path)
+  return {
+    show: async (pictures, index) => {
+      Keyboard.dismiss()
+      const api = store.api()
+      const items = await Promise.all(pictures.map(async (picture) => ({ ...picture, url: await pictureUrl(api, store.connection, picture.path) })))
+      viewer?.pictures(items, api.headers(), index)
     },
-  }), [roots, store])
+    play: (path) => {
+      Keyboard.dismiss()
+      source(path).then(({ url, headers, name }) => viewer?.video(url, headers, name), () => open({ path }))
+    },
+    poster: async (path) => {
+      if (!viewer) throw new Error('No viewer')
+      const { url, headers } = await source(path)
+      const { image, seconds } = await viewer.poster(url, headers, POSTER_EDGE)
+      lengths.set(path, seconds)
+      return image
+    },
+    seconds: (path) => lengths.get(path),
+  } satisfies Partial<FileActions>
+}
+
+function Files({ store, viewer, open, children }: { store: Store; viewer?: Viewer; open: (file: FileTarget) => void; children: ReactNode }) {
+  const roots = useSyncExternalStore(store.connection.subscribe, () => rootsKey(store.connection.state()))
+  const [media] = useState(() => mediaOf(store, viewer, open))
+  const files = useMemo<FileActions>(() => ({
+    ...media,
+    reaches: (link) => filePath(link, store.connection.state()) !== null,
+    open: (link) => {
+      const file = filePath(link, store.connection.state())
+      if (!file) return
+      if (isPicture(file.path)) media.show([{ path: file.path }], 0)
+      else if (isVideo(file.path)) media.play(file.path)
+      else open(file)
+    },
+  }), [roots, store, media])
   return <FilesContext.Provider value={files}>{children}</FilesContext.Provider>
 }
 
@@ -433,6 +467,7 @@ function Root({ device, links, navigation, onDisconnected, onDemo, onLeaveDemo }
   })
 
   const track = () => {
+    device.viewer?.close()
     const route = container.getCurrentRoute()
     const params = route?.params as { name?: string } | undefined
     if (route?.name !== 'File') setChat(params?.name ?? null)
@@ -528,6 +563,7 @@ function Root({ device, links, navigation, onDisconnected, onDemo, onLeaveDemo }
     <IconsContext.Provider value={store.icons}>
       <Files
         store={store}
+        viewer={device.viewer}
         open={(file) => {
           Keyboard.dismiss()
           container.navigate('File', file)

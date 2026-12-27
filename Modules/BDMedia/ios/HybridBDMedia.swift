@@ -69,6 +69,14 @@ final class HybridBDMedia: HybridBDMediaSpec {
     }
   }
 
+  func poster(url: String, headers: Dictionary<String, String>, maxEdge: Double) throws -> any Promise<VideoPoster> {
+    guard let target = URL(string: url) else { throw RuntimeError("The address is not valid") }
+    return .async {
+      let (jpeg, seconds) = try await VideoPosters.make(target, headers: headers, maxEdge: maxEdge)
+      return VideoPoster(image: try ArrayBuffer.copy(data: jpeg), seconds: seconds)
+    }
+  }
+
   func discard(uri: String) throws {
     MediaFiles.discard(try MediaFiles.url(uri))
   }

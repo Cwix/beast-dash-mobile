@@ -75,7 +75,7 @@ describe('loading a file', () => {
   test('does not read a picture, a pdf or a video', async () => {
     const never = { ...answering({ name: 'a.pdf', size: 3 }), read: async () => { throw new Error('read') } }
     expect(await loadFile(never, '/x/a.pdf')).toEqual({ state: 'unsupported', name: 'a.pdf', size: 3 })
-    expect(await loadFile(api, '/home/demo/Downloads/spring-cover.png')).toMatchObject({ state: 'image', name: 'spring-cover.png' })
+    expect(await loadFile(api, '/home/demo/Downloads/spring-cover.png')).toMatchObject({ state: 'media', name: 'spring-cover.png' })
   })
 
   test('has no preview for a binary file', async () => {

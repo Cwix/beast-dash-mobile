@@ -3,6 +3,7 @@ import { RichText } from 'app-bdtext'
 import { GestureRecognizerState, LongPressGestureRecognizer, ScrollView, ScrollViewContent, TapGestureRecognizer, Text, View, type ViewProps } from 'nitro-ui-renderer'
 import type { Run } from '../../core/contract'
 import { isWebLink } from '../../core/markdown'
+import type { Shown } from '../../platform/viewer'
 import { openLink } from './actions'
 import { color, line, MONO_ADVANCE, radius, size, space, type } from './tokens'
 
@@ -22,7 +23,23 @@ export function Press({ onTap, onHold, children, ...props }: ViewProps & { onTap
 
 const textLines = new Map([type.body, type.headline, type.rowTitle, type.sub].map((font) => [font.fontSize, font.lineHeight]))
 
-export const FilesContext = createContext<{ reaches(link: string): boolean; open(link: string): void }>({ reaches: () => false, open: () => {} })
+export type Files = {
+  reaches(link: string): boolean
+  open(link: string): void
+  show(pictures: Shown[], index: number): void
+  play(path: string): void
+  poster(path: string): Promise<ArrayBuffer>
+  seconds(path: string): number | undefined
+}
+
+export const FilesContext = createContext<Files>({
+  reaches: () => false,
+  open: () => {},
+  show: () => {},
+  play: () => {},
+  poster: () => Promise.reject(new Error('No video here')),
+  seconds: () => undefined,
+})
 
 export function useLink() {
   const files = useContext(FilesContext)

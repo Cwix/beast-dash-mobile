@@ -10,7 +10,7 @@ import type { Dictation } from '../core/dictation'
 import { dashboardUrl } from '../core/newchat'
 import type { Outbox, WriteResult } from '../core/outbox'
 import { pictureLoader } from '../core/pictures'
-import { removedRowsOf, rowsOf } from '../core/rows'
+import { picturesOf, removedRowsOf, rowsOf } from '../core/rows'
 import type { Sides } from '../core/side'
 import type { Pickers } from './Attachments'
 import { type Chrome, chromeOf, ComposerHeight, setWindowBottom } from './chatChrome'
@@ -194,6 +194,7 @@ export function useRowRenderers({ name, page, ports, server, connection, chat, a
     const actions: RowActions = {
       copy,
       loadImage: pictureLoader(ports, api, connection),
+      pictures: () => picturesOf(chat.state()),
       async toolDetail(id) {
         const reply = await api.tool(id, { session: name })
         if (!reply.ok) throw new Error(reply.error)

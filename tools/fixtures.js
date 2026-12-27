@@ -9,7 +9,7 @@ const START = Date.now(), OPEN = process.argv.includes('--open');
 const FIXTURES = path.join(import.meta.dirname, '..', 'fixtures');
 const PUBLIC = path.join(import.meta.dirname, '..', '..', 'beast-dashboard', 'public');
 const UNIT = { s: 1e3, m: 60e3, h: 3600e3, d: 86400e3 };
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.mp4': 'video/mp4', '.woff2': 'font/woff2' };
 const LONG = 'claude-atlas-shop', HUGE = 'claude-tide-table', LIVE = 'claude-atlas-shop-wt-search', CLEARED = 'claude-chat-260106-1120', ASKING = 'claude-atlas-api';
 const TOKEN = 'fixture-token-'.padEnd(43, '0'), CODE = 'BEAST234';
 const REFUSED_CODES = { EXPD2345: [400, 'Wrong or expired code'], FULL2345: [409, 'Already 30 devices, remove one first'] };
@@ -619,8 +619,7 @@ function sendFile(res, root, rel) {
   });
 }
 
-function sendUpload(res, p, missing) {
-  if (!uploads.has(p)) return json(res, 404, { error: missing });
+function sendUpload(res, p) {
   res.writeHead(200, { 'content-type': TYPES[path.extname(p)] || 'application/octet-stream', 'cache-control': 'private, max-age=3600' });
   res.end(uploads.get(p));
 }
@@ -631,6 +630,20 @@ function sendImage(res, p) {
   if (!/\.(png|jpe?g|gif|webp)$/i.test(p)) return json(res, 400, { error: 'not an image' });
   if (uploads.has(p)) return sendUpload(res, p);
   sendFile(res, path.join(FIXTURES, 'images'), path.basename(p));
+}
+
+function sendDownload(req, res, id, rel) {
+  const upload = id === 'uploads' && [...uploads.keys()].find(p => path.basename(p) === rel);
+  const file = ['images', 'files'].map(dir => path.join(FIXTURES, dir, path.basename(rel))).find(at => fs.existsSync(at));
+  if (!upload && !file) return json(res, 404, { error: 'not found' });
+  const data = upload ? uploads.get(upload) : fs.readFileSync(file);
+  const [, from, to] = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || '') || [];
+  const start = Number(from || 0), end = Math.min(to ? Number(to) : Infinity, data.length - 1);
+  res.writeHead(from ? 206 : 200, {
+    'content-type': TYPES[path.extname(rel)] || 'application/octet-stream', 'accept-ranges': 'bytes', 'content-length': end - start + 1,
+    ...(from && { 'content-range': `bytes ${start}-${end}/${data.length}` }),
+  });
+  res.end(data.subarray(start, end + 1));
 }
 
 function sendIcon(res, id) {
@@ -708,7 +721,7 @@ function read(req, res, url) {
   if (pathname === '/api/events') return events(req, res);
   if (pathname.startsWith('/api/hl-live/')) return liveStream(req, res, decodeURIComponent(pathname.slice(13)));
   if (pathname.startsWith('/api/icon/')) return sendIcon(res, decodeURIComponent(pathname.slice(10)));
-  if (pathname === '/api/file' && q.has('p')) return sendUpload(res, q.get('p'), 'missing');
+  if (pathname.startsWith('/api/download/')) return sendDownload(req, res, decodeURIComponent(pathname.slice(14)), q.get('path') || '');
   if (pathname === '/api/locate-file' && q.get('image') === '1') return sendImage(res, q.get('p') || '');
   json(res, ...get(url));
 }

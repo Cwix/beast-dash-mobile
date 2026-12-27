@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useContext, useEffect, useMemo, useState } from 'react'
 import { Accessible, BDChrome, Spinner } from 'app-bdchrome'
 import { List, ListDataSource, Text, useSafeAreaInsets, View, type ListRenderers } from 'nitro-ui-renderer'
 import type { Api } from '../core/api'
@@ -7,7 +7,8 @@ import { chunksOf, loadFile, type FileView, type Line } from '../core/files'
 import { blocksOf } from '../core/markdown'
 import { sizeOf } from './Attachments'
 import type { RowActions } from './rows/actions'
-import { BlockView, copy, Machine, PictureFrame, RowButton, usePicture } from './rows/Blocks'
+import { BlockView, copy, Machine, RowButton } from './rows/Blocks'
+import { FilesContext } from './rows/parts'
 import { color, MONO_ADVANCE, textScale } from './rows/tokens'
 import { space, type } from './theme'
 
@@ -55,21 +56,12 @@ function Contents({ path, line, view, actions }: { path: string; line?: number; 
   return <List dataSource={source} renderers={renderers} anchorItem={anchor} contentPadding={{ top: space.sm, bottom: safe.bottom + space.lg }} layout={{ flex: 1 }} />
 }
 
-function Note({ title, message, onRetry }: { title: string; message?: string; onRetry?: () => void }) {
+function Note({ title, message, action, onAction }: { title: string; message?: string; action?: string; onAction?: () => void }) {
   return (
     <View layout={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.sm, padding: space.xl }}>
       <Text {...type.callout} color={color.muted} textAlign="center">{title}</Text>
       {message ? <Text {...type.sub} color={color.dim} textAlign="center">{message}</Text> : null}
-      {onRetry && <RowButton title="Try again" icon="refresh" onTap={onRetry} />}
-    </View>
-  )
-}
-
-function Full({ path, name, load }: { path: string; name: string; load: RowActions['loadImage'] }) {
-  const picture = usePicture(path, load)
-  return (
-    <View layout={{ flex: 1, padding: space.md }}>
-      <PictureFrame src={path} label={name} picture={picture} fill />
+      {action && <RowButton title={action} onTap={onAction!} />}
     </View>
   )
 }
@@ -84,6 +76,7 @@ export function FileScreen({ path, line, home, api, loadImage, copy: write, onCl
   onClose: () => void
 }) {
   const safe = useSafeAreaInsets()
+  const files = useContext(FilesContext)
   const [view, setView] = useState<FileView | null>(null)
   const [attempt, setAttempt] = useState(0)
   const [copied, setCopied] = useState(false)
@@ -150,14 +143,14 @@ export function FileScreen({ path, line, home, api, loadImage, copy: write, onCl
         </View>
       ) : view.state === 'text' ? (
         <Contents path={path} line={line} view={view} actions={actions} />
-      ) : view.state === 'image' ? (
-        <Full path={path} name={view.name} load={loadImage} />
+      ) : view.state === 'media' ? (
+        <Note title={view.name} action="Open" onAction={() => files.open(path)} />
       ) : view.state === 'unsupported' ? (
         <Note title="No preview on the phone for this file type" />
       ) : view.state === 'refused' ? (
         <Note title="Can't show this file" message={view.message} />
       ) : (
-        <Note title="Couldn't load the file" message={view.message} onRetry={() => setAttempt(attempt + 1)} />
+        <Note title="Couldn't load the file" message={view.message} action="Try again" onAction={() => setAttempt(attempt + 1)} />
       )}
     </View>
   )

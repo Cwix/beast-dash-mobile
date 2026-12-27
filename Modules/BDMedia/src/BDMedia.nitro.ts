@@ -14,6 +14,11 @@ export interface UploadResult {
   body: string
 }
 
+export interface VideoPoster {
+  image: ArrayBuffer
+  seconds: number
+}
+
 @iOS({ language: 'swift', implementation: { className: 'HybridBDMedia' } })
 @Android({ language: 'kotlin', implementation: { className: 'HybridBDMedia' } })
 export declare class BDMedia extends HybridObject {
@@ -35,4 +40,5 @@ export declare class BDMedia extends HybridObject {
   discard(uri: string): void
 
   renderIcon(data: ArrayBuffer, svg: boolean, size: number): Promise<ArrayBuffer>
+  poster(url: string, headers: Record<string, string>, maxEdge: number): Promise<VideoPoster>
 }

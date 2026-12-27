@@ -1,14 +1,15 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useContext, useEffect, useState } from 'react'
 import { Accessible, BDChrome, Spinner } from 'app-bdchrome'
 import { RichText } from 'app-bdtext'
-import { Image, Text, View } from 'nitro-ui-renderer'
+import { Image, Text, View, type ViewRef } from 'nitro-ui-renderer'
 import { ImageLoader } from 'nitro-ui-renderer/hybrids'
 import type { Block, CodeBlock, ImageBlock, Run, TableBlock } from '../../core/contract'
-import { MissingPicture } from '../../core/pictures'
+import { isWebLink } from '../../core/markdown'
+import { isVideo, MissingPicture, pictureSize, type PictureSize } from '../../core/pictures'
 import type { IconName } from '../icons'
 import { Icon } from '../kit'
 import type { RowActions } from './actions'
-import { Mono, Panel, Press, Rich, Sideways, useLink } from './parts'
+import { FilesContext, Mono, Panel, Press, Rich, Sideways, useLink } from './parts'
 import { color, MONO_ADVANCE, radius, space, TOUCH, type } from './tokens'
 import { useOpen } from './useOpen'
 
@@ -19,12 +20,14 @@ const MARKER = 22
 const CELL_MIN = 56
 const BOLD = 1.15
 const CELL_MAX = 260
-const PICTURE_HEIGHT = 200
+const PICTURE_HEIGHT = 360
+const PICTURE_WIDTH = 480
+const PICTURE_MIN = 120
 const PICTURES = 32
 
 const indent = (depth = 0) => ({ marginLeft: depth * INDENT })
 
-type BlockActions = Pick<RowActions, 'copy' | 'loadImage'>
+type BlockActions = Pick<RowActions, 'copy' | 'loadImage' | 'pictures'>
 
 export function copy(actions: Pick<RowActions, 'copy'>, text: string) {
   BDChrome.haptic('light')
@@ -106,6 +109,8 @@ function Table({ id, block, actions }: { id: string; block: TableBlock; actions:
 type PictureLoad = { loader: ImageLoader; state: 'loading' | 'loaded' | 'failed' | 'missing'; watchers: Set<() => void> }
 
 const pictures = new WeakMap<RowActions['loadImage'], Map<string, PictureLoad>>()
+const sizes = new Map<string, PictureSize>()
+const tiles = new Map<string, ViewRef>()
 
 function pictureOf(src: string, load: RowActions['loadImage']): PictureLoad {
   const known = pictures.get(load) ?? new Map<string, PictureLoad>()
@@ -118,6 +123,8 @@ function pictureOf(src: string, load: RowActions['loadImage']): PictureLoad {
   }
   const loader = new ImageLoader(() => load(src).then(
     bytes => {
+      const size = pictureSize(bytes)
+      if (size) sizes.set(src, size)
       settle('loaded')
       return bytes
     },
@@ -134,43 +141,46 @@ function pictureOf(src: string, load: RowActions['loadImage']): PictureLoad {
 
 const cover = { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center', gap: space.xs } as const
 
-export function usePicture(src: string, load: RowActions['loadImage']) {
+function usePicture(src: string, load: RowActions['loadImage'], length: (src: string) => number | undefined) {
   const picture = pictureOf(src, load)
-  const [state, setState] = useState(picture.state)
+  const [shown, setShown] = useState(() => ({ state: picture.state, size: sizes.get(src), seconds: length(src) }))
   useEffect(() => {
-    const watch = () => setState(picture.state)
+    const watch = () => setShown({ state: picture.state, size: sizes.get(src), seconds: length(src) })
     watch()
     picture.watchers.add(watch)
     return () => {
       picture.watchers.delete(watch)
     }
-  }, [picture])
+  }, [picture, src, length])
   const retry = () => {
     pictures.get(load)?.delete(src)
-    setState('loading')
+    setShown({ ...shown, state: 'loading' })
   }
-  return { loader: picture.loader, state, retry }
+  return { ...shown, loader: picture.loader, retry }
 }
 
-export function PictureFrame({ src, label, picture: { loader, state, retry }, role = 'image', fill }: { src: string; label: string; picture: ReturnType<typeof usePicture>; role?: 'button' | 'image'; fill?: boolean }) {
-  const failed = state === 'failed'
+const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1)
+
+const clock = (seconds: number) => {
+  const whole = Math.round(seconds)
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`
+}
+
+function tileOf(size: PictureSize | undefined) {
+  if (!size) return { width: PICTURE_WIDTH, aspectRatio: 16 / 9 }
+  const aspectRatio = Math.min(Math.max(size.width / size.height, 0.45), 4)
+  return { width: Math.max(PICTURE_MIN, Math.min(size.width, PICTURE_WIDTH, PICTURE_HEIGHT * aspectRatio)), aspectRatio }
+}
+
+function PlayMark({ seconds }: { seconds: number | undefined }) {
   return (
-    <View style={{ background: state === 'loaded' ? undefined : color.fill, borderColor: color.line, cornerRadius: radius.field }} layout={{ ...(fill ? { flex: 1 } : { height: PICTURE_HEIGHT }), minWidth: PICTURE_HEIGHT, alignSelf: 'stretch', borderWidth: 1, overflow: 'hidden' }}>
-      <Accessible label={label} role={role} hidden={failed} layout={{ flex: 1 }}>
-        <Image image={loader} recyclingKey={src} resizeMode="contain" style={{ cornerRadius: radius.field }} layout={{ flex: 1 }} />
-      </Accessible>
-      {state === 'loading' ? (
-        <View isUserInteractionEnabled={false} layout={cover}>
-          <Accessible label="Loading" role="image">
-            <Spinner color={color.dim} size={20} lineWidth={2} animating />
-          </Accessible>
-        </View>
-      ) : null}
-      {failed || (fill && state === 'missing') ? (
-        <View layout={cover}>
-          <Icon name="alert" size={20} color={color.red} />
-          <Text {...type.sub} color={color.muted}>Couldn't load the image</Text>
-          <RowButton title="Try again" onTap={retry} />
+    <View isUserInteractionEnabled={false} layout={cover}>
+      <View style={{ background: 'rgba(12,13,18,0.62)', borderColor: color.line2, cornerRadius: radius.pill }} layout={{ width: 56, height: 56, borderWidth: 1, alignItems: 'center', justifyContent: 'center' }}>
+        <Icon name="play" size={24} color={color.text} />
+      </View>
+      {seconds ? (
+        <View style={{ background: 'rgba(12,13,18,0.72)', cornerRadius: radius.pill }} layout={{ position: 'absolute', right: space.sm, bottom: space.sm, paddingHorizontal: space.sm, paddingVertical: 2 }}>
+          <Text {...type.caption} color={color.text}>{clock(seconds)}</Text>
         </View>
       ) : null}
     </View>
@@ -178,15 +188,53 @@ export function PictureFrame({ src, label, picture: { loader, state, retry }, ro
 }
 
 function Picture({ block, actions }: { block: ImageBlock; actions: BlockActions }) {
-  const picture = usePicture(block.src, actions.loadImage)
-  const { state } = picture
-  const open = useLink()(block.link ?? block.src)
-  const caption = <Text {...type.sub} color={color.dim} numberOfLines={1} ellipsizeMode="tail">{block.alt || block.src}</Text>
-  if (state === 'missing') return caption
+  const { src } = block
+  const files = useContext(FilesContext)
+  const linkOf = useLink()
+  const video = isVideo(src)
+  const { loader, state, size, seconds, retry } = usePicture(src, video ? files.poster : actions.loadImage, files.seconds)
+  const mount = useCallback((view: ViewRef | null) => {
+    if (!view) return
+    tiles.set(src, view)
+    return () => {
+      if (tiles.get(src) === view) tiles.delete(src)
+    }
+  }, [src])
+  const name = nameOf(src)
+  const { width, aspectRatio } = tileOf(size)
+  if (state === 'missing') return <Text {...type.sub} color={color.dim} numberOfLines={1} ellipsizeMode="tail">{block.alt || src}</Text>
+  const failed = state === 'failed' && !video
+  const show = () => {
+    const known = pictures.get(actions.loadImage)
+    const paths = (actions.pictures?.() ?? []).filter((path) => known?.get(path)?.state !== 'missing')
+    const all = paths.includes(src) ? paths : [src]
+    files.show(all.map((path) => ({ path, view: tiles.get(path) })), all.indexOf(src))
+  }
+  const open = block.link && isWebLink(block.link) ? linkOf(block.link) : video ? () => files.play(src) : show
   return (
-    <Press onTap={state === 'failed' ? undefined : open} onHold={() => copy(actions, block.src)} layout={{ gap: space.xs }}>
-      <PictureFrame src={block.src} label={block.alt || 'Image'} picture={picture} role={open ? 'button' : 'image'} />
-      {caption}
+    <Press onTap={failed ? undefined : open} onHold={() => copy(actions, src)} layout={{ width, maxWidth: '100%', gap: 6 }}>
+      <View ref={mount} style={{ background: state === 'loaded' ? undefined : color.surface, cornerRadius: radius.lg }} layout={{ width: '100%', aspectRatio, overflow: 'hidden' }}>
+        <Accessible label={video ? `Play ${block.alt || name}` : block.alt || name} role="button" hidden={failed} layout={{ flex: 1 }}>
+          <Image image={loader} recyclingKey={src} resizeMode="cover" style={{ cornerRadius: radius.lg }} layout={{ flex: 1 }} />
+        </Accessible>
+        {video ? <PlayMark seconds={seconds} /> : null}
+        {state === 'loading' && !video ? (
+          <View isUserInteractionEnabled={false} layout={cover}>
+            <Accessible label="Loading" role="image">
+              <Spinner color={color.dim} size={20} lineWidth={2} animating />
+            </Accessible>
+          </View>
+        ) : null}
+        {failed ? (
+          <View layout={cover}>
+            <Icon name="alert" size={20} color={color.red} />
+            <Text {...type.sub} color={color.muted}>Couldn't load the image</Text>
+            <RowButton title="Try again" onTap={retry} />
+          </View>
+        ) : null}
+        <View isUserInteractionEnabled={false} style={{ borderColor: color.line, cornerRadius: radius.lg }} layout={{ ...cover, borderWidth: 1 }} />
+      </View>
+      {block.alt && block.alt !== name ? <Text {...type.sub} color={color.dim} numberOfLines={1} ellipsizeMode="tail">{block.alt}</Text> : null}
     </Press>
   )
 }

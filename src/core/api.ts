@@ -70,7 +70,7 @@ export interface Api {
   pushIosUnsubscribe(token: string): Promise<Reply<PushReply>>;
   locate(path: string): Promise<Reply<FileLocation>>;
   read(id: string, path: string): Promise<Reply<FileContent>>;
-  fileUrl(path: string): string;
+  fileUrl(id: string, path: string): string;
   imageUrl(path: string): string;
   iconUrl(icon: string): string;
   headers(): Record<string, string>;
@@ -159,7 +159,7 @@ export function createApi(ports: Pick<Ports, 'http' | 'after'>, server: Pick<Ser
     pushIosUnsubscribe: token => post('push-ios-unsubscribe', { token }),
     locate: path => get('locate-file', { p: path }),
     read: (id, path) => get(`read/${encodeURIComponent(id)}`, { path }, READ_MS),
-    fileUrl: path => address('file', { p: path }),
+    fileUrl: (id, path) => address(`download/${encodeURIComponent(id)}`, { path, inline: 1 }),
     imageUrl: path => address('locate-file', { p: path, image: 1 }),
     iconUrl: icon => `${root}${icon}`,
     headers,

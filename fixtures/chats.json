@@ -48,7 +48,7 @@
         { "k": "tool", "id": "tool-md-edit-1", "name": "Edit", "what": "Edit ProductImage.tsx", "done": true, "file": "/home/demo/dev/atlas/atlas-shop/src/components/ProductImage.tsx", "add": 6, "del": 1 },
         { "k": "tool", "id": "tool-md-edit-2", "name": "Edit", "what": "Edit next.config.js", "done": true, "file": "/home/demo/dev/atlas/atlas-shop/next.config.js", "add": 3, "del": 3 },
         { "k": "tool", "id": "tool-md-todos", "name": "TodoWrite", "what": "TodoWrite", "done": true, "todos": [{ "c": "Convert the cover", "s": "completed" }, { "c": "Convert the rest", "s": "pending" }] },
-        { "k": "text", "text": "Here is the new cover:\n\n![Spring cover](~/Downloads/spring-cover.png)\n\nIt is 21 KB, the old one, `/tmp/old-cover.png`, was 340 KB.\n\nThe notes are in [cover notes](~/Downloads/cover-notes.md), the image settings at ~/dev/atlas/atlas-shop/next.config.js:12." }
+        { "k": "text", "text": "Here is the new cover:\n\n![Spring cover](~/Downloads/spring-cover.png)\n\nIt is 21 KB, the old one, `/tmp/old-cover.png`, was 340 KB. The poster is ~/Downloads/spring-poster.jpg and the teaser ~/Downloads/spring-teaser.mp4.\n\nThe notes are in [cover notes](~/Downloads/cover-notes.md), the image settings at ~/dev/atlas/atlas-shop/next.config.js:12." }
       ]
     },
     { "role": "shell", "id": "md-turn-5", "ts": "@-18m", "text": "git status --short", "out": " M next.config.js\n M src/components/ProductImage.tsx" },

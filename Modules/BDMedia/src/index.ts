@@ -1,1 +1,1 @@
-export { BDMedia, type PickedFile, type UploadResult } from './BDMedia.nitro'
+export { BDMedia, type PickedFile, type UploadResult, type VideoPoster } from './BDMedia.nitro'

@@ -1,5 +1,6 @@
 import { Lexer, type Token, type Tokens } from 'marked'
 import type { Block, Run } from './contract'
+import { isPicture, isVideo } from './pictures'
 
 const LIST_DEPTH = 8
 const PARA_CHARS = 4000
@@ -7,8 +8,7 @@ const CACHE_CHARS = 2_000_000
 const TOO_DEEP = /^[ \t]*(?:(?:>|[-+*]|\d{1,9}[.)])[ \t]*){32}|^[ \t]{64,}(?:[-+*]|\d{1,9}[.)])[ \t]|[*_~]{64}/m
 const FENCED = /^ {0,3}(`{3,}|~{3,})[^`\n]*\n[\s\S]*?(?:^ {0,3}\1[`~]*[ \t]*$|$(?![\s\S]))/gm
 
-const PICTURE = /\.(png|jpe?g|gif|webp)$/i
-const PICTURE_PATH = /(?<![\w/.~:#-])~?\/[^\s<>`|*,"'()[\]]+\.(?:png|jpe?g|gif|webp)(?![\w/])/gi
+const MEDIA_PATH = /(?<![\w/.~:#-])~?\/[^\s<>`|*,"'()[\]]+\.(?:png|jpe?g|gif|webp|mp4|mov|m4v|webm|mkv)(?![\w/])/gi
 const FILE = /[^/]\.[A-Za-z0-9]{1,8}(?::\d+){0,2}$/
 const BARE_PATH = /(?<![\w/.~:#-])~?\/[^\s<>`|*,"]+/g
 const ENTITIES: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'", '&nbsp;': ' ' }
@@ -19,7 +19,7 @@ export const isWebLink = (url: string): boolean => /^https?:\/\/\S+$/i.test(url)
 
 const isPath = (p: string): boolean => p.startsWith('/') || p.startsWith('~/')
 
-const isPicturePath = (p: string): boolean => isPath(p) && PICTURE.test(p)
+const isMediaPath = (p: string): boolean => isPath(p) && (isPicture(p) || isVideo(p))
 
 const isFilePath = (p: string): boolean => isPath(p) && FILE.test(p)
 
@@ -72,7 +72,7 @@ function inline(tokens: Token[], style: Style, out: Piece[]): void {
       inline(t.tokens ?? [], linkable(href) ? { ...style, link: href } : style, out)
     } else if (t.type === 'image') {
       const { href, text } = t as Tokens.Image
-      if (isPicturePath(href)) out.push({ image: { src: href, alt: text, ...(style.link ? { link: style.link } : {}) } })
+      if (isMediaPath(href)) out.push({ image: { src: href, alt: text, ...(style.link ? { link: style.link } : {}) } })
       else push(text || href, linkable(href) ? { ...style, link: href } : style)
     } else if (t.type === 'html') push((t as Tokens.HTML).raw)
     else if (t.type === 'escape') push(decode((t as Tokens.Escape).text))
@@ -260,7 +260,7 @@ export function blocksOf(text: string): Block[] {
   const shown = new Set(blocks.flatMap(b => (b.kind === 'image' ? [b.src] : [])))
   return blocks.flatMap(b => {
     const named = written(b)
-      .flatMap(r => (r.link && isWebLink(r.link) ? [] : r.link && isPicturePath(r.link) ? [r.link] : r.text.match(PICTURE_PATH) ?? []))
+      .flatMap(r => (r.link && isWebLink(r.link) ? [] : r.link && isMediaPath(r.link) ? [r.link] : r.text.match(MEDIA_PATH) ?? []))
       .filter(path => !shown.has(path) && shown.add(path))
     return [b, ...named.map((src): Block => ({ kind: 'image', src, alt: src.split('/').pop()! }))]
   })
