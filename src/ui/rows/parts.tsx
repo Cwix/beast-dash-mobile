@@ -5,7 +5,7 @@ import type { Run } from '../../core/contract'
 import { isWebLink } from '../../core/markdown'
 import type { Shown } from '../../platform/viewer'
 import { openLink } from './actions'
-import { color, line, MONO_ADVANCE, radius, size, space, type } from './tokens'
+import { color, line, MONO_ADVANCE, radius, size, space, textScale, type } from './tokens'
 
 export function Press({ onTap, onHold, children, ...props }: ViewProps & { onTap?: () => void; onHold?: () => void; children?: ReactNode }) {
   const tap = useMemo(() => new TapGestureRecognizer(), [])
@@ -75,7 +75,7 @@ export function Sideways({ width, children }: { width: number; children: ReactNo
 export function Mono({ text, fontSize, tint, size: points = fontSize ?? type.mono.fontSize, color: ink = tint ?? color.text, bold }: { text: string; fontSize?: number; tint?: string; size?: number; color?: string; bold?: boolean }) {
   const longest = text.split('\n').reduce((n, l) => Math.max(n, l.length), 1)
   return (
-    <Sideways width={Math.ceil(longest * points * MONO_ADVANCE) + space.md * 2}>
+    <Sideways width={Math.ceil(longest * points * MONO_ADVANCE * textScale()) + space.md * 2}>
       <View layout={{ paddingHorizontal: space.md, paddingVertical: space.sm }}>
         <RichText runs={[{ text, code: true, bold }]} size={points} lineHeight={points === type.mono.fontSize ? type.mono.lineHeight : line(points)} color={ink} selectable={false} />
       </View>

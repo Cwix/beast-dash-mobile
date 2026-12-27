@@ -91,6 +91,11 @@ describe('a user message', () => {
     expect(block.width).toBeGreaterThan(110)
   })
 
+  it('a code line and a short table cell stay on one line at every text size', async () => {
+    expect((await inAnswer('```\nconst total = 12 + 30 + 58\n```')).height).toBe((await inAnswer('```\na\n```')).height)
+    expect((await inAnswer('| Name | Price |\n| --- | --- |\n| Peppermint | `12.50` |')).height).toBe((await inAnswer('| N | P |\n| --- | --- |\n| T | `1` |')).height)
+  })
+
   it('a picture has room', async () => {
     const block = await message('![a.png](/tmp/a.png)')
     const room = COLUMN * SHARE - 30

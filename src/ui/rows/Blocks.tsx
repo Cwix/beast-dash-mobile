@@ -10,7 +10,7 @@ import type { IconName } from '../icons'
 import { Icon } from '../kit'
 import type { RowActions } from './actions'
 import { FilesContext, Mono, Panel, Press, Rich, Sideways, useLink } from './parts'
-import { color, MONO_ADVANCE, radius, space, TOUCH, type } from './tokens'
+import { color, MONO_ADVANCE, radius, space, textScale, TOUCH, type } from './tokens'
 import { useOpen } from './useOpen'
 
 const CODE_LINES = 40
@@ -76,7 +76,7 @@ function Code({ id, block, actions }: { id: string; block: CodeBlock; actions: B
   )
 }
 
-const widthOf = (runs: Run[]) => runs.reduce((n, r) => n + r.text.length * (r.code ? type.monoIn.fontSize * MONO_ADVANCE : type.sub.fontSize * 0.55), 0)
+const widthOf = (runs: Run[]) => runs.reduce((n, r) => n + r.text.length * (r.code ? type.monoIn.fontSize * MONO_ADVANCE : type.sub.fontSize * 0.55), 0) * textScale()
 
 function Table({ id, block, actions }: { id: string; block: TableBlock; actions: BlockActions }) {
   const [all, toggle] = useOpen(id)
