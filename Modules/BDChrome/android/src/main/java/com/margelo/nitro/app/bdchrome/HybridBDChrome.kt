@@ -29,7 +29,7 @@ class HybridBDChrome : HybridBDChromeSpec() {
 
     override fun reduceTransparency(): Boolean = false
 
-    override fun fontScale(): Double = 1.0
+    override fun fontScale(): Double = AndroidHost.context.resources.configuration.fontScale.toDouble()
 
     override fun setSwipeBack(enabled: Boolean) {}
 

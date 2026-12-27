@@ -9,7 +9,7 @@ import { dashboardUrl } from '../core/newchat'
 import { Avatar, Banner, BottomFade, DemoMark, IconButton, LiveCapsule, NextCapsule, PillButton, SectionLabel, Tag, TITLE_INSET, TopItems, useRowFill } from './kit'
 import { listOrder, needsYou, nextWaiting, stateOf, type ChatInfo } from './next'
 import { openLink } from './rows/actions'
-import { techGlyph, weight } from './rows/tokens'
+import { techGlyph, textScale, weight } from './rows/tokens'
 import { color, radius, space, type } from './theme'
 
 export { listOrder, stateOf } from './next'
@@ -182,7 +182,7 @@ function ChatRow({ title, where, word, tint, preview, age, project, live, need, 
                 <RichText runs={[{ text: age, code: true }]} size={type.monoSm.fontSize} lineHeight={type.monoSm.lineHeight} color={color.dim} isUserInteractionEnabled={false} />
               )}
             </View>
-            <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 5, height: type.sub.lineHeight, overflow: 'hidden' }}>
+            <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 5, height: type.sub.lineHeight * textScale(), overflow: 'hidden' }}>
               {second.flatMap((part, i) => (i ? [<Text key={`dot${i}`} {...type.sub} color={color.dim}>·</Text>, part] : [part]))}
             </View>
             {!last && <View style={{ background: color.line }} layout={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 1 }} />}

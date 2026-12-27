@@ -87,7 +87,7 @@ export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 }
 
 export const weight = (value: FontWeight): FontWeight => (android && BDChrome.osVersion() < 28 ? 'regular' : value)
 
-const scale = Math.min(BDChrome.fontScale(), 1.35)
+const scale = android ? 1 : Math.min(BDChrome.fontScale(), 1.35)
 
 const text = (fontSize: number, lineHeight: number, value: FontWeight = 'regular') => ({ fontSize: fontSize * scale, lineHeight: lineHeight * scale, fontWeight: weight(value) })
 
@@ -110,6 +110,8 @@ export const type = {
 }
 
 export const motion = { pressFill: 0.08, pressScale: 0.96, appear: 0.2, appearScale: 0.9, tray: 0.25, spring: 0.35, damping: 0.8 }
+
+export const textScale = (): number => (android ? BDChrome.fontScale() : 1)
 
 export const line = (fontSize: number): number => Math.round(fontSize * 1.55)
 

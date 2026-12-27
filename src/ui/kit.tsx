@@ -4,14 +4,14 @@ import { RichText } from 'app-bdtext'
 import { Platform } from 'nitro-ui-core'
 import { isLiquidGlassSupported, LiquidGlassContainerView, LiquidGlassView } from 'nitro-ui-glass'
 import {
-  AnimationCurve, GestureRecognizerState, Image, LongPressGestureRecognizer, TapGestureRecognizer, Text, TextInput, useKeyboardInset, useSafeAreaInsets, View,
+  AnimationCurve, GestureRecognizerState, Image, LongPressGestureRecognizer, TapGestureRecognizer, Text, TextInput, useKeyboardInset, useSafeAreaInsets, useViewSize, View,
   type TextInputRef, type ViewProps, type ViewRef, type ViewSpec,
 } from 'nitro-ui-renderer'
 import mark from '../assets/mark.png'
 import type { Link, Project } from '../core/contract'
 import { icons, type IconName } from './icons'
 import { Press } from './rows/parts'
-import { color, motion, orgColor, radius, space, stateColor, techGlyph, TOUCH, type, weight } from './rows/tokens'
+import { color, MONO_ADVANCE, motion, orgColor, radius, space, stateColor, techGlyph, textScale, TOUCH, type, weight } from './rows/tokens'
 
 export { orgColor, techGlyph } from './rows/tokens'
 
@@ -234,19 +234,24 @@ export function LinkState({ link, savedAt }: { link: Link; savedAt: number | nul
 }
 
 const NAME_LENGTH = 18
+const LIVE_WIDTH = 46
 
 export function TitleCapsule({ title, project, link, savedAt, removed = false, onPress }: { title: string; project: Project | null | undefined; link: Link; savedAt: number | null; removed?: boolean; onPress?: () => void }) {
   const { words, spoken, blocked, dot } = removed ? { words: 'Removed', spoken: 'Removed', blocked: false, dot: color.dim } : linkLook(link, savedAt)
   const live = link === 'live' && !removed
-  const name = project && project.name.length > NAME_LENGTH ? `${project.name.slice(0, NAME_LENGTH - 1)}…` : project?.name
+  const scale = textScale()
+  const { ref, size } = useViewSize()
+  const room = size ? Math.max(4, Math.floor((size.width - LIVE_WIDTH * scale) / (type.capsuleSub.fontSize * MONO_ADVANCE * scale))) : NAME_LENGTH
+  const most = Math.min(NAME_LENGTH, room)
+  const name = project && project.name.length > most ? `${project.name.slice(0, most - 1)}…` : project?.name
   const label = [onPress ? 'Menu' : null, title, project?.name, spoken].filter(Boolean).join(', ')
   return (
     <Accessible label={label} role={onPress ? 'button' : 'text'} ripple={onPress ? color.ripple : undefined} style={{ cornerRadius: cornerOf('capsule') }} layout={{ flex: 1 }}>
       <Float shape="capsule" onPress={onPress} layout={{ gap: 10, paddingLeft: space.sm, paddingRight: space.md }}>
         <Avatar project={project} size={28} live={live} />
-        <View layout={{ flex: 1 }}>
+        <View ref={ref} layout={{ flex: 1 }}>
           <Text {...type.capsule} color={color.text} numberOfLines={1}>{title}</Text>
-          <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 5, height: type.capsuleSub.lineHeight, overflow: 'hidden' }}>
+          <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 5, height: type.capsuleSub.lineHeight * scale, overflow: 'hidden' }}>
             {live && name ? (
               <>
                 <RichText runs={[{ text: name, code: true }]} size={type.capsuleSub.fontSize} lineHeight={type.capsuleSub.lineHeight} color={color.muted} isUserInteractionEnabled={false} />
@@ -338,7 +343,7 @@ export function PillButton({ title, kind, size = 52, icon, busy, disabled, onPre
           }}
         >
           {icon && <Icon name={icon} size={size >= 52 ? 20 : 18} color={look.ink} />}
-          <Text {...font} fontWeight={weight(size === 36 ? 'semibold' : 'bold')} color={look.ink} numberOfLines={1}>{busy || title}</Text>
+          <Text {...font} fontWeight={weight(size === 36 ? 'semibold' : 'bold')} color={look.ink} numberOfLines={1} textAlign="center" layout={{ flexGrow: icon ? 0 : 1 }}>{busy || title}</Text>
         </View>
       </View>
     </Accessible>
@@ -386,7 +391,7 @@ export function Field({ variant = 'card', icon, placeholder, defaultValue, multi
     <View layout={{ gap: space.xs }}>
       <View
         style={{ background: color.fill, borderColor: bad ? color.red : focused ? color.accent : color.line, cornerRadius: corner }}
-        layout={{ minHeight: multiline ? 72 : height, borderWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: padding }}
+        layout={{ minHeight: multiline ? 72 * textScale() : height, borderWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: padding }}
       >
         {icon && <Icon name={icon} size={18} color={color.dim} />}
         <TextInput
@@ -397,7 +402,7 @@ export function Field({ variant = 'card', icon, placeholder, defaultValue, multi
           isUserInteractionEnabled={!disabled}
           onTextChanged={(change) => onTextChanged(change.text)}
           style={{ background: 'transparent' }}
-          layout={{ flex: 1, height: (multiline ? 72 : height) - 2, paddingVertical: multiline ? space.md : 0 }}
+          layout={{ flex: 1, height: (multiline ? 72 * textScale() : height) - 2, paddingVertical: multiline ? space.md : 0 }}
         />
       </View>
       {error ? <Text {...type.sub} color={color.red} layout={{ paddingHorizontal: space.xs }}>{error}</Text> : null}

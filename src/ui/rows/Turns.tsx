@@ -6,7 +6,7 @@ import { Icon } from '../kit'
 import type { RowActions } from './actions'
 import { BlockView, copy, Machine, RowButton } from './Blocks'
 import { Mono, Panel, Press } from './parts'
-import { color, radius, space, type } from './tokens'
+import { color, radius, space, textScale, type } from './tokens'
 import { useOpen } from './useOpen'
 
 const tightCorner: NonNullable<ViewProps['style']> = Platform.OS === 'android' ? { maskedCorners: ['topLeft', 'topRight', 'bottomLeft'] } : {}
@@ -60,7 +60,7 @@ export function Event({ id, data, actions }: { id: string; data: EventRow; actio
   const tint = failed ? color.red : color.dim
   return (
     <Press onHold={() => copy(actions, data.text)} layout={{ flexDirection: 'row', gap: 6 }}>
-      <View layout={{ height: type.monoSm.lineHeight, justifyContent: 'center' }}>
+      <View layout={{ height: type.monoSm.lineHeight * textScale(), justifyContent: 'center' }}>
         <Icon name={failed ? 'alert' : data.text.startsWith('you stopped') ? 'stop' : 'clock'} size={12} color={tint} />
       </View>
       <View layout={{ flexShrink: 1 }}>
