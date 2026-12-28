@@ -6,6 +6,7 @@ import type { Block } from '../core/contract'
 import { chunksOf, loadFile, type FileView, type Line } from '../core/files'
 import { blocksOf } from '../core/markdown'
 import { sizeOf } from './Attachments'
+import { Round } from './Composer'
 import type { RowActions } from './rows/actions'
 import { BlockView, copy, Machine, RowButton } from './rows/Blocks'
 import { FilesContext } from './rows/parts'
@@ -111,18 +112,22 @@ export function FileScreen({ path, line, home, api, loadImage, copy: write, onCl
           <Text {...type.sub} color={color.dim} numberOfLines={2}>{found ? `${short} · ${sizeOf(found.size)}` : short}</Text>
         </View>
         {view?.state === 'text' && !view.truncated && (
-          <RowButton
-            title={copied ? 'Copied' : 'Copy'}
-            icon="copy"
+          <Round
+            icon={copied ? 'check' : 'copy'}
+            label={copied ? 'Copied' : 'Copy'}
+            tint={copied ? color.green : color.text}
+            fill={color.surface2}
             onTap={() => {
               copy(actions, view.text)
               setCopied(true)
             }}
           />
         )}
-        <RowButton
-          title="Close"
+        <Round
           icon="x"
+          label="Close"
+          tint={color.text}
+          fill={color.surface2}
           onTap={() => {
             BDChrome.haptic('light')
             onClose()
