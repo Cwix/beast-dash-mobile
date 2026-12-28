@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Accessible, BDChrome } from 'app-bdchrome'
 import { RichText } from 'app-bdtext'
-import { ScrollView, ScrollViewContent, Text, View } from 'nitro-ui-renderer'
+import { ScrollView, ScrollViewContent, Text, View, type TextInputRef } from 'nitro-ui-renderer'
 import { answersInstantly, answersOf, answersReady, ASK_GAP_MS, piecesOf, togglePick, type AskDraft, type Pick } from '../../core/ask'
-import type { AnswerResult, Answers, AskRow, Decision, PendingAsk, PermissionAsk, PlanAsk, Question, QuestionAsk } from '../../core/contract'
+import type { AnswerResult, Answers, AskRow, Decision, PendingAsk, PermissionAsk, PlanAsk, Question, QuestionAsk, SecretAsk } from '../../core/contract'
 import { blocksOf } from '../../core/markdown'
 import { ageText } from '../Chats'
 import type { IconName } from '../icons'
@@ -36,14 +36,15 @@ const looks: Record<PendingAsk['kind'], { title: string; tint: string; icon: Ico
   permission: { title: 'Permission', tint: color.orange, icon: 'shield' },
   question: { title: 'Question', tint: color.amber, icon: 'chat' },
   plan: { title: 'Plan ready', tint: color.amber, icon: 'plan' },
-  secret: { title: 'Secret needed', tint: color.purple, icon: 'lock' },
+  secret: { title: 'Secret needed', tint: color.orange, icon: 'lock' },
   problem: { title: 'Problem', tint: color.red, icon: 'alert' },
 }
 
 const warned = new Set<string>()
 
 function Header({ ask }: { ask: PendingAsk }) {
-  const { title, tint, icon } = looks[ask.kind]
+  const { tint, icon } = looks[ask.kind]
+  const title = ask.kind === 'secret' ? ask.what : looks[ask.kind].title
   const [age, setAge] = useState(() => ageText(ask.at, Date.now()))
   useEffect(() => {
     const timer = setInterval(() => setAge(ageText(ask.at, Date.now())), 1000)
@@ -53,7 +54,7 @@ function Header({ ask }: { ask: PendingAsk }) {
     <Accessible label={[title, age].filter(Boolean).join(', ')} role="header">
       <View layout={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
         <Icon name={icon} size={16} color={tint} />
-        <Text {...type.sub} fontWeight={weight('bold')} color={tint} layout={{ flex: 1 }}>{title}</Text>
+        <Text {...type.sub} fontWeight={weight('bold')} color={color.text} layout={{ flex: 1 }}>{title}</Text>
         <RichText runs={[{ text: age, code: true }]} size={type.monoSm.fontSize} lineHeight={type.monoSm.lineHeight} color={color.dim} isUserInteractionEnabled={false} />
       </View>
     </Accessible>
@@ -115,6 +116,40 @@ function Permission({ ask, draft, change, reply, off, phase }: CardProps & { ask
         </View>
         <View layout={{ flex: 1 }}>
           <PillButton title="Deny" kind="secondary" busy={phase === 'deny' && SENDING} disabled={off} onPress={() => reply('deny', undefined, draft.note)} />
+        </View>
+      </Buttons>
+    </>
+  )
+}
+
+function Secret({ ask, reply, off, phase }: CardProps & { ask: SecretAsk }) {
+  const input = useRef<TextInputRef>(null)
+  const [value, setValue] = useState('')
+  const [shown, setShown] = useState(false)
+  const command = useMemo(() => (ask.command ? <Command text={ask.command} /> : null), [ask.command])
+  useEffect(() => {
+    if (phase !== 'answered' && phase !== 'closed') return
+    input.current?.setText('')
+    setValue('')
+    setShown(false)
+  }, [phase])
+  return (
+    <>
+      {command}
+      {ask.note ? <Text {...type.callout} color={color.text}>{ask.note}</Text> : null}
+      {ask.where ? <Text {...type.sub} color={color.dim}>{ask.where}</Text> : null}
+      <View layout={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+        <View layout={{ flex: 1 }}>
+          <Field ref={input} masked={!shown} placeholder={ask.sudo ? 'sudo password' : 'Value'} disabled={phase !== 'open'} onTextChanged={setValue} />
+        </View>
+        <PillButton title={shown ? 'Hide' : 'Show'} kind="ghost" size={44} onPress={() => setShown(!shown)} />
+      </View>
+      <Buttons phase={phase}>
+        <View layout={{ flex: 1 }}>
+          <PillButton title={ask.sudo ? 'Send' : 'Save'} kind="primary" busy={phase === 'allow' && SENDING} disabled={off || !value} onPress={() => reply('allow', undefined, value)} />
+        </View>
+        <View layout={{ flex: 1 }}>
+          <PillButton title="Decline" kind="secondary" busy={phase === 'deny' && SENDING} disabled={off} onPress={() => reply('deny')} />
         </View>
       </Buttons>
     </>
@@ -245,7 +280,7 @@ function Card({ data: { ask, enabled }, asks, actions }: { data: AskRow; asks: A
   const [fresh, setFresh] = useState(true)
   const locked = useRef(false)
   const { tint } = looks[ask.kind]
-  const answerable = ask.kind !== 'secret' && ask.kind !== 'problem'
+  const answerable = ask.kind !== 'problem'
 
   useEffect(() => {
     const timer = setTimeout(() => setFresh(false), ASK_GAP_MS)
@@ -283,13 +318,18 @@ function Card({ data: { ask, enabled }, asks, actions }: { data: AskRow; asks: A
   const note = waiting ? 'Still connecting, try again in a moment' : error
 
   return (
-    <View style={{ background: color.surface, borderColor: color.line2, cornerRadius: radius.card }} layout={{ borderWidth: 1, overflow: 'hidden' }}>
-      <View style={{ background: tint }} layout={{ height: 3 }} />
+    <View style={{ background: color.surface, borderColor: color.line2, cornerRadius: radius.card }} layout={{ borderWidth: 1 }}>
+      <View
+        isUserInteractionEnabled={false}
+        style={{ background: { type: 'linear-gradient', colors: [`${tint}00`, tint, tint, `${tint}00`], locations: [0, 0.25, 0.75, 1], start: { x: 0, y: 0.5 }, end: { x: 1, y: 0.5 } } }}
+        layout={{ position: 'absolute', top: -1, left: radius.card, right: radius.card, height: 2 }}
+      />
       <View layout={{ paddingTop: 14, paddingHorizontal: space.lg, paddingBottom: space.lg, gap: space.md }}>
         <Header ask={ask} />
         {ask.kind === 'permission' ? <Permission ask={ask} {...card} /> : null}
         {ask.kind === 'plan' ? <Plan ask={ask} actions={actions} {...card} /> : null}
         {ask.kind === 'question' ? <Questions ask={ask} {...card} /> : null}
+        {ask.kind === 'secret' ? <Secret ask={ask} {...card} /> : null}
         {answerable ? null : (
           <>
             <Text {...type.body} color={color.text}>{ask.what}</Text>

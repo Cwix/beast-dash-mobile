@@ -189,6 +189,10 @@ export interface PlanAsk extends AskBase {
 
 export interface SecretAsk extends AskBase {
   kind: 'secret';
+  sudo: boolean;
+  note: string | null;
+  command: string | null;
+  where: string | null;
 }
 
 export interface ProblemAsk extends AskBase {
@@ -368,6 +372,7 @@ export interface SecretCard {
   note?: string | null;
   command?: string | null;
   cwd?: string | null;
+  keep?: boolean;
   at: number;
   expiresAt?: number | null;
 }

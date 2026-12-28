@@ -4,9 +4,13 @@ import android.app.Activity
 import android.content.ContextWrapper
 import android.os.Build
 import android.provider.Settings
+import android.text.InputType
 import android.view.HapticFeedbackConstants
+import android.view.View
 import android.widget.EditText
 import com.margelo.nitro.renderer.AndroidHost
+import com.margelo.nitro.renderer.HybridViewSpec
+import com.margelo.nitro.renderer.NativeView
 
 class HybridBDChrome : HybridBDChromeSpec() {
   companion object : HybridBDChromeSpec.Companion {
@@ -37,6 +41,16 @@ class HybridBDChrome : HybridBDChromeSpec() {
       val activity = (AndroidHost.context as ContextWrapper).baseContext as? Activity ?: return
       val editor = activity.currentFocus as? EditText ?: return
       editor.setSelection(editor.length())
+    }
+
+    override fun setMasked(input: HybridViewSpec, masked: Boolean) {
+      val editor = (input as? NativeView)?.nativeState?.view as? EditText ?: return
+      val start = editor.selectionStart
+      val end = editor.selectionEnd
+      editor.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+      editor.inputType = InputType.TYPE_CLASS_TEXT or
+        if (masked) InputType.TYPE_TEXT_VARIATION_PASSWORD else InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+      if (start >= 0 && end >= 0) editor.setSelection(start, end)
     }
   }
 }

@@ -374,12 +374,13 @@ export function Tag({ word, color: fill }: { word: string; color: string }) {
 
 const fields = { card: { height: 48, corner: radius.field, padding: 14 }, connect: { height: 56, corner: radius.input, padding: space.lg }, search: { height: 48, corner: radius.input, padding: 14 } }
 
-export function Field({ variant = 'card', icon, placeholder, defaultValue, multiline, disabled, error, onTextChanged, onFocusChange, ref }: {
+export function Field({ variant = 'card', icon, placeholder, defaultValue, multiline, masked, disabled, error, onTextChanged, onFocusChange, ref }: {
   variant?: 'card' | 'connect' | 'search'
   icon?: IconName
   placeholder: string
   defaultValue?: string
   multiline?: boolean
+  masked?: boolean
   disabled?: boolean
   error?: string | null
   onTextChanged: (text: string) => void
@@ -391,6 +392,9 @@ export function Field({ variant = 'card', icon, placeholder, defaultValue, multi
   const keyboard = useKeyboardInset()
   const [focused, setFocused] = useState(false)
   useImperativeHandle(ref, () => input.current!, [])
+  useLayoutEffect(() => {
+    if (masked !== undefined) BDChrome.setMasked(input.current!, masked)
+  }, [masked])
   useEffect(() => {
     if (keyboard === 0) {
       setFocused(false)

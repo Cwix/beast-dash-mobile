@@ -1,4 +1,5 @@
 import { Android, iOS, type HybridObject } from 'nitro-core'
+import type { View } from 'nitro-ui-renderer/hybrids'
 import type { HapticKind } from './HapticKind'
 
 export * from '#nitro/BDChrome'
@@ -13,4 +14,5 @@ export declare class BDChrome extends HybridObject {
   static fontScale(): number
   static setSwipeBack(enabled: boolean): void
   static caretToEnd(): void
+  static setMasked(input: View, masked: boolean): void
 }

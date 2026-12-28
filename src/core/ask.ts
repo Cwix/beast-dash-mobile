@@ -123,6 +123,12 @@ export function askOf(request: PendingRequest): PendingAsk {
   return { kind: 'permission', rid, at, what, tool, input, reason: reason || null };
 }
 
+function whereOf(card: SecretCard): string | null {
+  if (card.kind === 'sudo') return card.cwd ? `Runs in ${card.cwd}` : null;
+  if (!card.file) return null;
+  return `Saved to ${card.file}${card.keep ? ', and kept so you are not asked again' : ''}`;
+}
+
 export function asksOf(
   session: string,
   pending: PendingRequest[],
@@ -135,6 +141,10 @@ export function asksOf(
       .filter(card => card.session === session)
       .map((card): PendingAsk => ({
         kind: 'secret',
+        sudo: card.kind === 'sudo',
+        note: card.note || null,
+        command: card.command ? commandOf('Bash', { command: card.command }) : null,
+        where: whereOf(card),
         rid: `s:${card.id}`,
         at: card.at,
         what: card.kind === 'sudo' ? 'Claude needs your sudo password' : `Claude needs ${card.name || 'a secret'}`,
@@ -168,7 +178,8 @@ export const answersReady = (questions: Question[], answers: Answers) =>
   questions.every(question => (answers[question.question] ?? '').trim() !== '');
 
 function problemWith(ask: PendingAsk, decision: Decision, answers: Answers | undefined, message: string): string | null {
-  if (ask.kind === 'secret' || ask.kind === 'problem') return 'Open it in the browser';
+  if (ask.kind === 'problem') return 'Open it in the browser';
+  if (ask.kind === 'secret') return decision === 'allow' && !message ? 'Type a value first' : null;
   if (message.length > ANSWER_MAX) return `The message is too long (${ANSWER_MAX} characters max)`;
   if (ask.kind !== 'question' || decision === 'deny') return null;
   if (!answersReady(ask.questions, answers ?? {})) return 'Answer every question first';
@@ -213,20 +224,20 @@ export function createAsks({ ports, write, link, onUnpaired }: AsksOptions): Ask
       if (now !== 'live') return { ok: false, reason: 'not-live', error: 'Still connecting, try again in a moment' };
       const shownFor = ports.now() - card.shownAt;
       if (shownFor >= 0 && shownFor < ASK_GAP_MS) return { ok: false, reason: 'refused', error: 'The request has just changed, read it first' };
-      const note = message?.trim() ?? '';
+      const note = (ask.kind === 'secret' ? message : message?.trim()) ?? '';
       const problem = problemWith(ask, decision, answers, note);
       if (problem) return { ok: false, reason: 'refused', error: problem };
 
       card.phase = 'answering';
       changed(session);
-      const outcome = await write('hl-answer', {
+      const outcome = ask.kind === 'secret' ? await write(`secret/${rid.slice(2)}/${decision === 'allow' ? 'answer' : 'decline'}`, decision === 'allow' ? { value: note } : {}) : await write('hl-answer', {
         session,
         rid,
         decision,
         ...(decision === 'allow' && ask.kind === 'question' ? { answers } : {}),
         ...(decision === 'deny' ? { message: note || DENIED[ask.kind as keyof typeof DENIED] } : {}),
       });
-      const already = outcome.kind === 'refused' && outcome.status === 409 && outcome.error === GONE;
+      const already = outcome.kind === 'refused' && (ask.kind === 'secret' ? outcome.status === 404 || outcome.status === 409 : outcome.status === 409 && outcome.error === GONE);
       card.phase = outcome.kind === 'ok' || already ? 'answered' : 'open';
       changed(session);
       if (outcome.kind === 'ok') return { ok: true };

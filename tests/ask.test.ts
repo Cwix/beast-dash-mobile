@@ -166,7 +166,45 @@ describe('what is sent', () => {
     expect(p.writes).toEqual([])
   })
 
-  it('never answers a secret or a problem', async () => {
+  const secrets = [
+    { id: 'abc', kind: 'secret', session: S, name: 'API_KEY', file: '/p/.env', note: 'for the shop', keep: true, at: T0 },
+    { id: 'def', kind: 'sudo', session: S, command: 'apt install jq', cwd: '/p', at: T0 + 1 },
+  ]
+  const asked = () => {
+    const p = phone()
+    p.asks.set(S, asksOf(S, [], secrets))
+    p.clock.now += ASK_GAP_MS
+    return p
+  }
+
+  it('shows what a secret is for and where it goes', () => {
+    expect(asksOf(S, [], secrets)).toEqual([
+      { kind: 'secret', rid: 's:abc', at: T0, what: 'Claude needs API_KEY', sudo: false, note: 'for the shop', command: null, where: 'Saved to /p/.env, and kept so you are not asked again' },
+      { kind: 'secret', rid: 's:def', at: T0 + 1, what: 'Claude needs your sudo password', sudo: true, note: null, command: 'apt install jq', where: 'Runs in /p' },
+    ])
+  })
+
+  it('sends a secret as it was typed to its own card, and a no without a value', async () => {
+    const p = asked()
+    p.answers.push(OK, OK)
+    expect(await p.asks.answer(S, 's:abc', 'allow', undefined, '')).toMatchObject({ ok: false, reason: 'refused', error: 'Type a value first' })
+    expect(await p.asks.answer(S, 's:abc', 'allow', undefined, ` ${'x'.repeat(ANSWER_MAX + 1)} `)).toEqual({ ok: true })
+    expect(await p.asks.answer(S, 's:def', 'deny')).toEqual({ ok: true })
+    expect(p.writes).toEqual([
+      { path: 'secret/abc/answer', body: { value: ` ${'x'.repeat(ANSWER_MAX + 1)} ` } },
+      { path: 'secret/def/decline', body: {} },
+    ])
+  })
+
+  it('closes a secret answered elsewhere and keeps one that failed open', async () => {
+    const p = asked()
+    p.answers.push(refused(404, 'this request is no longer open'), refused(400, 'the value must be one line'), OK)
+    expect(await p.asks.answer(S, 's:abc', 'allow', undefined, 'v')).toMatchObject({ ok: false, reason: 'already-answered' })
+    expect(await p.asks.answer(S, 's:def', 'allow', undefined, 'v')).toMatchObject({ ok: false, reason: 'refused', error: 'the value must be one line' })
+    expect(await p.asks.answer(S, 's:def', 'allow', undefined, 'v')).toEqual({ ok: true })
+  })
+
+  it('never answers a problem', async () => {
     const p = phone()
     p.asks.set(S, asksOf(
       S, [],
@@ -174,7 +212,7 @@ describe('what is sent', () => {
       [{ id: '1', kind: 'login', session: S, text: 'Log in again', at: T0 }],
     ))
     p.clock.now += ASK_GAP_MS
-    for (const rid of ['s:1', 'p:1']) expect(await p.asks.answer(S, rid, 'allow')).toMatchObject({ ok: false, reason: 'refused' })
+    expect(await p.asks.answer(S, 'p:1', 'allow')).toMatchObject({ ok: false, reason: 'refused' })
     expect(await p.asks.answer(S, 's:2', 'allow')).toMatchObject({ ok: false, reason: 'gone' })
     expect(p.writes).toEqual([])
   })

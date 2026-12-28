@@ -14,6 +14,8 @@ class Recognizer {
 }
 
 const haptic = mock((_: string) => {})
+const setMasked = mock((_input: unknown, _masked: boolean) => {})
+const setText = mock((_: string) => {})
 
 mock.module('nitro-ui-core', () => ({ Platform: { OS: 'ios' } }))
 mock.module('nitro-ui-glass', () => ({ isLiquidGlassSupported: false, LiquidGlassContainerView: 'View', LiquidGlassView: 'View' }))
@@ -21,7 +23,7 @@ mock.module('nitro-links', () => ({ Linking: {} }))
 mock.module('app-bdtext', () => ({ RichText: 'RichText' }))
 mock.module('app-bdchrome', () => ({
   Accessible: 'Accessible', Spinner: 'Spinner',
-  BDChrome: { osVersion: () => 26, fontScale: () => 1, reduceMotion: () => false, reduceTransparency: () => false, haptic },
+  BDChrome: { osVersion: () => 26, fontScale: () => 1, reduceMotion: () => false, reduceTransparency: () => false, haptic, setMasked },
 }))
 mock.module('nitro-ui-renderer/hybrids', () => ({ ImageLoader: class {} }))
 mock.module('nitro-ui-renderer', () => ({
@@ -52,7 +54,7 @@ const reconciler = createReconciler({
   removeChild: drop, removeChildFromContainer: drop,
   clearContainer: (root: Node) => { root.children = [] },
   commitUpdate: (node: Node, _type: string, _before: unknown, props: Node['props']) => { node.props = props },
-  finalizeInitialChildren: () => false, getRootHostContext: () => ({}), getChildHostContext: (parent: unknown) => parent, getPublicInstance: (node: Node) => node,
+  finalizeInitialChildren: () => false, getRootHostContext: () => ({}), getChildHostContext: (parent: unknown) => parent, getPublicInstance: (node: Node) => ({ ...node, setText }),
   prepareForCommit: () => null, resetAfterCommit: nothing, detachDeletedInstance: nothing, preparePortalMount: nothing,
   scheduleTimeout: setTimeout, cancelTimeout: clearTimeout, scheduleMicrotask: queueMicrotask,
   setCurrentUpdatePriority: nothing, getCurrentUpdatePriority: () => 32, resolveUpdatePriority: () => 32,
@@ -68,6 +70,8 @@ const open: (() => void)[] = []
 afterEach(() => {
   for (const close of open.splice(0)) close()
   haptic.mockClear()
+  setMasked.mockClear()
+  setText.mockClear()
 })
 
 function screen() {
@@ -123,7 +127,7 @@ function phone(...requests: PendingRequest[]) {
   const put = (...pending: PendingRequest[]) => {
     const cards = asksOf(S, pending)
     core.set(S, cards)
-    draw(cards[0]!)
+    if (cards[0]) draw(cards[0])
     return cards[0]!
   }
   return { ...view, writes, answers, net, core, draw, put, first: put(...requests) }
@@ -275,4 +279,26 @@ test('a permission warns once, also when its row is drawn again', async () => {
   p.draw(p.first)
   await wait()
   expect(haptic.mock.calls).toEqual([['warning']])
+})
+
+test('a secret is typed hidden in the app and leaves the draft empty', async () => {
+  const p = phone()
+  const cards = asksOf(S, [], [{ id: 'abc', kind: 'secret', session: S, name: 'API_KEY', file: '/p/.env', note: 'for the shop', at: Date.now() }])
+  p.core.set(S, cards)
+  p.draw(cards[0]!)
+  expect(p.buttons()).toEqual(['Show', 'Save', 'Decline'])
+  expect(p.says('for the shop')).toBe(true)
+  expect(setMasked.mock.lastCall?.[1]).toBe(true)
+  await gap()
+  p.tap('Save')
+  p.type('Value', 'k-123')
+  p.draw(cards[0]!)
+  p.tap('Show')
+  p.draw(cards[0]!)
+  expect(setMasked.mock.lastCall?.[1]).toBe(false)
+  p.tap('Save')
+  await wait()
+  expect(p.writes).toEqual([{ value: 'k-123' }])
+  expect(setText.mock.calls).toEqual([['']])
+  expect(p.core.draft(S, 's:abc')).toEqual({ picks: [], note: '' })
 })

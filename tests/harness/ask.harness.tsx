@@ -36,7 +36,10 @@ const pending: PendingRequest[] = [
 ]
 const cards = asksOf(
   S, pending,
-  [{ id: '1', kind: 'sudo', session: S, at: AT + 5 }],
+  [
+    { id: '1', kind: 'sudo', session: S, command: 'apt install jq', cwd: '/home/me/shop', at: AT + 5 },
+    { id: '2', kind: 'secret', session: S, name: 'MAIL_PASSWORD', file: '/home/me/shop/.env', note: 'Test mailbox for the order emails', keep: true, at: AT + 5 },
+  ],
   [{ id: '1', kind: 'login', session: S, text: 'Log in again', at: AT + 6 }],
 )
 

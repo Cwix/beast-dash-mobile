@@ -1,4 +1,5 @@
 internal import NitroModules
+internal import NitroUIRenderer
 internal import UIKit
 
 final class HybridBDChrome: HybridBDChromeSpec {
@@ -41,6 +42,16 @@ final class HybridBDChrome: HybridBDChromeSpec {
     let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
     guard let input = focusedInput(in: windows) else { return }
     input.selectedTextRange = input.textRange(from: input.endOfDocument, to: input.endOfDocument)
+  }
+
+  static func setMasked(input: any HybridViewSpec, masked: Bool) throws {
+    guard let field = input.view as? UITextField else { return }
+    field.autocapitalizationType = .none
+    field.autocorrectionType = .no
+    field.spellCheckingType = .no
+    field.smartQuotesType = .no
+    field.smartDashesType = .no
+    field.isSecureTextEntry = masked
   }
 
   private static func focusedInput(in views: [UIView]) -> UITextInput? {
