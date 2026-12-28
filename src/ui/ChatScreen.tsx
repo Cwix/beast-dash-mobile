@@ -7,6 +7,7 @@ import type { Attachments } from '../core/attachments'
 import type { Chat, Connection, Ports, Server } from '../core/contract'
 import { DEMO_SERVER } from '../core/demo'
 import type { Dictation } from '../core/dictation'
+import { runsOn } from '../core/model'
 import { dashboardUrl } from '../core/newchat'
 import type { Outbox, WriteResult } from '../core/outbox'
 import { pictureLoader } from '../core/pictures'
@@ -377,6 +378,7 @@ export function ChatScreen({ name, ports, server, connection, plans, chat, api, 
           <TitleCapsule
             title={title}
             project={projects.find((one) => one.id === session?.project)}
+            runs={runsOn(session)}
             link={state.link}
             savedAt={state.savedAt}
             removed={removed}

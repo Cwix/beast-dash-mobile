@@ -1,5 +1,6 @@
 import type {
   Answers,
+  CodexModel,
   DashState,
   Decision,
   FileContent,
@@ -55,6 +56,7 @@ export interface Api {
   answer(session: string, since: number, choice: Decision): Promise<Reply<WriteReply>>;
   chatNew(request: NewChatRequest): Promise<Reply<NewChatReply>>;
   sideOpen(session: string): Promise<Reply<SideReply>>;
+  codexModels(account: string): Promise<Reply<{ models: CodexModel[] }>>;
   plans(): Promise<Reply<{ plans: PlanSummary[] }>>;
   plan(id: string): Promise<Reply<PlanDetail>>;
   planAnswer(id: string, q: string, text: string): Promise<Reply<WriteReply>>;
@@ -145,6 +147,7 @@ export function createApi(ports: Pick<Ports, 'http' | 'after'>, server: Pick<Ser
     answer: (session, since, choice) => post('answer', { session, since, choice }),
     chatNew: request => post('chat-new', request, NEW_CHAT_MS),
     sideOpen: session => post('side-open', { session }, NEW_CHAT_MS),
+    codexModels: account => post('codex-models', { account }, NEW_CHAT_MS),
     plans: () => get('plans'),
     plan: id => get(`plan/${id.split('/').map(encodeURIComponent).join('/')}`),
     planAnswer: (id, q, text) => post('plan-answer', { id, q, text }),

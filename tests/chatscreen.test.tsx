@@ -557,6 +557,16 @@ test('recording takes the place of the text field and closes the keyboard', asyn
   expect(view.nodes().some(node => node.type === 'TextInput')).toBe(true)
 })
 
+test('a live title says the model and effort, and any other link says its own state', () => {
+  const capsule = (link: ComponentProps<typeof TitleCapsule>['link']) => mount(<TitleCapsule title="Fix the form" project={null} runs="Opus 5.6 · high" link={link} savedAt={null} />)
+  const live = capsule('live')
+  expect(live.says('Opus 5.6 · high')).toBe(true)
+  expect(live.named('Fix the form, Opus 5.6 · high, Live')).toBeDefined()
+  const offline = capsule('offline')
+  expect(offline.says('Opus 5.6 · high')).toBe(false)
+  expect(offline.says('Offline')).toBe(true)
+})
+
 test('a narrow title leaves the project name out and keeps the link state', () => {
   const names = () => {
     const view = mount(<TitleCapsule title="Fix the form" project={{ name: 'atlas-shop' } as ComponentProps<typeof TitleCapsule>['project']} link="live" savedAt={null} />)

@@ -215,12 +215,17 @@ export function createNewChat({ kv, api, link, keep, onUnpaired }: NewChatDeps):
   };
 }
 
-export async function renameChat(write: Write, link: Link, session: string, label: string): Promise<WriteResult> {
+export async function menuWrite(write: Write, link: Link, path: string, body: Record<string, unknown>): Promise<WriteResult> {
   if (link !== 'live') return { ok: false, reason: 'offline', error: NOT_LIVE };
-  const outcome = await write('claude-label', { session, label: label.trim().slice(0, MAX_LABEL) });
+  const outcome = await write(path, body);
   if (outcome.kind === 'ok') return { ok: true };
   return { ok: false, reason: outcome.kind, error: outcome.error };
 }
+
+export const renameChat = (write: Write, link: Link, session: string, label: string): Promise<WriteResult> =>
+  menuWrite(write, link, 'claude-label', { session, label: label.trim().slice(0, MAX_LABEL) });
+
+export const killChat = (write: Write, link: Link, session: string): Promise<WriteResult> => menuWrite(write, link, 'stop', { session });
 
 export function lastAnswer(turns: Turn[]): string | null {
   for (let i = turns.length - 1; i >= 0; i--) {

@@ -700,6 +700,13 @@ export function createDemo(base: DemoBase): Demo {
         update(room, { label });
         return [200, { ok: true, label }];
       }),
+    'claude-model': body =>
+      inChat(body, room => {
+        const { model, effort } = body;
+        if (typeof model === 'string') update(room, { model: model === 'default' ? MODEL : `claude-${model}-5` });
+        if (typeof effort === 'string') update(room, { effort });
+        return [200, { ok: true }];
+      }),
     'paste-image': (_, query, size) => {
       const name = (query.get('name') || `paste.${query.get('ext') || 'png'}`).replace(/[^A-Za-z0-9._-]+/g, '-');
       return [200, { ok: true, path: `${HOME}/Downloads/${name}`, size }];

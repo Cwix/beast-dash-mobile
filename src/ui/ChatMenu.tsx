@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { BDChrome } from 'app-bdchrome'
 import { RichText } from 'app-bdtext'
 import { ScrollView, ScrollViewContent, Text, View } from 'nitro-ui-renderer'
+import type { Api } from '../core/api'
 import type { Link, Project, Server, Session, Turn } from '../core/contract'
-import { dashboardUrl, lastAnswer, renameChat } from '../core/newchat'
-import type { Write } from '../core/outbox'
+import { codexChoices, currentChoice, modelName, MODELS, switchModel, type ModelChoice } from '../core/model'
+import { dashboardUrl, killChat, lastAnswer, renameChat } from '../core/newchat'
+import type { Write, WriteResult } from '../core/outbox'
 import type { Report } from '../core/report'
 import { chatName } from './Chats'
 import { Avatar, Field, Group, GroupRow, LinkState, PillButton } from './kit'
@@ -12,7 +14,7 @@ import { ReportAnswer } from './ReportAnswer'
 import { openLink } from './rows/actions'
 import { color, space, type } from './theme'
 
-export function ChatMenu({ server, session, projects = [], turns, link, savedAt = null, write, copy, report, demo, onClose, onSide }: {
+export function ChatMenu({ server, session, projects = [], turns, link, savedAt = null, write, copy, report, demo, codex = false, api, working = false, onClose, onKilled, onSide }: {
   server: Server
   session: Session
   projects?: Project[]
@@ -23,17 +25,27 @@ export function ChatMenu({ server, session, projects = [], turns, link, savedAt 
   copy: (text: string) => void
   report: (report: Report) => Promise<void>
   demo: boolean
+  codex?: boolean
+  api: () => Pick<Api, 'codexModels'>
+  working?: boolean
   onClose: () => void
+  onKilled: () => void
   onSide?: () => void
 }) {
   const current = session.claude?.label ?? ''
   const label = useRef(current)
   const [renaming, setRenaming] = useState(false)
   const [reporting, setReporting] = useState<string | null>(null)
+  const [picking, setPicking] = useState<'model' | 'effort' | null>(null)
+  const [killing, setKilling] = useState(false)
+  const [codexModels, setCodexModels] = useState<ModelChoice[] | null>(null)
   const [busy, setBusy] = useState(false)
   const [copied, setCopied] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const answer = lastAnswer(turns)
+  const { model, effort, account, mode } = session.claude ?? {}
+  const choices = codex ? codexModels : MODELS
+  const chosen = currentChoice(model, choices ?? [])
   const project = projects.find((p) => p.id === session.project)
   const { title } = chatName(session, projects)
   const dot = <Text {...type.caption} color={color.muted} numberOfLines={1} iosRenderer="core-text">·</Text>
@@ -44,23 +56,42 @@ export function ChatMenu({ server, session, projects = [], turns, link, savedAt 
     return () => clearTimeout(timer)
   }, [copied])
 
-  const save = () => {
+  useEffect(() => {
+    if (!codex || !account || !picking || codexModels) return
+    let left = false
+    void api().codexModels(account).then((reply) => {
+      if (left) return
+      if (reply.ok) setCodexModels(codexChoices(reply.data.models))
+      else setError(reply.error)
+    })
+    return () => {
+      left = true
+    }
+  }, [codex, account, picking, codexModels])
+
+  const run = (work: () => Promise<WriteResult>, done: () => void) => {
     if (busy) return
     setBusy(true)
     setError(null)
-    renameChat(write, link, session.name, label.current).then((result) => {
+    void work().then((result) => {
       setBusy(false)
       if (result.ok) {
         BDChrome.haptic('success')
-        onClose()
+        done()
       } else setError(result.error)
     })
   }
+  const save = () => run(() => renameChat(write, link, session.name, label.current), onClose)
+  const kill = () => run(() => killChat(write, link, session.name), onKilled)
+  const change = (to: { model: string } | { effort: string }) => run(() => switchModel(write, link, session.name, to), () => setPicking(null))
+  const pick = (what: 'model' | 'effort') => (mode === 'chat' ? () => setPicking(what) : undefined)
 
   const cancel = () => {
     label.current = current
     setError(null)
     setRenaming(false)
+    setPicking(null)
+    setKilling(false)
   }
 
   return (
@@ -110,29 +141,69 @@ export function ChatMenu({ server, session, projects = [], turns, link, savedAt 
                 </View>
               </View>
             </View>
+          ) : picking ? (
+            <View layout={{ gap: space.md }}>
+              <Text {...type.callout} color={color.muted} layout={{ paddingHorizontal: space.sm }}>
+                {`A new ${picking} counts from the next message. The conversation stays.`}
+              </Text>
+              {choices === null && error === null && <Text {...type.sub} color={color.dim} layout={{ paddingHorizontal: space.sm }}>Loading…</Text>}
+              <Group>
+                {picking === 'model'
+                  ? choices?.map((one) => (
+                      <GroupRow key={one.id} label={one.name} value={one.about} selected={one === chosen} disabled={busy} onPress={() => (one === chosen ? cancel() : change({ model: one.id }))} />
+                    ))
+                  : (chosen?.efforts ?? choices?.[0]?.efforts)?.map((level) => (
+                      <GroupRow key={level} label={level} selected={level === effort} disabled={busy} onPress={() => (level === effort ? cancel() : change({ effort: level }))} />
+                    ))}
+              </Group>
+              {error !== null && <Text {...type.sub} color={color.red} layout={{ paddingHorizontal: space.sm }}>{error}</Text>}
+              <PillButton title="Cancel" kind="secondary" disabled={busy} onPress={cancel} />
+            </View>
+          ) : killing ? (
+            <View layout={{ gap: space.md }}>
+              <Text {...type.callout} color={color.text} layout={{ paddingHorizontal: space.sm }}>
+                {`Kill this session? ${working ? 'It is in the middle of a turn, and that work stops here.' : 'Its process stops.'} The conversation stays in the history on the server.`}
+              </Text>
+              {error !== null && <Text {...type.sub} color={color.red} layout={{ paddingHorizontal: space.sm }}>{error}</Text>}
+              <PillButton title="Cancel" kind="secondary" disabled={busy} onPress={cancel} />
+              <PillButton title="Kill session" kind="danger" busy={busy && 'Stopping…'} onPress={kill} />
+            </View>
           ) : (
-            <Group>
-              {onSide && <GroupRow label="Side chat" icon="side-chat" chevron onPress={onSide} />}
-              <GroupRow label="Rename" icon="pencil" chevron onPress={() => setRenaming(true)} />
-              <GroupRow
-                label="Copy last answer"
-                icon="copy"
-                value={copied ? 'Copied' : undefined}
-                disabled={answer === null}
-                onPress={() => {
-                  if (answer === null) return
-                  copy(answer)
-                  BDChrome.haptic('light')
-                  setCopied(true)
-                }}
-              />
-              <GroupRow label="Report last answer" icon="alert" chevron disabled={answer === null} onPress={() => setReporting(answer)} />
-              {!demo && <GroupRow label="Open in browser" icon="ext" onPress={() => openLink(dashboardUrl(server, session.name))} />}
-            </Group>
+            <View layout={{ gap: space.md }}>
+              {session.claude && (
+                <Group>
+                  <GroupRow label="Model" icon="chip" value={modelName(model) ?? 'Default'} chevron={mode === 'chat'} onPress={pick('model')} />
+                  <GroupRow label="Effort" icon="brain" value={effort ?? 'Default'} chevron={mode === 'chat'} onPress={pick('effort')} />
+                </Group>
+              )}
+              <Group>
+                {onSide && <GroupRow label="Side chat" icon="side-chat" chevron onPress={onSide} />}
+                <GroupRow label="Rename" icon="pencil" chevron onPress={() => setRenaming(true)} />
+                <GroupRow
+                  label="Copy last answer"
+                  icon="copy"
+                  value={copied ? 'Copied' : undefined}
+                  disabled={answer === null}
+                  onPress={() => {
+                    if (answer === null) return
+                    copy(answer)
+                    BDChrome.haptic('light')
+                    setCopied(true)
+                  }}
+                />
+                <GroupRow label="Report last answer" icon="alert" chevron disabled={answer === null} onPress={() => setReporting(answer)} />
+                {!demo && <GroupRow label="Open in browser" icon="ext" onPress={() => openLink(dashboardUrl(server, session.name))} />}
+              </Group>
+              <Group>
+                <GroupRow label="Kill session" icon="power" danger onPress={() => setKilling(true)} />
+              </Group>
+            </View>
           )}
-          <View layout={{ marginTop: space.md }}>
-            <PillButton title="Close" kind="secondary" onPress={onClose} />
-          </View>
+          {!picking && !killing && (
+            <View layout={{ marginTop: space.md }}>
+              <PillButton title="Close" kind="secondary" onPress={onClose} />
+            </View>
+          )}
         </ScrollViewContent>
       </ScrollView>
     </View>

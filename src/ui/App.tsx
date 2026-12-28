@@ -16,6 +16,7 @@ import { createDictation, type Dictation, type Recorder } from '../core/dictatio
 import { filePath, rootsKey, type FileTarget } from '../core/files'
 import { createIcons, NO_ICONS, type IconRenderer, type Icons } from '../core/icons'
 import { createPairLinks,moveSecrets, type PairLinks, type PendingLink } from '../core/link'
+import { isCodex } from '../core/model'
 import { createNewChat, disconnect, trackedKv } from '../core/newchat'
 import { createOutbox, createWrite, type Write } from '../core/outbox'
 import { isPicture, isVideo, pictureLoader, pictureUrl, videoSource } from '../core/pictures'
@@ -294,7 +295,7 @@ function MenuRoute({ store, server, device, onLeaveDemo, name }: Screen & { name
   const link = useSyncExternalStore(store.connection.subscribe, store.connection.link)
   const savedAt = useSyncExternalStore(store.connection.subscribe, store.connection.savedAt)
   const { chat } = store.chatOf(name, server)
-  const { turns } = useSyncExternalStore(chat.subscribe, chat.state)
+  const { turns, working } = useSyncExternalStore(chat.subscribe, chat.state)
   const inset = useKeyboardInset()
   const session = sessions.find((s) => s.name === name) ?? { name }
   return (
@@ -310,7 +311,13 @@ function MenuRoute({ store, server, device, onLeaveDemo, name }: Screen & { name
         copy={device.copy}
         report={device.report}
         demo={!!onLeaveDemo}
+        codex={isCodex(state, session)}
+        api={store.api}
+        working={working}
         onClose={navigation.goBack}
+        onKilled={() => {
+          if (navigation.isFocused()) navigation.pop(2)
+        }}
         onSide={store.sides.allowed(name) ? () => navigation.replace('Side', { name }) : undefined}
       />
     </View>
@@ -648,7 +655,7 @@ function Root({ device, links, navigation, onDisconnected, onDemo, onLeaveDemo }
             <Stack.Screen name="Chat">
               {({ route }) => <ChatRoute key={route.params.name} {...screen} name={route.params.name} />}
             </Stack.Screen>
-            <Stack.Screen name="Menu" options={{ presentation: 'modal', sheetAllowedDetents: [0.5, 1], sheetGrabberVisible: true, sheetCornerRadius: radius.sheet }}>
+            <Stack.Screen name="Menu" options={{ presentation: 'modal', sheetAllowedDetents: [0.8, 1], sheetGrabberVisible: true, sheetCornerRadius: radius.sheet }}>
               {({ route }) => <MenuRoute {...screen} name={route.params.name} />}
             </Stack.Screen>
             <Stack.Screen name="Side" options={{ presentation: 'modal', sheetAllowedDetents: [0.6, 1], sheetGrabberVisible: true, sheetCornerRadius: radius.sheet }}>

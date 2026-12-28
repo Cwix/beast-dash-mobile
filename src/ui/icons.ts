@@ -7,11 +7,13 @@ import arrowUp from '../assets/icons/arrow-up.svg'
 import back from '../assets/icons/back.svg'
 import bellOff from '../assets/icons/bell-off.svg'
 import bell from '../assets/icons/bell.svg'
+import brain from '../assets/icons/brain.svg'
 import camera from '../assets/icons/camera.svg'
 import chat from '../assets/icons/chat.svg'
 import check from '../assets/icons/check.svg'
 import chevronDown from '../assets/icons/chevron-down.svg'
 import chevronRight from '../assets/icons/chevron-right.svg'
+import chip from '../assets/icons/chip.svg'
 import clip from '../assets/icons/clip.svg'
 import clock from '../assets/icons/clock.svg'
 import copy from '../assets/icons/copy.svg'
@@ -85,6 +87,8 @@ export const icons = {
   lock,
   folder,
   gauge,
+  chip,
+  brain,
   'side-chat': sideChat,
 }
 

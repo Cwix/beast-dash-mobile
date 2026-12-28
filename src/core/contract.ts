@@ -1118,6 +1118,13 @@ export interface PlanDetail extends PlanSummary {
   sections: { heading: string; text: string }[];
 }
 
+export interface CodexModel {
+  id: string;
+  name: string;
+  isDefault: boolean;
+  efforts: string[];
+}
+
 export interface SideReply {
   ok: boolean;
   name: string;

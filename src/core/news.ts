@@ -8,6 +8,14 @@ export interface Release {
 
 export const RELEASES: [Release, ...Release[]] = [
   {
+    build: 26122807,
+    date: '28 December 2026',
+    items: [
+      { title: 'Model and effort', text: 'The top of a chat shows which model and effort it runs on. Change both in the menu of the chat.' },
+      { title: 'Kill session', text: 'The menu of a chat can end it. The conversation stays in the history on the server.' },
+    ],
+  },
+  {
     build: 26122806,
     date: '28 December 2026',
     items: [

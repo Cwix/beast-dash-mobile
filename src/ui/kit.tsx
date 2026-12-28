@@ -249,7 +249,7 @@ const NAME_LENGTH = 18
 const SHORTEST_NAME = 4
 const LIVE_EMS = 4.2
 
-export function TitleCapsule({ title, project, link, savedAt, removed = false, onPress }: { title: string; project: Project | null | undefined; link: Link; savedAt: number | null; removed?: boolean; onPress?: () => void }) {
+export function TitleCapsule({ title, project, runs = null, link, savedAt, removed = false, onPress }: { title: string; project: Project | null | undefined; runs?: string | null; link: Link; savedAt: number | null; removed?: boolean; onPress?: () => void }) {
   const { words, spoken, blocked, dot } = removed ? { words: 'Removed', spoken: 'Removed', blocked: false, dot: color.dim } : linkLook(link, savedAt)
   const live = link === 'live' && !removed
   const scale = textScale()
@@ -258,7 +258,7 @@ export function TitleCapsule({ title, project, link, savedAt, removed = false, o
   const room = size ? Math.floor((size.width - LIVE_EMS * em) / (em * MONO_ADVANCE)) : NAME_LENGTH
   const most = Math.min(NAME_LENGTH, room)
   const name = room < SHORTEST_NAME ? undefined : project && project.name.length > most ? `${project.name.slice(0, most - 1)}…` : project?.name
-  const label = [onPress ? 'Menu' : null, title, project?.name, spoken].filter(Boolean).join(', ')
+  const label = [onPress ? 'Menu' : null, title, project?.name, runs, spoken].filter(Boolean).join(', ')
   return (
     <Accessible label={label} role={onPress ? 'button' : 'text'} ripple={onPress ? color.ripple : undefined} style={{ cornerRadius: cornerOf('capsule') }} layout={{ flex: 1 }}>
       <Float shape="capsule" onPress={onPress} layout={{ gap: 10, paddingLeft: space.sm, paddingRight: space.md }}>
@@ -266,14 +266,14 @@ export function TitleCapsule({ title, project, link, savedAt, removed = false, o
         <View ref={ref} layout={{ flex: 1 }}>
           <Text {...type.capsule} color={color.text} numberOfLines={1} iosRenderer="core-text">{title}</Text>
           <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 5, height: type.capsuleSub.lineHeight * scale, overflow: 'hidden' }}>
-            {live && name ? (
+            {live && name && !runs ? (
               <>
                 <RichText runs={[{ text: name, code: true }]} size={type.capsuleSub.fontSize} lineHeight={type.capsuleSub.lineHeight} color={color.muted} isUserInteractionEnabled={false} />
                 <Text {...type.capsuleSub} color={color.muted} numberOfLines={1} iosRenderer="core-text">·</Text>
               </>
             ) : null}
             <LinkDot link={link} tint={dot} size={6} />
-            <Text {...type.capsuleSub} color={blocked ? color.red : color.muted} numberOfLines={1} iosRenderer="core-text" layout={{ flexShrink: 1 }}>{words}</Text>
+            <Text {...type.capsuleSub} color={blocked ? color.red : color.muted} numberOfLines={1} iosRenderer="core-text" layout={{ flexShrink: 1 }}>{live && runs ? runs.replace(/medium$/, 'med') : words}</Text>
           </View>
         </View>
         {onPress && <Icon name="chevron-down" size={14} color={color.dim} />}

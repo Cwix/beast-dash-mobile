@@ -405,6 +405,17 @@ describe('measurements, plans and side chats', () => {
     expect(dataOf(await api.plan(RUNNING)).waiting).toEqual([]);
   });
 
+  test('a chat changes its model and effort, and a killed one leaves the list', async () => {
+    const { demo, api } = world();
+    const write = createWrite(demo.ports, DEMO_SERVER);
+    const chat = async () => (await stateOf(api)).runtime.sessions.find(one => one.name === IDLE)?.claude;
+    expect(await write('claude-model', { session: IDLE, model: 'opus' })).toMatchObject({ kind: 'ok' });
+    expect(await write('claude-model', { session: IDLE, effort: 'high' })).toMatchObject({ kind: 'ok' });
+    expect(await chat()).toMatchObject({ model: 'claude-opus-5', effort: 'high' });
+    expect(await write('stop', { session: IDLE })).toMatchObject({ kind: 'ok' });
+    expect(await chat()).toBeUndefined();
+  });
+
   test('a side chat answers, stays out of the list and ends', async () => {
     const { demo, api, advance } = world();
     const before = (await stateOf(api)).runtime.sessions.length;
