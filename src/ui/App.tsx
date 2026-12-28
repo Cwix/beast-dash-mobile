@@ -64,12 +64,14 @@ export type Device = {
   media: Recorder & Pickers
   icons?: IconRenderer<Image>
   viewer?: Viewer
+  scan?: () => Promise<string | undefined>
   copy: (text: string) => void
   push: PushController
   usePush: (screen: PushScreen) => void
 }
 
-const phone: Device = { ports, media: new BDMedia(), icons: iconRenderer(), viewer, copy: copyText, push, usePush }
+const media = new BDMedia()
+const phone: Device = { ports, media, icons: iconRenderer(), viewer, scan: () => media.scanCode(), copy: copyText, push, usePush }
 
 const pushOff: PushStatus = { state: 'off', message: '' }
 const demoPush: PushController = {
@@ -557,6 +559,8 @@ function Root({ device, links, navigation, onDisconnected, onDemo, onLeaveDemo }
         unpaired={server !== null}
         known={server?.url}
         link={pairLink}
+        scan={device.scan}
+        onScanned={links.receive}
         onBusy={links.setBusy}
         onEdit={links.edited}
         onRetry={store.connection.retry}

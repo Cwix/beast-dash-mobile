@@ -92,7 +92,7 @@ const linkTo = (address: string, code = 'ABCD-2345') => `beastdash://pair?addres
 const DRAFT = JSON.stringify({ draft: 'half a message', entries: [], receipts: [], pulls: [] })
 const off: PushStatus = { state: 'off', message: '' }
 
-async function start(saved: Server | null, initialURLs: string[] = [], { apiMin = 1, events, locked = false }: { apiMin?: number; events?: string; locked?: boolean } = {}) {
+async function start(saved: Server | null, initialURLs: string[] = [], { apiMin = 1, events, locked = false, scan }: { apiMin?: number; events?: string; locked?: boolean; scan?: Device['scan'] } = {}) {
   const box = { saved, locked }
   const kv = new Map<string, string>([['outbox.work', DRAFT], ['kv.keys', JSON.stringify(['outbox.work'])]])
   const requests: HttpRequest[] = []
@@ -143,6 +143,7 @@ async function start(saved: Server | null, initialURLs: string[] = [], { apiMin 
   const device = {
     ports,
     media,
+    scan,
     copy: () => {},
     push: {
       start: () => () => {}, setReady: () => {}, showChat: () => {}, enable: async () => off, disable: async () => off, status: () => off, subscribe: () => () => {},
@@ -336,6 +337,36 @@ describe('a phone that is not paired', () => {
     expect(p.reads(NEW)).toBe(false)
     await p.link(linkTo(NEW))
     expect(p.fields()).toEqual([NEW, 'ABCD-2345'])
+    expect(p.requests).toEqual([])
+  })
+
+  test('the QR code of the dashboard fills the fields, sends nothing by itself, and one tap connects', async () => {
+    const p = await start(null, [], { scan: async () => linkTo(NEW) })
+    await p.tap('Scan QR code')
+    expect(p.fields()).toEqual([NEW, 'ABCD-2345'])
+    expect(p.reads(NEW)).toBe(true)
+    expect(p.requests).toEqual([])
+    await gap()
+    await p.tap('Connect')
+    expect(p.pairs()).toEqual([{ url: `${NEW}/api/pair`, code: 'ABCD-2345' }])
+    expect(p.box.saved?.url).toBe(NEW)
+  })
+
+  test('another QR code, a closed scanner and a refused camera keep what was typed', async () => {
+    let scan = async (): Promise<string | undefined> => 'https://example.com'
+    const p = await start(null, [], { scan: () => scan() })
+    await p.type('Address', 'typed.ts.net')
+    await p.type('Pairing code', 'typed')
+    await p.tap('Scan QR code')
+    expect(p.says('This is not the QR code for connecting a phone. Open Connect a phone on the dashboard and scan the code there.')).toBe(true)
+    scan = async () => undefined
+    await p.tap('Scan QR code')
+    expect(p.says('This is not the QR code for connecting a phone. Open Connect a phone on the dashboard and scan the code there.')).toBe(false)
+    scan = () => Promise.reject(new Error('Camera not allowed'))
+    await p.tap('Scan QR code')
+    expect(p.says('The camera could not be opened. Allow it for Beast Dash in the settings of the phone, or enter the address and the code.')).toBe(true)
+    expect(p.off('Scan QR code')).toBe(false)
+    expect(p.off('Connect')).toBe(false)
     expect(p.requests).toEqual([])
   })
 

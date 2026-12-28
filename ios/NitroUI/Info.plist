@@ -22,7 +22,7 @@
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSCameraUsageDescription</key>
-	<string>Take a photo to attach it to a chat.</string>
+	<string>Take a photo to attach it to a chat, or scan the QR code of your dashboard.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Save an image from a chat to your photos.</string>
 	<key>NSMicrophoneUsageDescription</key>

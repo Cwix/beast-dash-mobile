@@ -46,6 +46,8 @@ class HybridBDMedia : HybridBDMediaSpec() {
     MediaFiles.keepAll(ActivityResults.launch(ActivityResultContracts.OpenMultipleDocuments(), arrayOf("*/*")))
   }
 
+  override fun scanCode(): Promise<String?> = Promise.async { CodeScanner.scan() }
+
   override fun upload(
     id: String,
     uri: String,

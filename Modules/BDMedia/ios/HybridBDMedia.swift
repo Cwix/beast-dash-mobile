@@ -17,6 +17,10 @@ final class HybridBDMedia: HybridBDMediaSpec {
     return .async { try await MediaPickers.documents() }
   }
 
+  func scanCode() throws -> any Promise<String?> {
+    return .async { try await CodeScanner.scan() }
+  }
+
   func upload(
     id: String, uri: String, url: String, headers: Dictionary<String, String>,
     onProgress: any Callback<(Double, Double), Void>

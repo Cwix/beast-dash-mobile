@@ -70,7 +70,7 @@ enum MediaPickers {
     }
   }
 
-  private static func presenter() throws -> UIViewController {
+  static func presenter() throws -> UIViewController {
     let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
     var top = window?.rootViewController
     while let presented = top?.presentedViewController, !presented.isBeingDismissed { top = presented }

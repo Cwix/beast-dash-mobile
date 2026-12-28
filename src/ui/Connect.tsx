@@ -1,14 +1,16 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Accessible } from 'app-bdchrome'
 import { RichText } from 'app-bdtext'
 import { Platform } from 'nitro-ui-core'
-import { Keyboard, ScrollView, ScrollViewContent, Text, useKeyboardInset, useSafeAreaInsets, View } from 'nitro-ui-renderer'
+import { Keyboard, ScrollView, ScrollViewContent, TapGestureRecognizer, Text, useKeyboardInset, useSafeAreaInsets, View, type ViewDefinitionMap } from 'nitro-ui-renderer'
 import { ASK_GAP_MS } from '../core/ask'
 import { pair } from '../core/client'
 import type { Ports, Server } from '../core/contract'
-import type { PairLink } from '../core/link'
+import { parsePairLink, type PairLink } from '../core/link'
 import { Field, Logo, PillButton } from './kit'
 import { color, space, type } from './theme'
+
+type ViewRef = ViewDefinitionMap['View']['view']
 
 function useFresh(guarded: boolean) {
   const [fresh, setFresh] = useState(guarded)
@@ -85,11 +87,13 @@ export function PairingUnreadable({ onRetry, onPairAgain }: { onRetry: () => voi
   )
 }
 
-export function Connect({ ports, unpaired, known = '', link = null, onPaired, onRetry, onDemo, onCancel, onBusy, onEdit }: {
+export function Connect({ ports, unpaired, known = '', link = null, scan, onScanned, onPaired, onRetry, onDemo, onCancel, onBusy, onEdit }: {
   ports: Ports
   unpaired: boolean
   known?: string
   link?: PairLink | null
+  scan?: () => Promise<string | undefined>
+  onScanned?: (url: string) => void
   onPaired: (server: Server) => void
   onRetry: () => void
   onDemo?: () => void
@@ -104,8 +108,20 @@ export function Connect({ ports, unpaired, known = '', link = null, onPaired, on
   const [filled, setFilled] = useState(link !== null)
   const [linked, setLinked] = useState(link !== null)
   const [busy, setBusy] = useState(false)
+  const [scanning, setScanning] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const fresh = useFresh(link !== null)
+  const form = useRef<ViewRef>(null)
+  const tap = useMemo(() => {
+    const recognizer = new TapGestureRecognizer()
+    recognizer.onTap = () => {
+      if (!form.current) return
+      const { x, y } = recognizer.location(form.current)
+      const { width, height } = form.current.getFrameInWindow()
+      if (x < 0 || y < 0 || x > width || y > height) void Keyboard.dismiss()
+    }
+    return recognizer
+  }, [])
 
   const check = () => {
     setFilled(address.current.trim() !== '' && code.current.trim() !== '')
@@ -126,14 +142,33 @@ export function Connect({ ports, unpaired, known = '', link = null, onPaired, on
     })
   }
 
+  const read = async () => {
+    if (!scan || !onScanned) return
+    void Keyboard.dismiss()
+    setScanning(true)
+    setError(null)
+    try {
+      const text = await scan()
+      if (text === undefined) return
+      if (parsePairLink(text)) onScanned(text)
+      else setError('This is not the QR code for connecting a phone. Open Connect a phone on the dashboard and scan the code there.')
+    } catch {
+      setError('The camera could not be opened. Allow it for Beast Dash in the settings of the phone, or enter the address and the code.')
+    } finally {
+      setScanning(false)
+    }
+  }
+
   const intro = unpaired
     ? `This phone is no longer paired. ${link ? 'Tap Connect to pair it.' : 'Get a new code from the dashboard.'}`
     : link
       ? 'The address and the code are filled in. Tap Connect to pair.'
-      : 'Enter the address of your dashboard and a pairing code.'
+      : scan
+        ? 'Scan the QR code from your dashboard, or enter its address and a pairing code.'
+        : 'Enter the address of your dashboard and a pairing code.'
 
   return (
-    <View style={{ background: color.bg }} layout={{ flex: 1, paddingBottom: safe.bottom + inset }}>
+    <View gestureRecognizers={[tap]} style={{ background: color.bg }} layout={{ flex: 1, paddingBottom: safe.bottom + inset }}>
       <View isUserInteractionEnabled={false} style={{ background: { type: 'linear-gradient', colors: [color.glow, color.bg] } }} layout={{ position: 'absolute', top: 0, left: 0, right: 0, height: 300 }} />
       <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never">
         <ScrollViewContent layout={{ paddingTop: inset > 0 ? safe.top + space.xl : 120, paddingBottom: space.xl, paddingLeft: safe.left + space.xl, paddingRight: safe.right + space.xl }}>
@@ -148,7 +183,12 @@ export function Connect({ ports, unpaired, known = '', link = null, onPaired, on
           <Text {...type.body} color={unpaired ? color.amber : color.muted} layout={{ marginTop: 10, marginBottom: 28 }}>
             {intro}
           </Text>
-          <View layout={{ gap: 10 }}>
+          {scan && (
+            <View layout={{ marginBottom: 18 }}>
+              <PillButton title="Scan QR code" kind="secondary" icon="camera" disabled={busy || scanning} onPress={read} />
+            </View>
+          )}
+          <View ref={form} layout={{ gap: 10 }}>
             <Field
               variant="connect"
               icon="globe"
@@ -174,7 +214,7 @@ export function Connect({ ports, unpaired, known = '', link = null, onPaired, on
             />
             {linked && link && (
               <View layout={{ gap: space.xs, paddingHorizontal: space.xs }}>
-                <Text {...type.callout} color={color.muted}>From a link. Connect only if this is your dashboard:</Text>
+                <Text {...type.callout} color={color.muted}>Connect only if this is your dashboard:</Text>
                 <Address url={link.address} />
               </View>
             )}

@@ -27,6 +27,7 @@ export declare class BDMedia extends HybridObject {
   pickPhotos(): Promise<PickedFile[]>
   takePhoto(): Promise<PickedFile[]>
   pickFiles(): Promise<PickedFile[]>
+  scanCode(): Promise<string | undefined>
 
   upload(id: string, uri: string, url: string, headers: Record<string, string>, onProgress: (sent: number, total: number) => void): Promise<UploadResult>
   cancelUpload(id: string): void
