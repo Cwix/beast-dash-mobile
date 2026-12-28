@@ -14,6 +14,7 @@ import type { Chat as ChatModel, Ports, Server, TranscriptPage } from '../core/c
 import { createDemo } from '../core/demo'
 import { createDictation, type Dictation, type Recorder } from '../core/dictation'
 import { filePath, rootsKey, type FileTarget } from '../core/files'
+import { createFinds } from '../core/find'
 import { createIcons, NO_ICONS, type IconRenderer, type Icons } from '../core/icons'
 import { createPairLinks,moveSecrets, type PairLinks, type PendingLink } from '../core/link'
 import { isCodex } from '../core/model'
@@ -140,6 +141,7 @@ export function createStore({ ports: base, media, icons: renderer }: Device) {
     },
     after: scoped.after,
   })
+  const finds = createFinds()
   const attachments = new Map<string, Attachments>()
   const dictations = new Map<string, Dictation>()
   const icons: Icons<Image> = renderer ? createIcons(scoped, (on) => createApi(scoped, on), renderer) : NO_ICONS
@@ -160,11 +162,13 @@ export function createStore({ ports: base, media, icons: renderer }: Device) {
     newChat,
     plans,
     sides,
+    finds,
     use(next: Server) {
       server = next
       chats.clear()
       plans.clear()
       sides.clear()
+      finds.close()
     },
     chatOf(name: string, on: Server) {
       const known = chats.get(name)
@@ -252,6 +256,8 @@ function ChatRoute({ store, server, device, onLeaveDemo, name }: Screen & { name
       onNext={(next) => navigation.replace('Chat', { name: next })}
       onQuestions={(id) => navigation.navigate('Questions', { id, chat: name })}
       onLeaveDemo={onLeaveDemo}
+      finds={store.finds}
+      onBackTo={(back) => navigation.setOptions({ onAndroidBackPress: back })}
       side={{
         sides: store.sides,
         chatOf: (side) => store.chatOf(side, server).chat,
@@ -321,6 +327,10 @@ function MenuRoute({ store, server, device, onLeaveDemo, name }: Screen & { name
           if (navigation.isFocused()) navigation.pop(2)
         }}
         onSide={store.sides.allowed(name) ? () => navigation.replace('Side', { name }) : undefined}
+        onFind={() => {
+          store.finds.open(name)
+          navigation.goBack()
+        }}
       />
     </View>
   )

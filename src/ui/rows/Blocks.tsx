@@ -4,11 +4,13 @@ import { RichText } from 'app-bdtext'
 import { Image, Text, View, type ViewRef } from 'nitro-ui-renderer'
 import { ImageLoader } from 'nitro-ui-renderer/hybrids'
 import type { Block, CodeBlock, ImageBlock, Run, TableBlock } from '../../core/contract'
+import { textsOf } from '../../core/find'
 import { isWebLink } from '../../core/markdown'
 import { isVideo, MissingPicture, pictureSize, type PictureSize } from '../../core/pictures'
 import type { IconName } from '../icons'
 import { Icon } from '../kit'
 import type { RowActions } from './actions'
+import { useCurrentHit, useMarks } from './found'
 import { FilesContext, Mono, Panel, Press, Rich, Sideways, useLink } from './parts'
 import { color, MONO_ADVANCE, radius, space, textScale, TOUCH, type } from './tokens'
 import { useOpen } from './useOpen'
@@ -34,8 +36,10 @@ export function copy(actions: Pick<RowActions, 'copy'>, text: string) {
   actions.copy(text)
 }
 
-export function Machine({ text, font = type.monoSm, tint = color.dim }: { text: string; font?: { fontSize: number; lineHeight: number }; tint?: string }) {
-  return <RichText runs={[{ text, code: true }]} size={font.fontSize} lineHeight={font.lineHeight} color={tint} selectable={false} isUserInteractionEnabled={false} />
+export function Machine({ text, suffix = '', font = type.monoSm, tint = color.dim, part }: { text: string; suffix?: string; font?: { fontSize: number; lineHeight: number }; tint?: string; part?: number }) {
+  const marked = useMarks([{ text, code: true }], part)
+  const runs = suffix ? [...marked, { text: suffix, code: true }] : marked
+  return <RichText runs={runs} size={font.fontSize} lineHeight={font.lineHeight} color={tint} selectable={false} isUserInteractionEnabled={false} />
 }
 
 export function RowButton({ title, icon, tint = color.muted, onTap }: { title: string; icon?: IconName; tint?: string; onTap: () => void }) {
@@ -61,15 +65,17 @@ function Head({ lang, title, onTap }: { lang: string; title: string; onTap: () =
   )
 }
 
-function Code({ id, block, actions }: { id: string; block: CodeBlock; actions: BlockActions }) {
+function Code({ id, block, actions, part }: { id: string; block: CodeBlock; actions: BlockActions; part?: number }) {
   const [all, toggle] = useOpen(id)
+  const hit = useCurrentHit()
   const lines = block.text.split('\n')
-  const cut = !all && lines.length > CODE_LINES
+  const beyond = hit !== null && hit.part === part && block.text.slice(0, hit.at).split('\n').length > CODE_LINES
+  const cut = !all && !beyond && lines.length > CODE_LINES
   return (
     <View layout={indent(block.depth)}>
       <Panel corner={radius.field}>
         <Head lang={block.lang ?? ''} title="Copy" onTap={() => copy(actions, block.text)} />
-        <Mono text={cut ? lines.slice(0, CODE_LINES).join('\n') : block.text} />
+        <Mono text={cut ? lines.slice(0, CODE_LINES).join('\n') : block.text} part={part} />
         {cut ? <RowButton title={`Show ${lines.length - CODE_LINES} more lines`} onTap={toggle} /> : null}
       </Panel>
     </View>
@@ -78,14 +84,17 @@ function Code({ id, block, actions }: { id: string; block: CodeBlock; actions: B
 
 const widthOf = (runs: Run[]) => runs.reduce((n, r) => n + r.text.length * (r.code ? type.monoIn.fontSize * MONO_ADVANCE : type.sub.fontSize * 0.55), 0) * textScale()
 
-function Table({ id, block, actions }: { id: string; block: TableBlock; actions: BlockActions }) {
+function Table({ id, block, actions, part }: { id: string; block: TableBlock; actions: BlockActions; part?: number }) {
   const [all, toggle] = useOpen(id)
+  const hit = useCurrentHit()
   const rows = [block.head, ...block.rows]
   const widths = block.head.map((_, i) => {
     const widest = rows.reduce((n, r, y) => Math.max(n, widthOf(r[i] ?? []) * (y === 0 ? BOLD : 1)), 0)
     return Math.min(CELL_MAX, Math.max(CELL_MIN, Math.ceil(widest) + space.sm * 2))
   })
-  const cut = !all && block.rows.length > TABLE_ROWS
+  const cell = hit === null || part === undefined ? 0 : hit.part - part
+  const beyond = cell >= (TABLE_ROWS + 1) * widths.length
+  const cut = !all && !beyond && block.rows.length > TABLE_ROWS
   const text = () => rows.map(r => r.map(c => c.map(x => x.text).join('')).join('\t')).join('\n')
   return (
     <Panel corner={radius.field}>
@@ -95,7 +104,7 @@ function Table({ id, block, actions }: { id: string; block: TableBlock; actions:
           <View key={y} layout={{ flexDirection: 'row' }}>
             {widths.map((width, x) => (
               <View key={x} layout={{ width, flexGrow: x === widths.length - 1 ? 1 : 0, paddingHorizontal: space.sm, paddingVertical: space.xs, borderWidth: 0.5 }} style={{ borderColor: color.line }}>
-                <Rich runs={(cells[x] ?? []).map(r => ({ ...r, bold: r.bold || y === 0 }))} fontSize={type.sub.fontSize} />
+                <Rich runs={(cells[x] ?? []).map(r => ({ ...r, bold: r.bold || y === 0 }))} fontSize={type.sub.fontSize} part={part === undefined ? undefined : part + y * widths.length + x} />
               </View>
             ))}
           </View>
@@ -239,16 +248,18 @@ function Picture({ block, actions }: { block: ImageBlock; actions: BlockActions 
   )
 }
 
-export function BlockView({ id, block, actions, tint, fontSize }: { id: string; block: Block; actions: BlockActions; tint?: string; fontSize?: number }) {
+export const partAfter = (part: number | undefined, before: Block[]) => (part === undefined ? undefined : part + before.flatMap(textsOf).length)
+
+export function BlockView({ id, block, actions, tint, fontSize, part }: { id: string; block: Block; actions: BlockActions; tint?: string; fontSize?: number; part?: number }) {
   if (block.kind === 'para') {
     return (
       <View layout={indent(block.depth)}>
-        <Rich runs={block.runs} tint={tint} fontSize={fontSize} />
+        <Rich runs={block.runs} tint={tint} fontSize={fontSize} part={part} />
       </View>
     )
   }
   if (block.kind === 'heading') {
-    return <Rich runs={block.runs.map(r => ({ ...r, bold: true }))} fontSize={block.level <= 2 ? type.headline.fontSize : type.rowTitle.fontSize} tint={tint} />
+    return <Rich runs={block.runs.map(r => ({ ...r, bold: true }))} fontSize={block.level <= 2 ? type.headline.fontSize : type.rowTitle.fontSize} tint={tint} part={part} />
   }
   if (block.kind === 'list') {
     return (
@@ -263,7 +274,7 @@ export function BlockView({ id, block, actions, tint, fontSize }: { id: string; 
               )}
             </View>
             <View layout={{ flexShrink: 1 }}>
-              <Rich runs={item.runs} tint={tint} fontSize={fontSize} />
+              <Rich runs={item.runs} tint={tint} fontSize={fontSize} part={part === undefined ? undefined : part + i} />
             </View>
           </View>
         ))}
@@ -275,13 +286,13 @@ export function BlockView({ id, block, actions, tint, fontSize }: { id: string; 
       <View layout={{ flexDirection: 'row', gap: space.md, ...indent(block.depth) }}>
         <View layout={{ width: 2 }} style={{ background: color.line2 }} />
         <View layout={{ flexGrow: 1, flexShrink: 1 }}>
-          {block.blocks.map((inner, i) => <BlockView key={i} id={`${id}:${i}`} block={inner} actions={actions} tint={color.muted} fontSize={fontSize} />)}
+          {block.blocks.map((inner, i) => <BlockView key={i} id={`${id}:${i}`} block={inner} actions={actions} tint={color.muted} fontSize={fontSize} part={partAfter(part, block.blocks.slice(0, i))} />)}
         </View>
       </View>
     )
   }
-  if (block.kind === 'code') return <Code id={id} block={block} actions={actions} />
-  if (block.kind === 'table') return <Table id={id} block={block} actions={actions} />
+  if (block.kind === 'code') return <Code id={id} block={block} actions={actions} part={part} />
+  if (block.kind === 'table') return <Table id={id} block={block} actions={actions} part={part} />
   if (block.kind === 'image') return <Picture block={block} actions={actions} />
   return <View layout={{ height: 1, marginVertical: space.md }} style={{ background: color.line }} />
 }

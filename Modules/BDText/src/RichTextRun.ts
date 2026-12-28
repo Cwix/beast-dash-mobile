@@ -5,4 +5,5 @@ export interface RichTextRun {
   strike?: boolean
   code?: boolean
   link?: string
+  fill?: number
 }

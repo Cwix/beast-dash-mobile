@@ -8,6 +8,7 @@ import type { IconName } from '../icons'
 import { Icon, useRowFill } from '../kit'
 import type { RowActions } from './actions'
 import { BlockView, copy, Machine, RowButton } from './Blocks'
+import { useCurrentHit } from './found'
 import { Mono, Panel, Press } from './parts'
 import { color, radius, space, TOUCH, type, weight } from './tokens'
 import { useOpen } from './useOpen'
@@ -181,11 +182,11 @@ function Rail({ children }: { children: ReactNode }) {
 
 const spinner = <Spinner color={color.cyan} size={14} lineWidth={2} animating />
 
-function Line({ lead, label, meta, trail, tint, strong, spoken, inset, onTap, onHold }: { lead: ReactNode; label: string; meta: string; trail?: ReactNode; tint: string; strong: boolean; spoken: string; inset?: number; onTap: () => void; onHold: () => void }) {
+function Line({ lead, label, meta, trail, tint, strong, spoken, inset, found, onTap, onHold }: { lead: ReactNode; label: string; meta: string; trail?: ReactNode; tint: string; strong: boolean; spoken: string; inset?: number; found?: boolean; onTap: () => void; onHold: () => void }) {
   const { fill, holds } = useRowFill()
   return (
     <Accessible label={spoken} role="button" ripple={color.ripple} style={{ cornerRadius: radius.md }}>
-      <View gestureRecognizers={holds} style={{ background: fill, cornerRadius: radius.md }}>
+      <View gestureRecognizers={holds} style={{ background: found ? color.found : fill, cornerRadius: radius.md }}>
         <Press onTap={onTap} onHold={onHold} layout={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: TOUCH, paddingLeft: inset }}>
           <View layout={{ width: 16, alignItems: 'center' }}>{lead}</View>
           <Text {...type.callout} fontWeight={weight(strong ? 'semibold' : 'regular')} color={tint} numberOfLines={1} iosRenderer="core-text" ellipsizeMode="tail" layout={{ flex: 1 }}>{label}</Text>
@@ -197,7 +198,7 @@ function Line({ lead, label, meta, trail, tint, strong, spoken, inset, onTap, on
   )
 }
 
-function Tool({ step, actions, inset }: { step: ToolStep; actions: RowActions; inset?: number }) {
+function Tool({ step, actions, inset, found }: { step: ToolStep; actions: RowActions; inset?: number; found?: boolean }) {
   const [open, toggle] = useOpen(`tool:${step.id}`)
   const look = toolLook(step)
   const busy = running(step)
@@ -214,6 +215,7 @@ function Tool({ step, actions, inset }: { step: ToolStep; actions: RowActions; i
         strong={busy}
         spoken={[look.label, changed, look.meta, step.error ? 'Failed' : busy ? 'Working' : ''].filter(Boolean).join(', ')}
         inset={inset}
+        found={found}
         onTap={toggle}
         onHold={() => copy(actions, step.cmd || look.label)}
       />
@@ -264,6 +266,8 @@ function Todos({ todos }: { todos: NonNullable<ToolStep['todos']> }) {
 
 export function Tools({ id, data, actions }: { id: string; data: ToolsRow; actions: RowActions }) {
   const [open, toggle] = useOpen(id)
+  const hit = useCurrentHit()
+  const shown = open || hit !== null
   const [first] = data.steps
   if (!first) return null
   if (data.steps.length === 1) {
@@ -271,18 +275,18 @@ export function Tools({ id, data, actions }: { id: string; data: ToolsRow; actio
     if (first.name === 'TodoWrite' && first.todos) return <Todos todos={first.todos} />
     return (
       <Rail>
-        <Tool key={first.id} step={first} actions={actions} />
+        <Tool key={first.id} step={first} actions={actions} found={hit !== null} />
       </Rail>
     )
   }
-  const current = data.live && !open ? data.steps.filter(running).pop() : undefined
+  const current = data.live && !shown ? data.steps.filter(running).pop() : undefined
   const failed = data.steps.some(t => t.error)
   const label = current ? toolLook(current).label : groupSummary(data.steps)
   const count = `${data.steps.length} steps`
   return (
     <Rail>
       <Line
-        lead={current ? spinner : <Icon name={open ? 'chevron-down' : 'chevron-right'} size={16} color={failed ? color.red : color.dim} />}
+        lead={current ? spinner : <Icon name={shown ? 'chevron-down' : 'chevron-right'} size={16} color={failed ? color.red : color.dim} />}
         label={label}
         meta={failed ? `${count} · ✕` : count}
         tint={failed ? color.red : color.text}
@@ -291,9 +295,9 @@ export function Tools({ id, data, actions }: { id: string; data: ToolsRow; actio
         onTap={toggle}
         onHold={() => copy(actions, data.steps.map(t => t.cmd || toolLook(t).label).join('\n'))}
       />
-      {open ? (
+      {shown ? (
         <View>
-          {data.steps.map(step => <Tool key={step.id} step={step} actions={actions} inset={STEP_INDENT} />)}
+          {data.steps.map((step, i) => <Tool key={step.id} step={step} actions={actions} inset={STEP_INDENT} found={hit?.part === i} />)}
           <View layout={{ alignItems: 'flex-start' }}>
             <RowButton title="Close" tint={color.dim} onTap={toggle} />
           </View>

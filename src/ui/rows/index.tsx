@@ -18,7 +18,7 @@ const framed = (children: ReactNode, gap: number = space.xs) => <View layout={{ 
 export function rowRenderers(actions: RowActions): ListRenderers<RowData> {
   const held = ({ key, data }: { key: string; data: Block }, top: number, bottom: number = top) => (
     <Press key={key} onHold={() => copy(actions, copyTextOf({ key, kind: data.kind, hash: '', data } as Row))} layout={{ paddingHorizontal: space.lg, paddingTop: top, paddingBottom: bottom }}>
-      <BlockView id={key} block={data} actions={actions} />
+      <BlockView id={key} block={data} actions={actions} part={0} />
     </Press>
   )
   const text = ({ item }: { item: { key: string; data: Block } }) => held(item, 5)

@@ -7,6 +7,7 @@ import type { Attachments } from '../core/attachments'
 import type { Chat, Connection, Ports, Server } from '../core/contract'
 import { DEMO_SERVER } from '../core/demo'
 import type { Dictation } from '../core/dictation'
+import { createFinds, type Finds } from '../core/find'
 import { runsOn } from '../core/model'
 import { dashboardUrl } from '../core/newchat'
 import type { Outbox, WriteResult } from '../core/outbox'
@@ -18,12 +19,14 @@ import type { Pickers } from './Attachments'
 import { type Chrome, chromeOf, ComposerHeight, setWindowBottom } from './chatChrome'
 import { ChatList } from './ChatList'
 import { chatName } from './Chats'
+import { FindBar, useFind } from './Find'
 import { Chip, Composer, Measured } from './Composer'
 import { KeyboardInset } from './KeyboardInset'
 import { Appear, Banner, BottomFade, DemoMark, Icon, IconButton, NextCapsule, PillButton, TitleCapsule, TOP_INSET, TopItems } from './kit'
 import { nextWaiting } from './next'
 import { rowRenderers, type RowActions } from './rows'
 import { openLink } from './rows/actions'
+import { FindContext } from './rows/found'
 import { Ask, type AskActions } from './rows/Ask'
 import { Press } from './rows/parts'
 import { color, radius, space, TOUCH, type } from './theme'
@@ -115,10 +118,11 @@ function WindowBottom() {
   return null
 }
 
-function UnderItems({ banner, chip, questions, error, onRetry, onBrowser, onOlder, onQuestions }: {
+function UnderItems({ banner, chip, questions, header, error, onRetry, onBrowser, onOlder, onQuestions }: {
   banner: string | null
   chip: Chrome['chip']
   questions: number
+  header: number
   error: string | null
   onRetry: () => void
   onBrowser?: () => void
@@ -129,7 +133,7 @@ function UnderItems({ banner, chip, questions, error, onRetry, onBrowser, onOlde
   if (banner === null && chip === null && questions === 0) return null
   const asked = `${questions} open ${questions === 1 ? 'question' : 'questions'}`
   return (
-    <View isUserInteractionEnabled={banner !== null || chip === 'failed' || chip === null} layout={{ position: 'absolute', top: safe.top + space.xs + TOUCH, left: safe.left, right: safe.right }}>
+    <View isUserInteractionEnabled={banner !== null || chip === 'failed' || chip === null} layout={{ position: 'absolute', top: safe.top + space.xs + header, left: safe.left, right: safe.right }}>
       {banner !== null ? (
         <Banner words={banner} onRetry={onRetry} onBrowser={onBrowser} />
       ) : (
@@ -295,7 +299,9 @@ function SideButton({ parent, side, onPress }: { parent: string; side: ChatSide;
   )
 }
 
-export function ChatScreen({ name, ports, server, connection, plans, chat, api, outbox, asks, attachments, dictation, media, copy, onTitle, onBack, onMenu, onNext, onQuestions, onLeaveDemo, side }: {
+const NO_FINDS = createFinds()
+
+export function ChatScreen({ name, ports, server, connection, plans, chat, api, outbox, asks, attachments, dictation, media, copy, onTitle, onBack, onMenu, onNext, onQuestions, onLeaveDemo, side, finds = NO_FINDS, onBackTo }: {
   name: string
   ports: Ports
   server: Server
@@ -316,6 +322,8 @@ export function ChatScreen({ name, ports, server, connection, plans, chat, api, 
   onQuestions: (id: string) => void
   onLeaveDemo?: () => void
   side?: ChatSide
+  finds?: Finds
+  onBackTo?: (back: (() => void) | undefined) => void
 }) {
   const safe = useSafeAreaInsets()
   const state = useSyncExternalStore(chat.subscribe, chat.state)
@@ -329,6 +337,11 @@ export function ChatScreen({ name, ports, server, connection, plans, chat, api, 
 
   useOpened(chat)
   useEffect(() => () => { Keyboard.dismiss() }, [chat])
+  const finding = useSyncExternalStore(finds.subscribe, finds.of) === name
+  useEffect(() => () => finds.close(), [finds, name])
+  useEffect(() => {
+    onBackTo?.(finding ? finds.close : undefined)
+  }, [finding])
 
   const session = sessions.find((s) => s.name === name)
   const projects = dash?.projects ?? []
@@ -339,6 +352,9 @@ export function ChatScreen({ name, ports, server, connection, plans, chat, api, 
   const title = current ?? seen ?? 'Chat'
   const next = nextWaiting(sessions, projects, name)
   const { banner, middle, chip, right, toEnd } = chromeOf({ state, removed, rows: rows.length, following, demo: !!onLeaveDemo, waiting: next.count })
+
+  const find = useFind({ open: finding && !removed, rows, older: state.older, turns: state.turns.length, onOlder: () => void chat.older(), onJump: () => setFollowing(false) })
+  const header = find.open ? find.height : TOUCH
 
   useEffect(() => onTitle(title), [title])
   useEffect(() => {
@@ -362,18 +378,22 @@ export function ChatScreen({ name, ports, server, connection, plans, chat, api, 
       <WindowBottom />
       <View layout={{ flex: 1 }}>
         <View layout={{ position: 'absolute', top: 0, right: 0, bottom: -safe.bottom, left: 0, paddingLeft: safe.left, paddingRight: safe.right }}>
-          <ChatList
-            rows={rows}
-            renderers={renderers}
-            onNearTop={() => void chat.older()}
-            following={following}
-            onFollowingChange={setFollowing}
-            topInset={safe.top + TOP_INSET + (questions > 0 ? TOUCH : 0)}
-          />
-          <BottomFade height={120} />
+          <FindContext.Provider value={find.finding}>
+            <ChatList
+              rows={rows}
+              renderers={renderers}
+              onNearTop={() => void chat.older()}
+              following={following}
+              onFollowingChange={setFollowing}
+              topInset={safe.top + TOP_INSET - TOUCH + header + (questions > 0 ? TOUCH : 0)}
+              place={find.place}
+            />
+          </FindContext.Provider>
+          {!find.open && <BottomFade height={120} />}
         </View>
         <Middle show={middle} error={state.error} onRetry={connection.retry} />
         <TopItems screen="chat">
+          {find.open ? <FindBar find={find} onClose={finds.close} /> : <>
           <IconButton icon="back" label="Back" onPress={onBack} />
           <TitleCapsule
             title={title}
@@ -398,19 +418,21 @@ export function ChatScreen({ name, ports, server, connection, plans, chat, api, 
             />
           )}
           {aside && <SideButton parent={name} side={aside} onPress={() => openAside('')} />}
+          </>}
         </TopItems>
         <UnderItems
           banner={banner}
           chip={chip}
           questions={questions}
+          header={header}
           error={state.error}
           onRetry={connection.retry}
           onBrowser={state.link === 'unpaired' || server.url === DEMO_SERVER.url ? undefined : () => openLink(dashboardUrl(server, name))}
           onOlder={() => void chat.older()}
           onQuestions={openQuestions}
         />
-        {toEnd && <ToEnd working={state.working} onPress={() => setFollowing(true)} />}
-        <View layout={{ position: 'absolute', right: 0, bottom: 0, left: 0 }}>
+        {toEnd && !find.open && <ToEnd working={state.working} onPress={() => setFollowing(true)} />}
+        <View isUserInteractionEnabled={!find.open} style={{ opacity: find.open ? 0 : 1 }} layout={{ position: 'absolute', right: 0, bottom: 0, left: 0 }}>
           {removed ? <Removed draft={outbox.draft(name)} copy={copy} onBack={onBack} /> : (
             <Composer
               key={name}

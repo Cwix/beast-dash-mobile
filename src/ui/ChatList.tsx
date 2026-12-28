@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Keyboard, List, ListDataSource, TapGestureRecognizer, View, type ListDataSourceConfig, type ListItem, type ListRenderers, type ScrollEvent, type ViewDefinitionMap } from 'nitro-ui-renderer'
 import type { Row, RowData, RowKind } from '../core/contract'
+import type { Place } from '../core/find'
+import { Found } from './rows/found'
 
 export interface ChatListProps {
   rows: Row[]
@@ -10,6 +12,7 @@ export interface ChatListProps {
   onFollowingChange: (following: boolean) => void
   onTap?: () => void
   topInset?: number
+  place?: Place | null
 }
 
 type ViewRef = ViewDefinitionMap['View']['view']
@@ -40,7 +43,7 @@ function Bound({ index, onBind, children }: { index: number; onBind: (index: num
   return children
 }
 
-export function ChatList({ rows, renderers, onNearTop, following, onFollowingChange, onTap = hideKeyboard, topInset }: ChatListProps) {
+export function ChatList({ rows, renderers, onNearTop, following, onFollowingChange, onTap = hideKeyboard, topInset, place = null }: ChatListProps) {
   const [source] = useState(() => new ListDataSource<RowData>(config))
   const [request, setRequest] = useState(0)
   const viewport = useRef<ViewRef>(null)
@@ -107,7 +110,7 @@ export function ChatList({ rows, renderers, onNearTop, following, onFollowingCha
   const bound = useMemo(() => {
     const wrap = (kind: RowKind) => (info: { item: ListItem<RowData>; index: number }) => {
       const render = renderers[kind] as (info: { item: ListItem<RowData>; index: number }) => ReactNode
-      const content = <Bound index={info.index} onBind={onBind}>{render(info)}</Bound>
+      const content = <Bound index={info.index} onBind={onBind}><Found rowKey={info.item.key} kind={kind}>{render(info)}</Found></Bound>
       return kind === 'end' ? <View ref={end}>{content}</View> : content
     }
     return Object.fromEntries(kinds.map((kind) => [kind, wrap(kind)])) as unknown as ListRenderers<RowData>
@@ -129,9 +132,10 @@ export function ChatList({ rows, renderers, onNearTop, following, onFollowingCha
   }, [])
 
   const last = rows.at(-1)
-  const anchor = following && last !== undefined
+  const tail = following && last !== undefined
     ? { type: last.kind, key: last.key, alignment: request % 2 === 0 ? 1 : 0 }
     : undefined
+  const anchor = place ? { type: place.type, key: place.key, alignment: place.alignment } : tail
 
   return (
     <View ref={viewport} gestureRecognizers={[tap]} layout={{ flex: 1 }}>
