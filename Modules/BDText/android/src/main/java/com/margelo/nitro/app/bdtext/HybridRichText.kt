@@ -7,6 +7,7 @@ import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.method.ArrowKeyMovementMethod
 import android.text.method.LinkMovementMethod
+import android.text.style.BackgroundColorSpan
 import android.text.style.ClickableSpan
 import android.text.style.ForegroundColorSpan
 import android.text.style.RelativeSizeSpan
@@ -140,6 +141,7 @@ private constructor(
     val italic = if (run.italic == true) Typeface.ITALIC else Typeface.NORMAL
     val style = bold or italic
     if (style != Typeface.NORMAL) add(StyleSpan(style))
+    run.fill?.let { add(BackgroundColorSpan(ViewState.colorToArgb(it))) }
     if (run.strike == true) add(StrikethroughSpan())
     if (run.code == true) {
       add(TypefaceSpan("monospace"))

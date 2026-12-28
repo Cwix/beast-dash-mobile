@@ -5,6 +5,7 @@ import type { Run } from '../../core/contract'
 import { isWebLink } from '../../core/markdown'
 import type { Shown } from '../../platform/viewer'
 import { openLink } from './actions'
+import { useMarks } from './found'
 import { color, line, MONO_ADVANCE, radius, size, space, textScale, type } from './tokens'
 
 export function Press({ onTap, onHold, children, ...props }: ViewProps & { onTap?: () => void; onHold?: () => void; children?: ReactNode }) {
@@ -46,9 +47,9 @@ export function useLink() {
   return (link: string) => (isWebLink(link) ? () => openLink(link) : files.reaches(link) ? () => files.open(link) : undefined)
 }
 
-export function Rich({ runs, fontSize = type.body.fontSize, tint = color.text }: { runs: Run[]; fontSize?: number; tint?: string }) {
+export function Rich({ runs, fontSize = type.body.fontSize, tint = color.text, part }: { runs: Run[]; fontSize?: number; tint?: string; part?: number }) {
   const linkOf = useLink()
-  const shown = runs.map((run) => {
+  const shown = useMarks(runs, part).map((run) => {
     if (!run.link || linkOf(run.link)) return run
     const { link, ...text } = run
     return text
@@ -72,12 +73,13 @@ export function Sideways({ width, children }: { width: number; children: ReactNo
   )
 }
 
-export function Mono({ text, fontSize, tint, size: points = fontSize ?? type.mono.fontSize, color: ink = tint ?? color.text, bold }: { text: string; fontSize?: number; tint?: string; size?: number; color?: string; bold?: boolean }) {
+export function Mono({ text, fontSize, tint, size: points = fontSize ?? type.mono.fontSize, color: ink = tint ?? color.text, bold, part }: { text: string; fontSize?: number; tint?: string; size?: number; color?: string; bold?: boolean; part?: number }) {
+  const runs = useMarks([{ text, code: true, bold }], part)
   const longest = text.split('\n').reduce((n, l) => Math.max(n, l.length), 1)
   return (
     <Sideways width={Math.ceil(longest * points * MONO_ADVANCE * textScale()) + space.md * 2}>
       <View layout={{ paddingHorizontal: space.md, paddingVertical: space.sm }}>
-        <RichText runs={[{ text, code: true, bold }]} size={points} lineHeight={points === type.mono.fontSize ? type.mono.lineHeight : line(points)} color={ink} selectable={false} />
+        <RichText runs={runs} size={points} lineHeight={points === type.mono.fontSize ? type.mono.lineHeight : line(points)} color={ink} selectable={false} />
       </View>
     </Sideways>
   )

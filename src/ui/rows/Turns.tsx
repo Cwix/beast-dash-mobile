@@ -4,7 +4,8 @@ import type { EventRow, UserRow } from '../../core/contract'
 import { blocksOf } from '../../core/markdown'
 import { Icon } from '../kit'
 import type { RowActions } from './actions'
-import { BlockView, copy, Machine, RowButton } from './Blocks'
+import { BlockView, copy, Machine, partAfter, RowButton } from './Blocks'
+import { useCurrentHit } from './found'
 import { Mono, Panel, Press } from './parts'
 import { color, radius, space, textScale, type } from './tokens'
 import { useOpen } from './useOpen'
@@ -19,7 +20,7 @@ export function Bubble({ id, text, actions, fill = color.user, edge = color.user
   return (
     <Press onHold={() => copy(actions, text)} layout={{ alignSelf: 'flex-end', ...width, paddingHorizontal: 14, paddingVertical: 10, borderWidth: 1 }} style={{ background: fill, borderColor: edge, cornerRadius: radius.bubble, ...tightCorner }}>
       <View layout={{ gap: space.xs }} style={{ opacity: faded ? 0.75 : 1 }}>
-        {blocks.map((b, i) => <BlockView key={i} id={`${id}:${i}`} block={b} actions={actions} />)}
+        {blocks.map((b, i) => <BlockView key={i} id={`${id}:${i}`} block={b} actions={actions} part={partAfter(0, blocks.slice(0, i))} />)}
       </View>
     </Press>
   )
@@ -41,18 +42,20 @@ export function User({ id, data, actions }: { id: string; data: UserRow; actions
 
 export function Event({ id, data, actions }: { id: string; data: EventRow; actions: RowActions }) {
   const [open, toggle] = useOpen(id)
+  const hit = useCurrentHit()
+  const shown = open || hit?.part === 1
   if (data.tone === 'shell') {
     return (
       <View layout={{ alignSelf: 'stretch', gap: space.xs }}>
         <Panel>
           <Press onHold={() => copy(actions, data.text)}>
-            <Mono text={data.text} />
+            <Mono text={data.text} part={0} />
           </Press>
-          {open ? <Mono text={data.out} color={color.muted} /> : null}
+          {shown ? <Mono text={data.out} color={color.muted} part={1} /> : null}
         </Panel>
         {data.out ? (
           <View layout={{ alignItems: 'flex-start' }}>
-            <RowButton title={open ? 'Hide output' : 'Output'} tint={color.dim} onTap={toggle} />
+            <RowButton title={shown ? 'Hide output' : 'Output'} tint={color.dim} onTap={toggle} />
           </View>
         ) : null}
       </View>
@@ -66,7 +69,7 @@ export function Event({ id, data, actions }: { id: string; data: EventRow; actio
         <Icon name={failed ? 'alert' : data.text.startsWith('you stopped') ? 'stop' : 'clock'} size={12} color={tint} />
       </View>
       <View layout={{ flexShrink: 1 }}>
-        <Machine text={[data.text, clock(data.ts)].filter(Boolean).join(' · ')} tint={tint} />
+        <Machine text={data.text} suffix={data.ts ? ` · ${clock(data.ts)}` : ''} tint={tint} part={0} />
       </View>
     </Press>
   )

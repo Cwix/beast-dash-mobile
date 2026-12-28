@@ -88,6 +88,9 @@ final class HybridRichText: HybridRichTextSpec {
         .foregroundColor: run.code == true ? codeTextColor : textColor,
         .paragraphStyle: paragraph,
       ]
+      if let fill = run.fill {
+        attributes[.backgroundColor] = try UIColor(rgba: fill)
+      }
       if run.strike == true {
         attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
       }
