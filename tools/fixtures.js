@@ -440,6 +440,7 @@ const WRITES = {
     return [200, { ok: true, count: iosSubs.size }];
   },
   'push-ios-unsubscribe'(b) { iosSubs.delete(b.token); return [200, { ok: true }]; },
+  'codex-models': () => [200, { models: [{ id: 'gpt-demo', name: 'Demo model', isDefault: true, efforts: ['low', 'high'] }] }],
   watching(b) {
     const ok = /^[A-Za-z0-9_-]{6,40}$/.test(b.id) && (b.session === null || typeof b.session === 'string');
     return ok ? [200, { ok }] : [400, { ok }];
