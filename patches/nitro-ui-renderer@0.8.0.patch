@@ -786,3 +786,18 @@ index dddd9ca..1bee8b6 100644
      val current = getText()?.toString() ?: ""
      val proposed = text?.toString() ?: ""
      val accepted = acceptedText(current, proposed)
+diff --git a/Sources/NitroUIRenderer/KeyboardInsets.swift b/Sources/NitroUIRenderer/KeyboardInsets.swift
+--- a/Sources/NitroUIRenderer/KeyboardInsets.swift
++++ b/Sources/NitroUIRenderer/KeyboardInsets.swift
+@@ -97,6 +97,11 @@
+ 
+   @objc func emit() {
+     guard !listeners.isEmpty else { return }
++    // UIKit lays the root out inside its keyboard animation, where the guide is already at the end. A layout made there would animate on top of the tracked values.
++    if UIView.inheritedAnimationDuration > 0 {
++      DispatchQueue.main.async { [weak self] in self?.emit() }
++      return
++    }
+     let next = inset
+     guard next != lastInset else { return }
+     lastInset = next
