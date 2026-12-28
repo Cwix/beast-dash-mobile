@@ -1,11 +1,13 @@
 import { useState, useSyncExternalStore } from 'react'
 import { Accessible } from 'app-bdchrome'
 import { RichText } from 'app-bdtext'
-import { useNavigation } from 'nitro-ui-navigation'
+import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { ScrollView, ScrollViewContent, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import type { Connection, Server } from '../core/contract'
 import { dashboardUrl } from '../core/newchat'
+import { BUILD } from '../core/news'
 import type { PushController } from '../core/push'
+import type { Routes } from './App'
 import { Group, GroupRow, IconButton, LinkState, PillButton, TITLE_INSET, TopItems } from './kit'
 import { openLink, openPhoneSettings } from './rows/actions'
 import { color, radius, space, type } from './theme'
@@ -20,7 +22,7 @@ export function Settings({ server, connection, appVersion, push, disconnect, onL
   disconnect: () => Promise<void>
   onLeaveDemo?: () => void
 }) {
-  const navigation = useNavigation()
+  const navigation = useNavigation<StackNavigationProp<Routes>>()
   const safe = useSafeAreaInsets()
   const state = useSyncExternalStore(connection.subscribe, connection.state)
   const link = useSyncExternalStore(connection.subscribe, connection.link)
@@ -56,7 +58,7 @@ export function Settings({ server, connection, appVersion, push, disconnect, onL
               <Text {...type.headline} color={color.text} numberOfLines={1} iosRenderer="core-text">{state?.settings.serverName || server.name}</Text>
               <RichText runs={[{ text: server.url, code: true }]} size={type.mono.fontSize} lineHeight={type.mono.lineHeight} color={color.muted} />
               <Text {...type.sub} color={color.dim}>
-                {[`App ${appVersion}`, state?.host.version && `Server ${state.host.version}`].filter(Boolean).join(' · ')}
+                {[`App ${appVersion} (${BUILD})`, state?.host.version && `Server ${state.host.version}`].filter(Boolean).join(' · ')}
               </Text>
               <LinkState link={link} savedAt={savedAt} />
             </View>
@@ -68,6 +70,7 @@ export function Settings({ server, connection, appVersion, push, disconnect, onL
               )}
               {notifications.state === 'denied' && <GroupRow label="Open phone settings" icon="ext" onPress={openPhoneSettings} />}
               {!onLeaveDemo && <GroupRow label="Open the web dashboard" icon="ext" onPress={() => openLink(dashboardUrl(server))} />}
+              <GroupRow label="What's new" icon="read" chevron onPress={() => navigation.navigate('WhatsNew')} />
               <GroupRow label="Privacy policy" icon="lock" onPress={() => openLink(PRIVACY_URL)} />
             </Group>
             {(notifications.state === 'denied' || notifications.state === 'unavailable' || notifications.state === 'failed') && (

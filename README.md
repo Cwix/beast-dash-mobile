@@ -44,7 +44,11 @@ The harness runs leave out the `upload` test, which needs a person: add `harness
 
 ## Release
 
-The app is in testing only: TestFlight and Google Play internal testing.
+The app is in testing only: TestFlight and Google Play testing.
+
+The version stays the same, so users learn about an update from **What's new**. Before an upload raise `versionCode` and
+add an entry with the same number at the top of `RELEASES` in `src/core/news.ts` (a test compares them), in words a user
+understands. Put the same text into "What to Test" of TestFlight and the release notes of Google Play.
 
 | Platform | Steps |
 |---|---|

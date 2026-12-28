@@ -239,6 +239,37 @@ describe('a pairing that cannot be read', () => {
   })
 })
 
+describe("what's new", () => {
+  const NOTICE = "Beast was updated, see what's new"
+
+  test('is announced after an update until it was opened', async () => {
+    const p = await start(HOME)
+    await p.tap(NOTICE)
+    expect(p.screens()).toEqual(['Chats', 'WhatsNew'])
+    p.navigation.goBack()
+    await wait()
+    expect(p.has(NOTICE)).toBe(false)
+    await p.remount()
+    expect(p.has(NOTICE)).toBe(false)
+    p.navigation.navigate('Settings')
+    await wait()
+    expect(p.has("What's new")).toBe(true)
+  })
+
+  test('can be hidden without opening it', async () => {
+    const p = await start(HOME)
+    await p.tap("Hide what's new")
+    expect([p.has(NOTICE), p.screens()]).toEqual([false, ['Chats']])
+  })
+
+  test('is not announced on a phone that was just paired for the first time', async () => {
+    const p = await start(null, [linkTo(NEW)])
+    await gap()
+    await p.tap('Connect')
+    expect([p.has('Settings'), p.has(NOTICE)]).toEqual([true, false])
+  })
+})
+
 describe('a file of a chat', () => {
   test('a second tap on a path does not open a second sheet, and Close leaves it', async () => {
     const p = await start(HOME)

@@ -18,6 +18,7 @@ Do not change them: they cannot move after the first upload.
 
 - iOS bundle id `com.milanblaz.beastdash`, push extension `com.milanblaz.beastdash.push`, iOS 17.0 and up, version `0.3.0`. The build number of an upload is `date +%s`.
 - Android application id `com.milanblaz.beastdash`, min SDK 26, compile and target SDK 36, ABIs `arm64-v8a` and `x86_64`. `versionName` as on iOS, `versionCode` is `YYMMDDNN` and may only grow.
+- Every upload, also one for iOS only, raises `versionCode` and adds an entry with that number to `RELEASES` in `src/core/news.ts`. The app shows it as "What's new"; the same text goes into the TestFlight and Google Play notes.
 
 ## Commands
 

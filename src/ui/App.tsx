@@ -19,6 +19,7 @@ import { createPairLinks,moveSecrets, type PairLinks, type PendingLink } from '.
 import { createNewChat, disconnect, trackedKv } from '../core/newchat'
 import { createOutbox, createWrite, type Write } from '../core/outbox'
 import { isPicture, isVideo, pictureLoader, pictureUrl, videoSource } from '../core/pictures'
+import { createNews, type News } from '../core/news'
 import { createPlans } from '../core/plans'
 import type { PushController, PushStatus } from '../core/push'
 import { sendReport, type Report } from '../core/report'
@@ -43,6 +44,7 @@ import { FilesContext, type Files as FileActions } from './rows/parts'
 import { Settings } from './Settings'
 import { SideChat } from './SideChat'
 import { color, radius, space } from './theme'
+import { WhatsNew } from './WhatsNew'
 
 const APP_VERSION = '0.3.0'
 const POSTER_EDGE = 960
@@ -54,6 +56,7 @@ export type Routes = {
   Side: { name: string }
   NewChat: undefined
   Settings: undefined
+  WhatsNew: undefined
   Pair: undefined
   File: FileTarget
   Plan: { id: string }
@@ -374,17 +377,19 @@ function Files({ store, viewer, open, children }: { store: Store; viewer?: Viewe
   return <FilesContext.Provider value={files}>{children}</FilesContext.Provider>
 }
 
-function ChatsRoute({ store, server, onLeaveDemo }: Screen) {
+function ChatsRoute({ store, server, onLeaveDemo, news }: Screen & { news: News }) {
   const navigation = useNavigation<StackNavigationProp<Routes>>()
   return (
     <Home
       connection={store.connection}
       plans={store.plans}
       kv={store.ports.kv}
+      news={news}
       server={server}
       onOpen={(name) => navigation.navigate('Chat', { name })}
       onNewChat={() => navigation.navigate('NewChat')}
       onSettings={() => navigation.navigate('Settings')}
+      onNews={() => navigation.navigate('WhatsNew')}
       onPlan={(id) => navigation.navigate('Plan', { id })}
       onBackTo={(back) => navigation.setOptions({ onAndroidBackPress: back })}
       onLeaveDemo={onLeaveDemo}
@@ -460,6 +465,7 @@ function Root({ device, links, navigation, onDisconnected, onDemo, onLeaveDemo }
   onLeaveDemo?: () => void
 }) {
   const [store] = useState(() => createStore(device))
+  const [news] = useState(() => createNews(device.ports.kv))
   const [server, setServer] = useState<Server | null | undefined>(undefined)
   const [unreadable, setUnreadable] = useState(false)
   const [unpaired, setUnpaired] = useState(false)
@@ -574,6 +580,7 @@ function Root({ device, links, navigation, onDisconnected, onDemo, onLeaveDemo }
             return
           }
           links.clear()
+          if (server === null) news.firstRun()
           use(next)
           setUnpaired(false)
           store.connection.start()
@@ -630,7 +637,7 @@ function Root({ device, links, navigation, onDisconnected, onDemo, onLeaveDemo }
         >
           <Stack.Navigator screenOptions={{ headerShown: false }}>
             <Stack.Screen name="Chats">
-              {() => <ChatsRoute {...screen} />}
+              {() => <ChatsRoute {...screen} news={news} />}
             </Stack.Screen>
             <Stack.Screen name="Plan">
               {({ route }) => <PlanRoute key={route.params.id} {...screen} id={route.params.id} />}
@@ -654,6 +661,13 @@ function Root({ device, links, navigation, onDisconnected, onDemo, onLeaveDemo }
               {() => (
                 <KeyboardInset edge keyboard={false}>
                   <Settings server={server} connection={store.connection} appVersion={APP_VERSION} push={device.push} disconnect={forget} onLeaveDemo={leaveDemo} />
+                </KeyboardInset>
+              )}
+            </Stack.Screen>
+            <Stack.Screen name="WhatsNew">
+              {() => (
+                <KeyboardInset edge keyboard={false}>
+                  <WhatsNew news={news} />
                 </KeyboardInset>
               )}
             </Stack.Screen>
