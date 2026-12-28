@@ -116,7 +116,7 @@ function mount(element: ReactNode) {
 const S = 'claude-demo'
 const item = (more: Partial<OutboxItem> = {}) => ({ id: '1', text: 'hi', mode: 'now', state: 'sent', error: null, ...more }) as OutboxItem
 
-function phone({ state: first, waiting = 0, demo = false, draft = '', attached = 0, uploads = false, removed = false }: { state?: Partial<ChatState>; waiting?: number; demo?: boolean; draft?: string; attached?: number; uploads?: boolean; removed?: boolean } = {}) {
+function phone({ state: first, waiting = 0, demo = false, draft = '', attached = 0, uploads = false, removed = false, questions = [] }: { state?: Partial<ChatState>; waiting?: number; demo?: boolean; draft?: string; attached?: number; uploads?: boolean; removed?: boolean; questions?: string[] } = {}) {
   const listeners = new Set<() => void>()
   const changed = () => {
     for (const listener of [...listeners]) listener()
@@ -134,10 +134,11 @@ function phone({ state: first, waiting = 0, demo = false, draft = '', attached =
   const files = Array.from({ length: attached }, (_, id) => ({ id: String(id), name: 'a.png', mime: 'image/png', size: 1, state: 'done', progress: 1 })) as unknown as Attachment[]
   const calls = {
     send: mock(async (_: string, __: string) => item()),
-    stop: mock(async () => {}), older: mock(async () => {}), cancel: mock(nothing), back: mock(nothing), menu: mock(nothing), next: mock((_: string) => {}), retry: mock(nothing), leave: mock(nothing), copy: mock((_: string) => {}),
+    stop: mock(async () => {}), older: mock(async () => {}), cancel: mock(nothing), back: mock(nothing), menu: mock(nothing), next: mock((_: string) => {}), plan: mock((_: string) => {}), retry: mock(nothing), leave: mock(nothing), copy: mock((_: string) => {}),
   }
   const dash = removed ? { projects: [] } : null
   const sessions = [...(removed ? [] : [{ name: S }]), ...Array.from({ length: waiting }, (_, i) => ({ name: `other-${i}`, claude: { state: 'permission' } }))]
+  const planned = [{ id: 'other/plan', sessions: ['other'], archived: null, waiting: [{ id: 'q1' }] }, { id: 'shop/cart', sessions: [S], archived: null, waiting: questions.map(id => ({ id })) }]
   const quiet = { phase: 'idle', startedAt: null, note: null, error: null, canRetry: false }
   const props = {
     name: S, ports: {}, server: { url: 'https://beast.invalid', token: '' }, api: {}, asks: {}, media: {}, copy: calls.copy,
@@ -149,7 +150,7 @@ function phone({ state: first, waiting = 0, demo = false, draft = '', attached =
       send: async (read: () => string, deliver: (message: string) => Promise<unknown>) => { await deliver(read().trim()); return { sent: true } },
     },
     dictation: { subscribe, state: () => quiet, interrupt: async () => {}, start: async () => {}, stop: async () => {} },
-    onTitle: nothing, onBack: calls.back, onMenu: calls.menu, onNext: calls.next, onLeaveDemo: demo ? calls.leave : undefined,
+    onTitle: nothing, onBack: calls.back, onMenu: calls.menu, onNext: calls.next, onPlan: calls.plan, plans: { subscribe, list: () => planned }, onLeaveDemo: demo ? calls.leave : undefined,
   } as unknown as ComponentProps<typeof ChatScreen>
 
   const { show, nodes, flush, named, gestures, says, tap } = mount(<ChatScreen {...props} />)
@@ -427,6 +428,14 @@ describe('the floating items', () => {
     const p = phone({ state: { older: 'failed' } })
     p.tap("Couldn't load earlier messages · Try again")
     expect(p.calls.older).toHaveBeenCalledTimes(1)
+  })
+
+  test('the open questions of the chat\'s plan are one tap away', () => {
+    const p = phone({ questions: ['q1', 'q2'] })
+    p.tap('2 open questions')
+    expect(p.calls.plan.mock.calls).toEqual([['shop/cart']])
+    expect(phone({ questions: ['q1'] }).names()).toContain('1 open question')
+    expect(phone().names().some(name => name.includes('open question'))).toBe(false)
   })
 })
 

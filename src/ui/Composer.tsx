@@ -29,7 +29,7 @@ export function Measured({ children }: { children: ReactNode }) {
   return <View ref={ref}>{children}</View>
 }
 
-export function Chip({ words, tall, busy, alert }: { words: string; tall?: boolean; busy?: boolean; alert?: boolean }) {
+export function Chip({ words, tall, busy, alert, asks }: { words: string; tall?: boolean; busy?: boolean; alert?: boolean; asks?: boolean }) {
   return (
     <View
       style={{ background: color.surface2, borderColor: color.edge, cornerRadius: tall ? radius.bubble : radius.lg }}
@@ -37,7 +37,8 @@ export function Chip({ words, tall, busy, alert }: { words: string; tall?: boole
     >
       {busy && <Spinner color={color.cyan} size={14} lineWidth={2} animating />}
       {alert && <Icon name="alert" size={14} color={color.red} />}
-      <Text {...(tall ? type.sub : type.caption)} fontWeight={weight('semibold')} color={alert ? color.red : color.muted} layout={{ flexShrink: 1 }}>{words}</Text>
+      {asks && <Icon name="alert" size={14} color={color.amber} />}
+      <Text {...(tall ? type.sub : type.caption)} fontWeight={weight('semibold')} color={alert ? color.red : asks ? color.text : color.muted} layout={{ flexShrink: 1 }}>{words}</Text>
     </View>
   )
 }

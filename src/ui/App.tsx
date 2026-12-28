@@ -226,6 +226,7 @@ function ChatRoute({ store, server, device, onLeaveDemo, name }: Screen & { name
       ports={store.ports}
       server={server}
       connection={store.connection}
+      plans={store.plans}
       chat={chat}
       api={api}
       outbox={store.outbox}
@@ -238,6 +239,7 @@ function ChatRoute({ store, server, device, onLeaveDemo, name }: Screen & { name
       onBack={navigation.goBack}
       onMenu={() => navigation.navigate('Menu', { name })}
       onNext={(next) => navigation.replace('Chat', { name: next })}
+      onPlan={(id) => navigation.navigate('Plan', { id })}
       onLeaveDemo={onLeaveDemo}
       side={{
         sides: store.sides,

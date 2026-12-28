@@ -114,6 +114,7 @@ function Sheet({ store, inputRef, navigation }: {
                 ports={store.ports}
                 server={server}
                 connection={store.connection}
+                plans={store.plans}
                 chat={main.chat}
                 api={main.api}
                 outbox={store.outbox}
@@ -126,6 +127,7 @@ function Sheet({ store, inputRef, navigation }: {
                 onBack={() => {}}
                 onMenu={() => {}}
                 onNext={() => {}}
+                onPlan={() => {}}
                 side={{ sides: store.sides, chatOf: (name) => store.chatOf(name, server).chat, open: () => navigation.navigate('Side') }}
               />
             )}

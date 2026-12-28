@@ -25,6 +25,8 @@ export const isRunning = (plan: PlanSummary): boolean => !isFinished(plan) && pl
 
 export const planTitle = (plan: PlanSummary): string => plan.title ?? plan.topic ?? plan.id
 
+export const planOf = (plans: PlanSummary[] | null, session: string): PlanSummary | undefined => plans?.find((plan) => !plan.archived && plan.sessions.includes(session))
+
 export function planData(plan: PlanSummary, { open, first, last }: { open: (id: string) => void; first: boolean; last: boolean }): PlanData {
   const done = isFinished(plan)
   const asks = plan.waiting.length > 0

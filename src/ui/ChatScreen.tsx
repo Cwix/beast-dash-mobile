@@ -10,6 +10,7 @@ import type { Dictation } from '../core/dictation'
 import { dashboardUrl } from '../core/newchat'
 import type { Outbox, WriteResult } from '../core/outbox'
 import { pictureLoader } from '../core/pictures'
+import type { Plans } from '../core/plans'
 import { picturesOf, removedRowsOf, rowsOf } from '../core/rows'
 import type { Sides } from '../core/side'
 import type { Pickers } from './Attachments'
@@ -20,6 +21,7 @@ import { Chip, Composer, Measured } from './Composer'
 import { KeyboardInset } from './KeyboardInset'
 import { Appear, Banner, BottomFade, DemoMark, Icon, IconButton, NextCapsule, PillButton, TitleCapsule, TOP_INSET, TopItems } from './kit'
 import { nextWaiting } from './next'
+import { planOf } from './Plans'
 import { rowRenderers, type RowActions } from './rows'
 import { openLink } from './rows/actions'
 import { Ask, type AskActions } from './rows/Ask'
@@ -113,24 +115,33 @@ function WindowBottom() {
   return null
 }
 
-function UnderItems({ banner, chip, error, onRetry, onBrowser, onOlder }: {
+function UnderItems({ banner, chip, questions, error, onRetry, onBrowser, onOlder, onQuestions }: {
   banner: string | null
   chip: Chrome['chip']
+  questions: number
   error: string | null
   onRetry: () => void
   onBrowser?: () => void
   onOlder: () => void
+  onQuestions: () => void
 }) {
   const safe = useSafeAreaInsets()
-  if (banner === null && chip === null) return null
+  if (banner === null && chip === null && questions === 0) return null
+  const asked = `${questions} open ${questions === 1 ? 'question' : 'questions'}`
   return (
-    <View isUserInteractionEnabled={banner !== null || chip === 'failed'} layout={{ position: 'absolute', top: safe.top + space.xs + TOUCH, left: safe.left, right: safe.right }}>
+    <View isUserInteractionEnabled={banner !== null || chip === 'failed' || chip === null} layout={{ position: 'absolute', top: safe.top + space.xs + TOUCH, left: safe.left, right: safe.right }}>
       {banner !== null ? (
         <Banner words={banner} onRetry={onRetry} onBrowser={onBrowser} />
       ) : (
         <View layout={{ alignItems: 'center', paddingTop: space.xs, paddingHorizontal: space.md }}>
-          <Appear key={chip}>
-            {chip === 'failed' ? (
+          <Appear key={chip ?? 'questions'}>
+            {chip === null ? (
+              <Accessible label={asked} role="button" ripple={color.ripple} style={{ cornerRadius: radius.bubble }}>
+                <Press onTap={onQuestions} layout={{ minHeight: TOUCH, justifyContent: 'center' }}>
+                  <Chip words={asked} tall asks />
+                </Press>
+              </Accessible>
+            ) : chip === 'failed' ? (
               <Accessible label="Couldn't load earlier messages · Try again" role="button" ripple={color.ripple} style={{ cornerRadius: radius.bubble }}>
                 <Press onTap={onOlder} layout={{ minHeight: TOUCH, justifyContent: 'center' }}>
                   <Chip words="Couldn't load earlier messages · Try again" tall />
@@ -284,11 +295,12 @@ function SideButton({ parent, side, onPress }: { parent: string; side: ChatSide;
   )
 }
 
-export function ChatScreen({ name, ports, server, connection, chat, api, outbox, asks, attachments, dictation, media, copy, onTitle, onBack, onMenu, onNext, onLeaveDemo, side }: {
+export function ChatScreen({ name, ports, server, connection, plans, chat, api, outbox, asks, attachments, dictation, media, copy, onTitle, onBack, onMenu, onNext, onPlan, onLeaveDemo, side }: {
   name: string
   ports: Ports
   server: Server
   connection: Connection
+  plans: Plans
   chat: Chat
   api: Api
   outbox: Outbox
@@ -301,6 +313,7 @@ export function ChatScreen({ name, ports, server, connection, chat, api, outbox,
   onBack: () => void
   onMenu: () => void
   onNext: (name: string) => void
+  onPlan: (id: string) => void
   onLeaveDemo?: () => void
   side?: ChatSide
 }) {
@@ -308,6 +321,7 @@ export function ChatScreen({ name, ports, server, connection, chat, api, outbox,
   const state = useSyncExternalStore(chat.subscribe, chat.state)
   const sessions = useSyncExternalStore(connection.subscribe, connection.sessions)
   const dash = useSyncExternalStore(connection.subscribe, connection.state)
+  const plan = planOf(useSyncExternalStore(plans.subscribe, plans.list), name)
   const [following, setFollowing] = useState(true)
   const [notice, setNotice] = useState<string | null>(null)
   const latest = useRows(chat)
@@ -331,6 +345,7 @@ export function ChatScreen({ name, ports, server, connection, chat, api, outbox,
   }, [current])
 
   const renderers = useRowRenderers({ name, page: onLeaveDemo ? null : name, ports, server, connection, chat, api, outbox, asks, copy, onNotice: setNotice })
+  const questions = removed ? 0 : plan?.waiting.length ?? 0
   const aside = side && !removed && side.sides.allowed(name) ? side : undefined
   const openAside = (question: string) => {
     Keyboard.dismiss()
@@ -348,19 +363,11 @@ export function ChatScreen({ name, ports, server, connection, chat, api, outbox,
             onNearTop={() => void chat.older()}
             following={following}
             onFollowingChange={setFollowing}
-            topInset={safe.top + TOP_INSET}
+            topInset={safe.top + TOP_INSET + (questions > 0 ? TOUCH : 0)}
           />
           <BottomFade height={120} />
         </View>
         <Middle show={middle} error={state.error} onRetry={connection.retry} />
-        <UnderItems
-          banner={banner}
-          chip={chip}
-          error={state.error}
-          onRetry={connection.retry}
-          onBrowser={state.link === 'unpaired' || server.url === DEMO_SERVER.url ? undefined : () => openLink(dashboardUrl(server, name))}
-          onOlder={() => void chat.older()}
-        />
         <TopItems screen="chat">
           <IconButton icon="back" label="Back" onPress={onBack} />
           <TitleCapsule
@@ -386,6 +393,19 @@ export function ChatScreen({ name, ports, server, connection, chat, api, outbox,
           )}
           {aside && <SideButton parent={name} side={aside} onPress={() => openAside('')} />}
         </TopItems>
+        <UnderItems
+          banner={banner}
+          chip={chip}
+          questions={questions}
+          error={state.error}
+          onRetry={connection.retry}
+          onBrowser={state.link === 'unpaired' || server.url === DEMO_SERVER.url ? undefined : () => openLink(dashboardUrl(server, name))}
+          onOlder={() => void chat.older()}
+          onQuestions={() => {
+            Keyboard.dismiss()
+            if (plan) onPlan(plan.id)
+          }}
+        />
         {toEnd && <ToEnd working={state.working} onPress={() => setFollowing(true)} />}
         <View layout={{ position: 'absolute', right: 0, bottom: 0, left: 0 }}>
           {removed ? <Removed draft={outbox.draft(name)} copy={copy} onBack={onBack} /> : (
