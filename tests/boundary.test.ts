@@ -12,8 +12,8 @@ const outside = (file: string, source: string) =>
     .filter(name => (name.startsWith('.') ? relative(core, resolve(dirname(file), name)).startsWith('..') : !PACKAGES.includes(name)));
 
 test('src/core imports nothing outside src/core except marked', () => {
-  const files = readdirSync(core, { recursive: true, encoding: 'utf8' }).filter(name => /\.tsx?$/.test(name));
-  expect(files).toContain('contract.ts');
+  const files = readdirSync(core, { recursive: true, encoding: 'utf8' }).filter(name => /\.([cm]?ts|tsx|[cm]?js)$/.test(name));
+  expect(files).toEqual(expect.arrayContaining(['contract.ts', 'shared-chat.cjs', 'shared-chat.d.cts']));
   const found = files.flatMap(name => outside(join(core, name), readFileSync(join(core, name), 'utf8')).map(target => `${name} -> ${target}`));
   expect(found).toEqual([]);
 });

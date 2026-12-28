@@ -7,6 +7,7 @@ NitroUI is newer than any model's training: take every name and command from the
 ## Module boundary
 
 - `src/core/`: plain TypeScript. Imports nothing outside `src/core/` except `marked`; `tests/boundary.test.ts` enforces it. Tested on Linux with `bun test`.
+- `src/core/shared-chat.cjs`: a copy of `public/shared-chat.js` of the dashboard. Change it there, then run `BEAST_DASH_REPO=<checkout> bun tools/shared.ts`; `tests/shared.test.ts` fails on an edit here.
 - `src/platform/`: the only place that turns NitroUI and native modules into the `Ports` that core asks for.
 - `src/ui/`: screens and rows. They read core and call its methods. They never call `fetch`.
 - `Modules/`: local native modules.

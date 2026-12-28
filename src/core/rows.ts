@@ -1,40 +1,18 @@
 import type { Block, ChatState, Row, RowData, RowKind, RowOf, Step, ToolStep, Turn } from './contract'
 import { blocksOf } from './markdown'
 import { isVideo } from './pictures'
+import SHARED_CHAT from './shared-chat.cjs'
 
 const LIVE_SLACK = 3000
 
-export type ToolCat = 'cmd' | 'read' | 'edit' | 'search' | 'agent' | 'web' | 'other'
-export type ToolLook = { label: string; sub: string; meta: string; cat: ToolCat; tag: string | null }
+export type ToolCat = SHARED_CHAT.ToolCat
+export type ToolLook = SHARED_CHAT.ToolLook<ToolStep>
 
-const fileBase = (p: string | null | undefined): string => String(p || '').split('/').pop()!
+export const toolLook: (t: ToolStep) => ToolLook = SHARED_CHAT.toolLook
 
 export const durationText = (ms: number): string => {
   const s = Math.round(ms / 1000)
   return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s` : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`
-}
-
-export function toolLook(t: ToolStep): ToolLook {
-  const n = t.name || ''
-  const look = (label: string, cat: ToolCat, more: Partial<ToolLook> = {}): ToolLook => ({ label, cat, sub: '', meta: '', tag: null, ...more })
-  const known = (detail: string | null | undefined, label: string) => (detail ? label : t.what || n)
-  if (n === 'Bash' || n === 'PowerShell') return look(t.desc || t.cmd || t.what || 'command', 'cmd', { sub: t.desc ? t.cmd ?? '' : '', meta: t.bg ? 'background' : '' })
-  if (n === 'Read') return look(known(t.file, `Read ${fileBase(t.file)}`), 'read', { meta: t.image ? 'image' : t.lines ? `${t.lines} lines` : '' })
-  if (n === 'Edit' || n === 'MultiEdit') return look(known(t.file, `file edited: ${fileBase(t.file)}`), 'edit')
-  if (n === 'Write') return look(known(t.file, `${t.created ? 'file created: ' : 'file written: '}${fileBase(t.file)}`), 'edit')
-  if (n === 'NotebookEdit') return look(known(t.file, `file edited: ${fileBase(t.file)}`), 'edit')
-  if (n === 'Grep' || n === 'Glob') return look(known(t.pattern, `${n === 'Grep' ? 'Search ' : 'Find '}${t.pattern}`), 'search', { meta: t.count != null ? `${t.count}${n === 'Glob' ? ' files' : ' hits'}` : '' })
-  if (n === 'Agent' || n === 'Task') return look(known(t.desc, `Agent · ${t.desc}`), 'agent', { meta: [t.sub, t.bg ? 'background' : ''].filter(Boolean).join(' · ') })
-  if (n === 'WebSearch') return look(known(t.query, `Web search · ${t.query}`), 'web')
-  if (n === 'WebFetch') return look(known(t.url, `Fetch ${/^[a-z]+:\/\/([^/?#]+)/i.exec(t.url ?? '')?.[1] ?? t.url}`), 'web')
-  if (n === 'TodoWrite') return look('Updated the to-do list', 'other', { tag: 'to-do list' })
-  if (n === 'Skill') return look(t.what || 'Skill', 'other', { tag: 'a skill' })
-  const mcp = /^mcp__(.+?)__(.+)$/.exec(n)
-  if (mcp) {
-    const server = mcp[1]!.replace(/^claude[-_]in[-_]/, '').replace(/^claude_ai_/, '').replace(/_/g, ' ')
-    return look(`${server} · ${mcp[2]!.replace(/_/g, ' ')}`, 'other', { tag: server })
-  }
-  return look(t.what || n, 'other', { tag: n })
 }
 
 export function groupSummary(tools: ToolStep[]): string {
