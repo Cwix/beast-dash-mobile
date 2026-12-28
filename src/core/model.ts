@@ -1,6 +1,7 @@
 import type { CodexModel, DashState, Link, Session } from './contract';
 import { menuWrite } from './newchat';
 import type { Write, WriteResult } from './outbox';
+import SHARED_CHAT from './shared-chat.cjs';
 
 export interface ModelChoice {
   id: string;
@@ -22,15 +23,7 @@ export const MODELS: ModelChoice[] = [
 export const codexChoices = (models: CodexModel[]): ModelChoice[] =>
   models.map(({ id, name, isDefault, efforts }) => ({ id, name, about: isDefault ? 'default' : '', efforts }));
 
-export function modelName(id: string | null | undefined): string | null {
-  if (!id) return null;
-  if (/^(gpt|o\d|codex)/i.test(id)) return id;
-  const match = id.match(/^(?:claude-)?([a-z]+)(?:-(\d{1,2})(?:-(\d{1,2}))?)?(?:-\d{8})?(?:\[(\w+)\])?$/i);
-  if (!match) return id;
-  const [, family = '', major, minor, size] = match;
-  const version = major ? ` ${minor ? `${major}.${minor}` : major}` : '';
-  return `${family.charAt(0).toUpperCase()}${family.slice(1)}${version}${size ? ` · ${size.toUpperCase()}` : ''}`;
-}
+export const modelName: (id: string | null | undefined) => string | null = SHARED_CHAT.modelName;
 
 export const runsOn = (session: Session | undefined): string | null => {
   const name = modelName(session?.claude?.model);

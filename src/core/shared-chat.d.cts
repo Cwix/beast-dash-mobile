@@ -1,0 +1,39 @@
+declare namespace SHARED_CHAT {
+  type ToolCat = 'cmd' | 'read' | 'edit' | 'search' | 'agent' | 'web' | 'other';
+
+  interface ToolCall {
+    name?: string | null;
+    what?: string | null;
+    desc?: string | null;
+    cmd?: string | null;
+    file?: string | null;
+    pattern?: string | null;
+    query?: string | null;
+    url?: string | null;
+    sub?: string | null;
+    count?: number | null;
+    lines?: number | null;
+    bg?: boolean;
+    created?: boolean;
+    image?: boolean;
+  }
+
+  interface ToolLook<T extends ToolCall = ToolCall> {
+    icon: string;
+    label: string;
+    sub: string;
+    meta: string;
+    cat: ToolCat;
+    tag: string | null;
+    title: string;
+    diff: T | null;
+  }
+}
+
+declare const SHARED_CHAT: {
+  toolLook<T extends SHARED_CHAT.ToolCall>(t: T): SHARED_CHAT.ToolLook<T>;
+  modelName(id: unknown): string | null;
+  applyOps<T extends object>(state: T, ops: unknown): T;
+};
+
+export = SHARED_CHAT;
