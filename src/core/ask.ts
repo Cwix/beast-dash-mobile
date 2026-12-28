@@ -2,6 +2,7 @@ import type {
   AnswerResult,
   Answers,
   Decision,
+  Grant,
   Link,
   PendingAsk,
   PendingRequest,
@@ -32,7 +33,7 @@ export interface AsksOptions {
 export interface Asks {
   set(session: string, asks: PendingAsk[]): void;
   enabled(session: string, rid: string): boolean;
-  answer(session: string, rid: string, decision: Decision, answers?: Answers, message?: string): Promise<AnswerResult>;
+  answer(session: string, rid: string, decision: Decision, answers?: Answers, message?: string, scope?: 'session'): Promise<AnswerResult>;
   draft(session: string, rid: string): AskDraft;
   setDraft(session: string, rid: string, draft: AskDraft): void;
   subscribe(fn: (session: string) => void): () => void;
@@ -96,13 +97,18 @@ function wholeInput(tool: string, input: Record<string, unknown>): string {
   }
 }
 
+const visible = (text: string) => text.replace(HIDDEN, char => `\\u${(char.codePointAt(0) ?? 0).toString(16).padStart(4, '0')}`);
+
 export function commandOf(tool: string, input: Record<string, unknown>): string {
   const whole = wholeInput(tool, input) || (Object.keys(input).length ? `${tool} ${JSON.stringify(input, null, 1)}` : tool);
-  return whole
-    .replace(/\r\n/g, '\n')
-    .replace(HIDDEN, char => `\\u${(char.codePointAt(0) ?? 0).toString(16).padStart(4, '0')}`)
-    .replace(/\n(?:[^\S\n]*\n){3,}/g, gap => `\n[${gap.split('\n').length - 2} empty lines]\n`);
+  return visible(whole.replace(/\r\n/g, '\n')).replace(/\n(?:[^\S\n]*\n){3,}/g, gap => `\n[${gap.split('\n').length - 2} empty lines]\n`);
 }
+
+const grantLines = (grant: Grant[]) =>
+  grant.flatMap(update =>
+    update.type === 'addRules' ? update.rules.map(rule => (rule.ruleContent ? `${rule.toolName}(${rule.ruleContent})` : `every ${rule.toolName} call`))
+    : update.type === 'addDirectories' ? update.directories.map(folder => `files in ${folder}`)
+    : ['file edits and simple file commands (mkdir, touch, mv, cp, rm) in the folders of this chat']);
 
 export const piecesOf = (text: string): string[] =>
   (text.match(/[^]{1,2000}(?:\n|$)|[^]{2000}/gu) ?? []).map(piece => piece.replace(/\n$/, ''));
@@ -120,7 +126,7 @@ export function askOf(request: PendingRequest): PendingAsk {
   }
   const reason = [textIn(input, 'description'), request.reason ?? ''].filter(Boolean).join('\n');
   const what = request.input ? commandOf(tool, input) : request.what || tool;
-  return { kind: 'permission', rid, at, what, tool, input, reason: reason || null };
+  return { kind: 'permission', rid, at, what, tool, input, reason: reason || null, ...(request.grant ? { grant: grantLines(request.grant).map(visible) } : {}) };
 }
 
 function whereOf(card: SecretCard): string | null {
@@ -214,7 +220,7 @@ export function createAsks({ ports, write, link, onUnpaired }: AsksOptions): Ask
       return !!card && card.phase === 'open' && link(session) === 'live';
     },
 
-    async answer(session, rid, decision, answers, message) {
+    async answer(session, rid, decision, answers, message, scope) {
       const card = cardOf(session, rid);
       if (!card) return { ok: false, reason: 'gone', error: 'This request is not open any more' };
       if (card.phase !== 'open') return { ok: false, reason: 'already-answered', error: ALREADY };
@@ -236,6 +242,7 @@ export function createAsks({ ports, write, link, onUnpaired }: AsksOptions): Ask
         decision,
         ...(decision === 'allow' && ask.kind === 'question' ? { answers } : {}),
         ...(decision === 'deny' ? { message: note || DENIED[ask.kind as keyof typeof DENIED] } : {}),
+        ...(decision === 'allow' && scope ? { scope } : {}),
       });
       const already = outcome.kind === 'refused' && (ask.kind === 'secret' ? outcome.status === 404 || outcome.status === 409 : outcome.status === 409 && outcome.error === GONE);
       card.phase = outcome.kind === 'ok' || already ? 'answered' : 'open';

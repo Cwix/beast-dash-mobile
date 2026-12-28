@@ -183,7 +183,7 @@ export function createStore({ ports: base, media, icons: renderer }: Device) {
             asks.set(name, list)
             return list
           },
-          answer: (one) => asks.answer(one.session, one.rid, one.decision, one.answers, one.message),
+          answer: (one) => asks.answer(one.session, one.rid, one.decision, one.answers, one.message, one.scope),
         },
         cache: {
           read: (session) => cache.chat<TranscriptPage>(on.url, session),
@@ -207,6 +207,8 @@ export function createStore({ ports: base, media, icons: renderer }: Device) {
           ports: scoped,
           server: () => server,
           deliver: (text) => outbox.setDraft(home(), [outbox.draft(home()).trimEnd(), text].filter(Boolean).join(' ')),
+          read: () => outbox.draft(home()),
+          write: (text) => outbox.setDraft(home(), text),
         })
       dictations.set(name, known)
       return known

@@ -113,7 +113,7 @@ export interface Chat {
   older(): Promise<void>;
   send(text: string, mode: SendMode): Promise<OutboxItem>;
   stop(): Promise<void>;
-  answer(rid: string, decision: Decision, answers?: Answers, message?: string): Promise<AnswerResult>;
+  answer(rid: string, decision: Decision, answers?: Answers, message?: string, scope?: 'session'): Promise<AnswerResult>;
   dequeue(id: string): Promise<void>;
   sendQueued(id: string): Promise<void>;
 }
@@ -174,6 +174,7 @@ export interface PermissionAsk extends AskBase {
   tool: string;
   input: Record<string, unknown>;
   reason: string | null;
+  grant?: string[];
 }
 
 export interface QuestionAsk extends AskBase {
@@ -588,10 +589,15 @@ export interface PendingRequest {
   reason?: string | null;
   input?: Record<string, unknown> | null;
   questions?: Question[] | null;
-  grant?: Record<string, unknown>[] | null;
+  grant?: Grant[] | null;
   async?: boolean;
   at: number;
 }
+
+export type Grant =
+  | { type: 'addRules'; rules: { toolName: string; ruleContent?: string }[] }
+  | { type: 'addDirectories'; directories: string[] }
+  | { type: 'setMode' };
 
 export interface Question {
   question: string;

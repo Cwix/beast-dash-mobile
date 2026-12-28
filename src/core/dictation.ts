@@ -5,6 +5,21 @@ export const MIN_RECORDING = 2000
 const WAKE_LIMIT = 45000
 const WAKE_POLL = 400
 const HICCUP = 1500
+const REDO_OFFER = 12000
+const REDO_FAILED = 'Not transcribed — try again'
+const REDO_CHANGED = 'The text was already changed, so it was left as it is'
+const LANGUAGES: Record<string, string> = {
+  bs: 'Bosnian', de: 'German', en: 'English', es: 'Spanish', fr: 'French', hr: 'Croatian', it: 'Italian',
+  nl: 'Dutch', pl: 'Polish', pt: 'Portuguese', ru: 'Russian', sl: 'Slovenian', sr: 'Serbian', tr: 'Turkish', uk: 'Ukrainian',
+}
+
+export const languageName = (code: string) => {
+  try {
+    return new Intl.DisplayNames(['en'], { type: 'language' }).of(code) ?? code
+  } catch {
+    return LANGUAGES[code] ?? code
+  }
+}
 
 export interface Recorder extends Transfer {
   requestMicrophone(): Promise<boolean>
@@ -20,6 +35,7 @@ export interface DictationState {
   note: string | null
   error: string | null
   canRetry: boolean
+  redo: string | null
 }
 
 export interface Dictation {
@@ -30,6 +46,7 @@ export interface Dictation {
   stop(): Promise<void>
   interrupt(): Promise<void>
   retry(): Promise<void>
+  redo(): Promise<void>
   discard(): void
   dispose(): void
 }
@@ -39,6 +56,8 @@ export interface DictationDeps {
   ports: Pick<Ports, 'http' | 'now' | 'after' | 'newId' | 'kv' | 'phase'>
   server(): Server | null
   deliver(text: string): void
+  read(): string
+  write(text: string): void
 }
 
 export const meterLevel = (level: number) => Math.min(1, Math.max(0, Math.sqrt(level) * 2.4 - 0.1))
@@ -53,6 +72,7 @@ const inFlight = new WeakMap<Recorder, Map<string, Flight>>()
 export function createDictation(session: string, deps: DictationDeps): Dictation {
   const { media, ports } = deps
   const recordingKey = `dictation.${session}`
+  const offerKey = `dictation.redo.${session}`
   const listeners = new Set<() => void>()
   const flights = inFlight.get(media) ?? new Map<string, Flight>()
   inFlight.set(media, flights)
@@ -61,12 +81,15 @@ export function createDictation(session: string, deps: DictationDeps): Dictation
   let upload: string | null = null
   let lag = 0
   let opening = false
+  let disposed = false
+  let offer: { uri: string; text: string; lang: string; cancel(): void } | null = null
   let current: DictationState = {
     phase: 'idle',
     startedAt: null,
     note: null,
     error: null,
     canRetry: false,
+    redo: null,
   }
 
   const set = (change: Partial<DictationState>) => {
@@ -80,6 +103,24 @@ export function createDictation(session: string, deps: DictationDeps): Dictation
     uri = null
     ports.kv.remove(recordingKey)
   }
+  const release = () => {
+    const file = ports.kv.get(offerKey)
+    if (file) media.discard(file)
+    ports.kv.remove(offerKey)
+  }
+  const withdraw = () => {
+    offer?.cancel()
+    offer = null
+    release()
+    set({ redo: null })
+  }
+  const propose = (file: string, text: string, lang: string) => {
+    ports.kv.set(offerKey, file)
+    ports.kv.remove(recordingKey)
+    uri = null
+    offer = { uri: file, text, lang, cancel: ports.after(REDO_OFFER, withdraw) }
+    set({ redo: lang })
+  }
 
   const restore = () => {
     uri = ports.kv.get(recordingKey)
@@ -91,6 +132,7 @@ export function createDictation(session: string, deps: DictationDeps): Dictation
     run++
     if (upload) media.cancelUpload(upload)
     forget()
+    release()
     idle()
   }
   const track = (work: Promise<void>) => {
@@ -111,7 +153,10 @@ export function createDictation(session: string, deps: DictationDeps): Dictation
     void earlier.done.then(() => {
       if (mine === run) restore()
     })
-  } else restore()
+  } else {
+    release()
+    restore()
+  }
 
   const sleep = (ms: number) => new Promise<void>((resolve) => ports.after(ms, resolve))
 
@@ -151,19 +196,19 @@ export function createDictation(session: string, deps: DictationDeps): Dictation
     set({ note: 'Whisper did not wake up' })
   }
 
-  const send = async (server: Server, file: string, retry: boolean): Promise<UploadReply> => {
-    const url = `${server.url}/api/transcribe?lag=${lag}&lang=en${retry ? '&retry=1' : ''}`
+  const send = async (server: Server, file: string, query: string): Promise<UploadReply> => {
+    const url = `${server.url}/api/transcribe?lag=${lag}${query}`
     upload = ports.newId()
     return media.upload(upload, file, url, authOf(server), () => {})
   }
 
-  const sendSurvivingHiccup = async (mine: number, server: Server, file: string, retry: boolean) => {
+  const sendSurvivingHiccup = async (mine: number, server: Server, file: string, query: string) => {
     try {
-      return await send(server, file, retry)
+      return await send(server, file, query)
     } catch (error) {
       await sleep(HICCUP)
       if (mine !== run) throw error
-      return send(server, file, retry)
+      return send(server, file, query)
     }
   }
 
@@ -171,14 +216,16 @@ export function createDictation(session: string, deps: DictationDeps): Dictation
     const mine = run
     const server = deps.server()
     set({ phase: 'transcribing', startedAt: null, note: null, error: null, canRetry: false })
-    if (!server || !uri) return kept('Not transcribed — recording kept')
+    const file = uri
+    if (!server || !file) return kept('Not transcribed — recording kept')
     try {
-      const reply = await sendSurvivingHiccup(mine, server, uri, retry)
+      const reply = await sendSurvivingHiccup(mine, server, file, retry ? '&retry=1' : '')
       if (mine !== run) return
       const body = replyOf(reply.body)
       if (reply.status === 200 && typeof body.text === 'string') {
         if (body.text) deps.deliver(body.text)
-        forget()
+        if (body.text && typeof body.hint === 'string' && body.hint && !disposed) propose(file, body.text.trim(), body.hint)
+        else forget()
         idle()
       } else if (body.installed === false) kept('Whisper is not installed', false)
       else if (reply.status === 503) kept('Whisper did not start — recording kept')
@@ -187,6 +234,28 @@ export function createDictation(session: string, deps: DictationDeps): Dictation
     } catch {
       if (mine === run) kept('Not transcribed — recording kept')
     }
+  }
+
+  const rewrite = async (server: Server, { uri: file, text, lang }: { uri: string; text: string; lang: string }) => {
+    const mine = run
+    set({ phase: 'transcribing', error: null, redo: null })
+    try {
+      const reply = await sendSurvivingHiccup(mine, server, file, `&redo=1&lang=${encodeURIComponent(lang)}`)
+      if (mine !== run) return
+      const next = reply.status === 200 ? replyOf(reply.body).text : null
+      const draft = deps.read()
+      const at = draft.lastIndexOf(text)
+      if (typeof next !== 'string' || !next) idle(REDO_FAILED)
+      else if (at < 0) idle(REDO_CHANGED)
+      else {
+        deps.write(draft.slice(0, at) + next + draft.slice(at + text.length))
+        idle()
+      }
+    } catch {
+      if (mine !== run) return
+      idle(REDO_FAILED)
+    }
+    release()
   }
 
   const finish = async () => {
@@ -258,6 +327,7 @@ export function createDictation(session: string, deps: DictationDeps): Dictation
     async start() {
       if (current.phase !== 'idle' || opening) return
       forget()
+      withdraw()
       const mine = ++run
       const tapped = ports.now()
       set({ phase: 'starting', note: null, error: null })
@@ -289,15 +359,25 @@ export function createDictation(session: string, deps: DictationDeps): Dictation
       if (current.phase !== 'kept' || !current.canRetry) return
       await track(transcribe(true))
     },
+    async redo() {
+      const server = deps.server()
+      const offered = offer
+      if (current.phase !== 'idle' || !offered || !server) return
+      offered.cancel()
+      offer = null
+      await track(rewrite(server, offered))
+    },
     discard() {
       if (current.phase === 'starting') return cancelStart()
       if (current.phase === 'recording') return void abandon()
-      if (current.phase !== 'kept' && current.phase !== 'transcribing') return
+      if (current.phase === 'idle') return withdraw()
       const flight = flights.get(recordingKey)
       if (flight && flight.drop !== drop) flight.drop()
       drop()
     },
     dispose() {
+      disposed = true
+      if (offer) withdraw()
       unwatch()
       void interrupt()
     },

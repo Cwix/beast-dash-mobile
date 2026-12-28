@@ -78,7 +78,7 @@ function hold(key: string) {
 const composerOf = (session: string) => {
   const outbox = createOutbox({ ports, write: async () => ({ kind: 'unconfirmed', error: 'offline' }), link: () => 'offline' })
   const attachments = createAttachments(session, { media, server: () => null, newId: ports.newId })
-  const dictation = createDictation(session, { media, ports, server: () => null, deliver: () => {} })
+  const dictation = createDictation(session, { media, ports, server: () => null, deliver: () => {}, read: () => '', write: () => {} })
   const input = createRef<TextInputRef>()
   const composer = (
     <Composer

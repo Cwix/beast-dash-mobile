@@ -52,7 +52,7 @@ export interface Api {
   scheduleNow(id: string): Promise<Reply<WriteReply>>;
   scheduleRemove(id: string): Promise<Reply<WriteReply>>;
   stop(session: string): Promise<Reply<WriteReply>>;
-  hlAnswer(session: string, rid: string, decision: Decision, answers?: Answers, message?: string): Promise<Reply<WriteReply>>;
+  hlAnswer(session: string, rid: string, decision: Decision, answers?: Answers, message?: string, scope?: 'session'): Promise<Reply<WriteReply>>;
   answer(session: string, since: number, choice: Decision): Promise<Reply<WriteReply>>;
   chatNew(request: NewChatRequest): Promise<Reply<NewChatReply>>;
   sideOpen(session: string): Promise<Reply<SideReply>>;
@@ -65,7 +65,7 @@ export interface Api {
   pasteImage(body: ArrayBuffer, file: { ext: string; name?: string; session?: string }): Promise<Reply<UploadReply>>;
   voice(): Promise<Reply<VoiceStatus>>;
   warmVoice(): Promise<Reply<VoiceStatus>>;
-  transcribe(audio: ArrayBuffer, options?: { lang?: string; retry?: boolean }): Promise<Reply<TranscribeReply>>;
+  transcribe(audio: ArrayBuffer, options?: { lang?: string; retry?: boolean; redo?: boolean }): Promise<Reply<TranscribeReply>>;
   pushKey(): Promise<Reply<PushKey>>;
   pushSubscribe(subscription: WebPushSubscription, label: string): Promise<Reply<PushReply>>;
   pushUnsubscribe(endpoint: string): Promise<Reply<PushReply>>;
@@ -143,7 +143,7 @@ export function createApi(ports: Pick<Ports, 'http' | 'after'>, server: Pick<Ser
     scheduleNow: id => post('schedule-now', { id }),
     scheduleRemove: id => post('schedule-remove', { id }),
     stop: session => post('key', { session, key: 'esc' }),
-    hlAnswer: (session, rid, decision, answers, message) => post('hl-answer', { session, rid, decision, answers, message }),
+    hlAnswer: (session, rid, decision, answers, message, scope) => post('hl-answer', { session, rid, decision, answers, message, scope }),
     answer: (session, since, choice) => post('answer', { session, since, choice }),
     chatNew: request => post('chat-new', request, NEW_CHAT_MS),
     sideOpen: session => post('side-open', { session }, NEW_CHAT_MS),
@@ -156,7 +156,7 @@ export function createApi(ports: Pick<Ports, 'http' | 'after'>, server: Pick<Ser
     pasteImage: (body, { ext, name, session }) => upload('paste-image', { ext, name, session }, body),
     voice: () => get('transcribe'),
     warmVoice: () => post('transcribe/warm', {}),
-    transcribe: (audio, { lang, retry } = {}) => upload('transcribe', { lang, retry: retry ? 1 : null }, audio),
+    transcribe: (audio, { lang, retry, redo } = {}) => upload('transcribe', { lang, retry: retry ? 1 : null, redo: redo ? 1 : null }, audio),
     pushKey: () => get('push/key'),
     pushSubscribe: (subscription, label) => post('push-subscribe', { subscription, label }),
     pushUnsubscribe: endpoint => post('push-unsubscribe', { endpoint }),

@@ -17,12 +17,12 @@ import { useOpen } from './useOpen'
 export type AskActions = {
   draft(rid: string): AskDraft
   setDraft(rid: string, draft: AskDraft): void
-  answer(rid: string, decision: Decision, answers?: Answers, message?: string): Promise<AnswerResult>
+  answer(rid: string, decision: Decision, answers?: Answers, message?: string, scope?: 'session'): Promise<AnswerResult>
   openInBrowser(): void
 }
 
-type Reply = (decision: Decision, answers?: Answers, message?: string) => void
-type Phase = 'open' | Decision | 'answered' | 'closed'
+type Reply = (decision: Decision, answers?: Answers, message?: string, scope?: 'session') => void
+type Phase = 'open' | Decision | 'session' | 'answered' | 'closed'
 type CardProps = { draft: AskDraft; change: (draft: AskDraft) => void; reply: Reply; off: boolean; phase: Phase }
 
 const LONG_LINES = 11
@@ -109,7 +109,18 @@ function Permission({ ask, draft, change, reply, off, phase }: CardProps & { ask
         {ask.reason ? <Text {...type.callout} color={color.muted}>{ask.reason}</Text> : null}
       </View>
       {command}
+      {ask.grant ? (
+        <View layout={{ gap: space.xs }}>
+          <Text {...type.sub} color={color.dim}>Allow for this chat covers, until the chat restarts:</Text>
+          {ask.grant.map((line, i) => (
+            <RichText key={i} runs={[{ text: line, code: true }]} size={type.monoSm.fontSize} lineHeight={type.monoSm.lineHeight} color={color.muted} selectable={false} />
+          ))}
+        </View>
+      ) : null}
       <Field multiline placeholder="Message with Deny (optional)" defaultValue={draft.note} onTextChanged={note => change({ ...draft, note })} />
+      {ask.grant && phase !== 'answered' ? (
+        <PillButton title="Allow for this chat" kind="secondary" busy={phase === 'session' && SENDING} disabled={off} onPress={() => reply('allow', undefined, undefined, 'session')} />
+      ) : null}
       <Buttons phase={phase}>
         <View layout={{ flex: 1 }}>
           <PillButton title="Allow" kind="primary" busy={phase === 'allow' && SENDING} disabled={off} onPress={() => reply('allow')} />
@@ -298,12 +309,12 @@ function Card({ data: { ask, enabled }, asks, actions }: { data: AskRow; asks: A
     setDraft(next)
     asks.setDraft(ask.rid, next)
   }
-  const reply: Reply = async (decision, answers, message) => {
+  const reply: Reply = async (decision, answers, message, scope) => {
     if (locked.current) return
     locked.current = true
-    setPhase(decision)
+    setPhase(scope ?? decision)
     setError('')
-    const result = await asks.answer(ask.rid, decision, answers, message)
+    const result = await asks.answer(ask.rid, decision, answers, message, scope)
     if (result.ok) {
       BDChrome.haptic('success')
       setPhase('answered')

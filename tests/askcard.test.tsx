@@ -90,7 +90,8 @@ function screen() {
     show, named, tapsOf,
     tap: (label: string) => { for (const one of tapsOf(label)) one.onTap?.() },
     type: (placeholder: string, text: string) => nodes().find(node => node.type === 'TextInput' && node.props.placeholder === placeholder)!.props.onTextChanged({ text }),
-    says: (text: string) => nodes().some(node => node.type === 'Text' && node.props.children === text),
+    lines: () => nodes().filter(node => node.type === 'RichText').flatMap(node => node.props.runs.map((run: { text: string }) => run.text)),
+    says: (text: string) =>nodes().some(node => node.type === 'Text' && node.props.children === text),
     buttons: () => nodes().filter(node => node.type === 'Accessible' && node.props.role === 'button').map(node => node.props.label),
   }
 }
@@ -120,7 +121,7 @@ function phone(...requests: PendingRequest[]) {
   const asks = {
     draft: (rid: string) => core.draft(S, rid),
     setDraft: (rid: string, draft: ReturnType<typeof core.draft>) => core.setDraft(S, rid, draft),
-    answer: (rid: string, ...rest: [any, any?, any?]) => core.answer(S, rid, ...rest),
+    answer: (rid: string, ...rest: [any, any?, any?, any?]) => core.answer(S, rid, ...rest),
     openInBrowser: nothing,
   }
   const draw = (ask: PendingAsk, enabled = net.link === 'live') => view.show(<Ask data={{ ask, enabled }} asks={asks} actions={{} as RowActions} />)
@@ -145,6 +146,30 @@ describe('one tap sends one answer to the request on the card', () => {
     deny!.onTap!()
     await wait(20)
     expect(p.writes).toEqual([{ session: S, rid: 'r1', decision: 'allow' }])
+    expect(p.says('Answered')).toBe(true)
+    expect(p.buttons()).toEqual([])
+  })
+
+  test('a grant is listed and Allow for this chat sends the scope once', async () => {
+    const p = phone({
+      ...permission('g1'),
+      grant: [
+        { type: 'addRules', rules: [{ toolName: 'Bash', ruleContent: 'ls:*' }, { toolName: 'Read' }] },
+        { type: 'addDirectories', directories: ['/tmp/x'] },
+        { type: 'setMode' },
+      ],
+    })
+    await gap()
+    expect(p.says('Allow for this chat covers, until the chat restarts:')).toBe(true)
+    expect(p.lines()).toEqual(expect.arrayContaining(['Bash(ls:*)', 'every Read call', 'files in /tmp/x', 'file edits and simple file commands (mkdir, touch, mv, cp, rm) in the folders of this chat']))
+    expect(p.buttons()).toEqual(['Allow for this chat', 'Allow', 'Deny'])
+    const [always] = p.tapsOf('Allow for this chat')
+    const [once] = p.tapsOf('Allow')
+    always!.onTap!()
+    always!.onTap!()
+    once!.onTap!()
+    await wait(20)
+    expect(p.writes).toEqual([{ session: S, rid: 'g1', decision: 'allow', scope: 'session' }])
     expect(p.says('Answered')).toBe(true)
     expect(p.buttons()).toEqual([])
   })

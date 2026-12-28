@@ -82,6 +82,7 @@ export interface AskAnswer {
   decision: Decision;
   answers?: Answers;
   message?: string;
+  scope?: 'session';
 }
 
 export interface ChatAsk {
@@ -573,7 +574,7 @@ export function createChat(name: string, parts: ChatParts): Chat {
     older: loadOlder,
     send: (text, mode) => outbox.send(name, text, mode),
     stop: async () => done(await outbox.stop(name)),
-    answer: (rid, decision, answers, message) => ask.answer({ session: name, rid, decision, answers, message }),
+    answer: (rid, decision, answers, message, scope) => ask.answer({ session: name, rid, decision, answers, message, scope }),
     dequeue: async id => done(await outbox.removeQueued(name, id)),
     sendQueued: async id => done(await outbox.sendQueued(name, id)),
   };

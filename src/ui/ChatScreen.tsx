@@ -197,7 +197,7 @@ export function useRowRenderers({ name, page, ports, server, connection, chat, a
     const askActions: AskActions = {
       draft: (rid) => asks.draft(name, rid),
       setDraft: (rid, draft) => asks.setDraft(name, rid, draft),
-      answer: (rid, decision, answers, message) => chat.answer(rid, decision, answers, message),
+      answer: (rid, decision, answers, message, scope) => chat.answer(rid, decision, answers, message, scope),
       openInBrowser: () => {
         if (page !== null) openLink(dashboardUrl(server, page))
       },

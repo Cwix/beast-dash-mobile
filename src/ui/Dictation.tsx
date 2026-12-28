@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Wave } from 'app-bdchrome'
 import { Text, View } from 'nitro-ui-renderer'
-import type { Dictation } from '../core/dictation'
+import { languageName, type Dictation } from '../core/dictation'
 import { RoundButton } from './Attachments'
 import { Appear, PillButton } from './kit'
 import { color, space, type, weight } from './rows/tokens'
@@ -63,9 +63,9 @@ export function VoicePanel({ dictation }: { dictation: Dictation }) {
 }
 
 export function DictationBar({ dictation }: { dictation: Dictation }) {
-  const { phase, error, canRetry } = useDictation(dictation)
+  const { phase, error, canRetry, redo } = useDictation(dictation)
   useEffect(() => () => void dictation.interrupt(), [dictation])
-  if (phase === 'starting' || phase === 'recording' || (phase === 'idle' && error === null)) return null
+  if (phase === 'starting' || phase === 'recording' || (phase === 'idle' && error === null && !redo)) return null
   return (
     <Appear>
       <View layout={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.md, paddingVertical: space.xs }}>
@@ -74,6 +74,9 @@ export function DictationBar({ dictation }: { dictation: Dictation }) {
         {phase === 'idle' && error !== null && <Line text={error} />}
         {phase === 'kept' && canRetry && <PillButton title="Try again" kind="primary" size={36} onPress={() => void dictation.retry()} />}
         {phase === 'kept' && <PillButton title="Discard" kind="secondary" size={36} onPress={dictation.discard} />}
+        {phase === 'idle' && redo && <Line text={`Was that ${languageName(redo)}?`} />}
+        {phase === 'idle' && redo && <PillButton title="Redo" kind="primary" size={36} onPress={() => void dictation.redo()} />}
+        {phase === 'idle' && redo && <PillButton title="Dismiss" kind="secondary" size={36} onPress={dictation.discard} />}
       </View>
     </Appear>
   )

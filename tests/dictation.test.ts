@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { UploadReply } from '../src/core/attachments'
 import type { HttpRequest, Phase, Server } from '../src/core/contract'
-import { createDictation, meterLevel, type DictationDeps, type Recorder } from '../src/core/dictation'
+import { createDictation, languageName, meterLevel,type DictationDeps, type Recorder } from '../src/core/dictation'
 
 const server: Server = { url: 'https://dash.test', token: 'tok', deviceId: 'd1', name: 'Test' }
 
@@ -24,6 +24,7 @@ function setup(options: { granted?: boolean; size?: number; stored?: string; war
   let interrupted: () => void = () => {}
   let recording: string | null = null
   let n = 0
+  const box = { text: '' }
 
   const media: Recorder = {
     requestMicrophone: async () => options.granted ?? true,
@@ -64,6 +65,11 @@ function setup(options: { granted?: boolean; size?: number; stored?: string; war
     server: () => server,
     deliver: (text) => {
       delivered.push(text)
+      box.text = [box.text.trimEnd(), text].filter(Boolean).join(' ')
+    },
+    read: () => box.text,
+    write: (text) => {
+      box.text = text
     },
     ports: {
       now: () => now,
@@ -110,6 +116,7 @@ function setup(options: { granted?: boolean; size?: number; stored?: string; war
     requests,
     delivered,
     cancelled,
+    box,
     files,
     kv,
     advance,
@@ -138,7 +145,7 @@ describe('dictation', () => {
     const t = setup()
     await record(t)
     expect(t.requests).toEqual(['POST /api/transcribe/warm'])
-    expect(t.uploads[0]!.url).toBe('https://dash.test/api/transcribe?lag=0&lang=en')
+    expect(t.uploads[0]!.url).toBe('https://dash.test/api/transcribe?lag=0')
     expect(t.dictation.state().phase).toBe('transcribing')
     expect(t.files.size).toBe(1)
     await t.uploads[0]!.reply(200, { text: 'hello' })
@@ -158,15 +165,102 @@ describe('dictation', () => {
     expect(t.requests).toEqual(['POST /api/transcribe/warm', 'GET /api/transcribe', 'GET /api/transcribe'])
   })
 
-  test('always sends English, also after Serbian was chosen in an older version', async () => {
+  test('sends no language, also after Serbian was chosen in an older version', async () => {
     const t = setup()
     t.kv.set('vlang.claude-demo', 'sr')
     const next = createDictation('claude-demo', t.deps)
     await record({ ...t, dictation: next })
-    expect(t.uploads[0]!.url).toContain('lang=en')
+    expect(t.uploads[0]!.url).not.toContain('lang=')
+  })
+
+  const hinted = async () => {
+    const t = setup()
+    t.box.text = 'first'
+    await record(t)
     await t.uploads[0]!.reply(200, { text: 'dobar dan', hint: 'sr' })
-    expect(t.delivered).toEqual(['dobar dan'])
+    return t
+  }
+
+  test('a close call keeps the recording and offers a redo', async () => {
+    const t = await hinted()
+    expect(t.dictation.state()).toMatchObject({ phase: 'idle', error: null, redo: 'sr' })
+    expect(t.box.text).toBe('first dobar dan')
+    expect(t.files.size).toBe(1)
+    expect(t.kv.has('dictation.claude-demo')).toBe(false)
+  })
+
+  test('Redo sends the same recording as that language and replaces the text', async () => {
+    const t = await hinted()
+    t.box.text += ' and more'
+    const again = t.dictation.redo()
+    void t.dictation.redo()
+    await flush()
+    expect(t.uploads.length).toBe(2)
+    expect(t.uploads[1]!.uri).toBe(t.uploads[0]!.uri)
+    expect(t.uploads[1]!.url).toBe('https://dash.test/api/transcribe?lag=0&redo=1&lang=sr')
+    await t.uploads[1]!.reply(200, { text: 'добар дан' })
+    await again
+    expect(t.box.text).toBe('first добар дан and more')
+    expect(t.dictation.state()).toMatchObject({ phase: 'idle', error: null, redo: null })
     expect(t.files.size).toBe(0)
+  })
+
+  test('a failed redo keeps the first text', async () => {
+    const t = await hinted()
+    void t.dictation.redo()
+    await flush()
+    await t.uploads[1]!.reply(503, { ok: false })
+    expect(t.box.text).toBe('first dobar dan')
+    expect(t.dictation.state()).toMatchObject({ phase: 'idle', error: 'Not transcribed — try again', redo: null })
+    expect(t.files.size).toBe(0)
+  })
+
+  test('a redo leaves a text that was sent meanwhile', async () => {
+    const t = await hinted()
+    t.box.text = ''
+    void t.dictation.redo()
+    await flush()
+    await t.uploads[1]!.reply(200, { text: 'добар дан' })
+    expect(t.box.text).toBe('')
+    expect(t.dictation.state().error).toBe('The text was already changed, so it was left as it is')
+    expect(t.files.size).toBe(0)
+  })
+
+  test('the recording is discarded when the offer is dismissed, expires, or a new one starts', async () => {
+    const dismissed = await hinted()
+    dismissed.dictation.discard()
+    expect(dismissed.dictation.state().redo).toBeNull()
+    expect(dismissed.files.size).toBe(0)
+
+    const expired = await hinted()
+    await expired.advance(12000)
+    expect(expired.dictation.state().redo).toBeNull()
+    expect(expired.files.size).toBe(0)
+
+    const replaced = await hinted()
+    await replaced.dictation.start()
+    expect(replaced.dictation.state().redo).toBeNull()
+    expect([...replaced.files]).toHaveLength(1)
+    expect(replaced.files.has(replaced.uploads[0]!.uri)).toBe(false)
+
+    const closed = await hinted()
+    closed.dictation.dispose()
+    expect(closed.files.size).toBe(0)
+  })
+
+  test('a recording left on offer when the app was killed is discarded', async () => {
+    const t = await hinted()
+    const next = createDictation('claude-demo', t.deps)
+    expect(next.state()).toMatchObject({ phase: 'idle', redo: null })
+    expect(t.files.size).toBe(0)
+  })
+
+  test('the language of the offer has a name without Intl.DisplayNames', () => {
+    const names = Intl.DisplayNames
+    Object.assign(Intl, { DisplayNames: undefined })
+    expect([languageName('sr'), languageName('xx')]).toEqual(['Serbian', 'xx'])
+    Object.assign(Intl, { DisplayNames: names })
+    expect(languageName('sr')).toBe('Serbian')
   })
 
   test('discard while recording drops it and the microphone can start again', async () => {
