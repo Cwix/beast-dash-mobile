@@ -274,8 +274,7 @@ export function createDemo(base: DemoBase): Demo {
 
   const finish = (room: Room, run: Run, interrupted: boolean) => {
     run.cancel();
-    const [, topic, qid] = /^Plan (\S+), answer to (q\d+) /.exec(room.turns.at(-1)?.text ?? '') ?? [];
-    if (qid && !interrupted) answerPlan(plans.find(plan => plan.topic === topic), qid);
+    for (const [, topic, qid] of interrupted ? [] : (room.turns.at(-1)?.text ?? '').matchAll(/^> Plan (\S+), (q\d+): /gm)) answerPlan(plans.find(plan => plan.topic === topic), qid!);
     const now = base.now();
     const ms = now - run.startedAt;
     const steps = run.steps.map(step => (step.k === 'tool' && !step.done ? { ...step, stale: true } : step));

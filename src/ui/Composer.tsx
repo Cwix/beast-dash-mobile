@@ -5,11 +5,12 @@ import type { Attachments } from '../core/attachments'
 import type { Chat, OutboxItem, SendMode } from '../core/contract'
 import type { Dictation } from '../core/dictation'
 import type { Outbox } from '../core/outbox'
+import type { Plans } from '../core/plans'
 import { AttachButton, AttachmentStrip, type Pickers } from './Attachments'
 import { canSend, ComposerHeight } from './chatChrome'
 import { DictationBar, MicButton, useListening, VoicePanel } from './Dictation'
 import type { IconName } from './icons'
-import { Appear, Float, Icon } from './kit'
+import { Appear, Float, Icon, PillButton } from './kit'
 import { Press } from './rows/parts'
 import { weight } from './rows/tokens'
 import { color, INPUT_MAX_HEIGHT, radius, space, TOUCH, type } from './theme'
@@ -43,7 +44,7 @@ export function Chip({ words, tall, busy, alert, asks }: { words: string; tall?:
   )
 }
 
-function Round({ icon, label, tint, fill, ring, disabled, onTap, onHold }: { icon: IconName; label: string; tint: string; fill: string; ring?: string; disabled?: boolean; onTap: () => void; onHold?: () => void }) {
+export function Round({ icon, label, tint, fill, ring, disabled, onTap, onHold }: { icon: IconName; label: string; tint: string; fill: string; ring?: string; disabled?: boolean; onTap: () => void; onHold?: () => void }) {
   return (
     <Accessible label={label} role="button" disabled={disabled} ripple={color.ripple} style={{ cornerRadius: TOUCH / 2 }}>
       <Press onTap={onTap} onHold={onHold} layout={{ width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center' }}>
@@ -55,7 +56,7 @@ function Round({ icon, label, tint, fill, ring, disabled, onTap, onHold }: { ico
   )
 }
 
-export function Composer({ session, chat, outbox, attachments, dictation, media, working, demo, onSend, inputRef, problem = null, placeholder = 'Message', onAside }: {
+export function Composer({ session, chat, outbox, attachments, dictation, media, working, demo, onSend, inputRef, problem = null, placeholder = 'Message', onAside, answers = null }: {
   session: string
   chat: Pick<Chat, 'send' | 'stop'>
   outbox: Pick<Outbox, 'draft' | 'setDraft' | 'subscribe'>
@@ -69,6 +70,7 @@ export function Composer({ session, chat, outbox, attachments, dictation, media,
   problem?: string | null
   placeholder?: string
   onAside?: ((question: string) => void) | null
+  answers?: { count: number; total: number; send: Plans['send']; onOpen: () => void; onDiscard: () => void } | null
 }) {
   const safe = useSafeAreaInsets()
   const own = useRef<TextInputRef>(null)
@@ -78,7 +80,9 @@ export function Composer({ session, chat, outbox, attachments, dictation, media,
   const waiting = useSyncExternalStore(attachments.subscribe, attachments.waiting)
   const attached = useSyncExternalStore(attachments.subscribe, attachments.list).length
   const hasText = useSyncExternalStore(outbox.subscribe, () => canSend(outbox.draft(session), 0))
-  const ready = hasText || attached > 0
+  const staged = answers?.count ?? 0
+  const [discarding, setDiscarding] = useState(false)
+  const ready = hasText || attached > 0 || staged > 0
   const listening = useListening(dictation)
   const latest = useRef({ session, chat })
   latest.current = { session, chat }
@@ -102,7 +106,9 @@ export function Composer({ session, chat, outbox, attachments, dictation, media,
     if (listening) input.current?.blur()
   }, [input, listening])
 
-  const deliver = async (message: string, mode: SendMode) => {
+  const deliver = (message: string, mode: SendMode) => (answers ? answers.send(session, message, (whole) => post(whole, mode)) : post(message, mode))
+
+  const post = async (message: string, mode: SendMode) => {
     const from = latest.current
     const typed = outbox.draft(from.session)
     const composed = message !== typed.trim()
@@ -123,7 +129,13 @@ export function Composer({ session, chat, outbox, attachments, dictation, media,
   }
 
   const send = (mode: SendMode) => {
-    if (!canSend(outbox.draft(session), attachments.list().length)) return
+    if (!canSend(outbox.draft(session), attachments.list().length)) {
+      if (staged === 0) return
+      BDChrome.haptic(mode === 'now' ? 'light' : 'medium')
+      setNotice(null)
+      deliver('', mode).catch((failure: unknown) => setNotice(failure instanceof Error ? failure.message : 'Not sent'))
+      return
+    }
     if (onAside === null && SIDE_ONLY.test(outbox.draft(session))) return setNotice('Side chats are not available in this chat')
     BDChrome.haptic(mode === 'now' ? 'light' : 'medium')
     setNotice(null)
@@ -152,13 +164,42 @@ export function Composer({ session, chat, outbox, attachments, dictation, media,
             <Appear><Chip words={words} alert /></Appear>
           </View>
         ))}
-        {working && hasText && (
+        {working && (hasText || staged > 0) && (
           <View layout={{ alignItems: 'flex-start', paddingLeft: 2, paddingBottom: space.sm }}>
             <Appear><Chip words="Hold Send to queue" /></Appear>
           </View>
         )}
         <Float shape="composer" layout={{ padding: (PILL_HEIGHT - TOUCH) / 2 }}>
           <DictationBar dictation={dictation} />
+          {answers && staged > 0 && discarding && (
+            <View layout={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingLeft: space.md }}>
+              <Text {...type.callout} color={color.text} layout={{ flex: 1 }}>{staged === 1 ? 'Delete the answer?' : `Delete ${staged} answers?`}</Text>
+              <PillButton title="Keep" kind="ghost" size={44} onPress={() => setDiscarding(false)} />
+              <PillButton
+                title="Delete"
+                kind="danger"
+                size={44}
+                onPress={() => {
+                  setDiscarding(false)
+                  answers.onDiscard()
+                }}
+              />
+            </View>
+          )}
+          {answers && staged > 0 && !discarding && (
+            <View layout={{ flexDirection: 'row', alignItems: 'center', paddingLeft: space.xs }}>
+              <Accessible label={`${staged} of ${answers.total} questions answered, open`} role="button" ripple={color.ripple} style={{ cornerRadius: radius.lg }} layout={{ flex: 1 }}>
+                <Press onTap={answers.onOpen} layout={{ minHeight: TOUCH, flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.sm }}>
+                  <Icon name="check" size={18} color={color.green} />
+                  <View layout={{ flex: 1 }}>
+                    <Text {...type.callout} fontWeight={weight('semibold')} color={color.text} numberOfLines={1}>{staged === answers.total ? (staged === 1 ? '1 answer' : `${staged} answers`) : `${staged} of ${answers.total} answers`}</Text>
+                    <Text {...type.sub} color={color.dim} numberOfLines={1}>Go with your next message</Text>
+                  </View>
+                </Press>
+              </Accessible>
+              <Round icon="x" label="Remove the answers" tint={color.muted} fill="transparent" onTap={() => setDiscarding(true)} />
+            </View>
+          )}
           <AttachmentStrip attachments={attachments} />
           {listening && <VoicePanel dictation={dictation} />}
           <View style={{ opacity: listening ? 0 : 1 }} layout={{ flexDirection: 'row', alignItems: 'flex-end', height: listening ? 0 : undefined, overflow: listening ? 'hidden' : undefined }}>
@@ -166,7 +207,7 @@ export function Composer({ session, chat, outbox, attachments, dictation, media,
             <TextInput
               ref={input}
               multiline
-              placeholder={placeholder}
+              placeholder={staged > 0 ? 'Add something, or just send' : placeholder}
               defaultValue={initial}
               onTextChanged={(change) => {
                 setNotice(null)

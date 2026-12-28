@@ -5,7 +5,6 @@ import { createApi } from '../../src/core/api'
 import { pair } from '../../src/core/client'
 import { createConnection } from '../../src/core/connection'
 import type { Connection, Server, StatsHistory } from '../../src/core/contract'
-import { createOutbox, createWrite } from '../../src/core/outbox'
 import { createPlans, type Plans } from '../../src/core/plans'
 import type { PushStatus } from '../../src/core/push'
 import { ports } from '../../src/platform/ports'
@@ -58,8 +57,7 @@ beforeAll(async () => {
   server = paired
   connection = createConnection(ports)
   connection.start()
-  const write = createWrite(ports, server)
-  plans = createPlans({ api: createApi(ports, server), connection, outbox: createOutbox({ ports, write, link: connection.link, onUnpaired: connection.retry }), ports })
+  plans = createPlans({ api: createApi(ports, server), connection, ports })
   await waitFor(() => expect(connection.link()).toBe('live'), { timeout: 4000 })
   await waitFor(() => expect(connection.stats() !== null && connection.history() !== null && plans.list() !== null).toBe(true), { timeout: 4000 })
 })

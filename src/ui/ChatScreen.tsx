@@ -10,7 +10,7 @@ import type { Dictation } from '../core/dictation'
 import { dashboardUrl } from '../core/newchat'
 import type { Outbox, WriteResult } from '../core/outbox'
 import { pictureLoader } from '../core/pictures'
-import type { Plans } from '../core/plans'
+import { planOf, type Plans } from '../core/plans'
 import { picturesOf, removedRowsOf, rowsOf } from '../core/rows'
 import type { Sides } from '../core/side'
 import type { Pickers } from './Attachments'
@@ -21,7 +21,6 @@ import { Chip, Composer, Measured } from './Composer'
 import { KeyboardInset } from './KeyboardInset'
 import { Appear, Banner, BottomFade, DemoMark, Icon, IconButton, NextCapsule, PillButton, TitleCapsule, TOP_INSET, TopItems } from './kit'
 import { nextWaiting } from './next'
-import { planOf } from './Plans'
 import { rowRenderers, type RowActions } from './rows'
 import { openLink } from './rows/actions'
 import { Ask, type AskActions } from './rows/Ask'
@@ -295,7 +294,7 @@ function SideButton({ parent, side, onPress }: { parent: string; side: ChatSide;
   )
 }
 
-export function ChatScreen({ name, ports, server, connection, plans, chat, api, outbox, asks, attachments, dictation, media, copy, onTitle, onBack, onMenu, onNext, onPlan, onLeaveDemo, side }: {
+export function ChatScreen({ name, ports, server, connection, plans, chat, api, outbox, asks, attachments, dictation, media, copy, onTitle, onBack, onMenu, onNext, onQuestions, onLeaveDemo, side }: {
   name: string
   ports: Ports
   server: Server
@@ -313,7 +312,7 @@ export function ChatScreen({ name, ports, server, connection, plans, chat, api, 
   onBack: () => void
   onMenu: () => void
   onNext: (name: string) => void
-  onPlan: (id: string) => void
+  onQuestions: (id: string) => void
   onLeaveDemo?: () => void
   side?: ChatSide
 }) {
@@ -322,6 +321,7 @@ export function ChatScreen({ name, ports, server, connection, plans, chat, api, 
   const sessions = useSyncExternalStore(connection.subscribe, connection.sessions)
   const dash = useSyncExternalStore(connection.subscribe, connection.state)
   const plan = planOf(useSyncExternalStore(plans.subscribe, plans.list), name)
+  const answered = useSyncExternalStore(plans.subscribe, () => (plan ? plans.answered(plan.id) : 0))
   const [following, setFollowing] = useState(true)
   const [notice, setNotice] = useState<string | null>(null)
   const latest = useRows(chat)
@@ -345,7 +345,11 @@ export function ChatScreen({ name, ports, server, connection, plans, chat, api, 
   }, [current])
 
   const renderers = useRowRenderers({ name, page: onLeaveDemo ? null : name, ports, server, connection, chat, api, outbox, asks, copy, onNotice: setNotice })
-  const questions = removed ? 0 : plan?.waiting.length ?? 0
+  const questions = removed || !plan ? 0 : plan.waiting.length - answered
+  const openQuestions = () => {
+    Keyboard.dismiss()
+    if (plan) onQuestions(plan.id)
+  }
   const aside = side && !removed && side.sides.allowed(name) ? side : undefined
   const openAside = (question: string) => {
     Keyboard.dismiss()
@@ -401,10 +405,7 @@ export function ChatScreen({ name, ports, server, connection, plans, chat, api, 
           onRetry={connection.retry}
           onBrowser={state.link === 'unpaired' || server.url === DEMO_SERVER.url ? undefined : () => openLink(dashboardUrl(server, name))}
           onOlder={() => void chat.older()}
-          onQuestions={() => {
-            Keyboard.dismiss()
-            if (plan) onPlan(plan.id)
-          }}
+          onQuestions={openQuestions}
         />
         {toEnd && <ToEnd working={state.working} onPress={() => setFollowing(true)} />}
         <View layout={{ position: 'absolute', right: 0, bottom: 0, left: 0 }}>
@@ -421,6 +422,7 @@ export function ChatScreen({ name, ports, server, connection, plans, chat, api, 
               demo={!!onLeaveDemo}
               problem={notice}
               onAside={aside ? openAside : null}
+              answers={plan?.topic ? { count: answered, total: plan.waiting.length, send: plans.send, onOpen: openQuestions, onDiscard: () => plans.discard(plan.id) } : null}
               onSend={() => {
                 setNotice(null)
                 setFollowing(true)

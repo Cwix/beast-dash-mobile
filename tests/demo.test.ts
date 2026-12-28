@@ -8,7 +8,7 @@ import type { DashState, HttpResponse, Phase, Ports } from '../src/core/contract
 import { DEMO_SERVER, DELTA_MS, TOOL_MS, createDemo, type Demo } from '../src/core/demo';
 import { createOutbox, createWrite } from '../src/core/outbox';
 import { applyOps } from '../src/core/patch';
-import { answerMessage } from '../src/core/plans';
+import { answersMessage } from '../src/core/plans';
 import { rowsOf } from '../src/core/rows';
 import { SseParser } from '../src/core/sse';
 
@@ -382,7 +382,7 @@ describe('measurements, plans and side chats', () => {
     const { demo, api } = world();
     const events = await open(demo, '/api/events');
     const { plans } = dataOf(await api.plans());
-    expect(plans.map(plan => [plan.id, plan.waiting.length, plan.finished])).toEqual([[RUNNING, 1, false], [WAITING, 1, false], ['blog-theme/dark-mode', 0, true]]);
+    expect(plans.map(plan => [plan.id, plan.waiting.length, plan.finished])).toEqual([[RUNNING, 3, false], [WAITING, 1, false], ['blog-theme/dark-mode', 0, true]]);
     for (const { id, total } of plans) expect(dataOf(await api.plan(id)).phases.flatMap(phase => phase.tasks)).toHaveLength(total);
     expect(dataOf(await api.plan(WAITING)).waiting[0]!.detail).toBeTruthy();
     expect(await api.plan('todo-api/nothing')).toMatchObject({ ok: false, status: 404 });
@@ -398,10 +398,10 @@ describe('measurements, plans and side chats', () => {
     const { demo, api, advance } = world();
     const events = await open(demo, '/api/events');
     const plan = dataOf(await api.plan(RUNNING));
-    await api.send(plan.sessions[0]!, answerMessage(plan.topic!, plan.waiting[0]!, 'In a group at the end'));
-    expect(dataOf(await api.plan(RUNNING)).waiting).toHaveLength(1);
+    await api.send(plan.sessions[0]!, answersMessage(plan.topic!, plan.waiting.map(question => ({ question, text: 'As you suggest' })), 'And one more thing'));
+    expect(dataOf(await api.plan(RUNNING)).waiting).toHaveLength(3);
     await advance(90_000);
-    expect(events.events.filter(event => event.name === 'plan')).toHaveLength(1);
+    expect(events.events.filter(event => event.name === 'plan')).toHaveLength(3);
     expect(dataOf(await api.plan(RUNNING)).waiting).toEqual([]);
   });
 

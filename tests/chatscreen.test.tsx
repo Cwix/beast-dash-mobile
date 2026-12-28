@@ -116,7 +116,7 @@ function mount(element: ReactNode) {
 const S = 'claude-demo'
 const item = (more: Partial<OutboxItem> = {}) => ({ id: '1', text: 'hi', mode: 'now', state: 'sent', error: null, ...more }) as OutboxItem
 
-function phone({ state: first, waiting = 0, demo = false, draft = '', attached = 0, uploads = false, removed = false, questions = [] }: { state?: Partial<ChatState>; waiting?: number; demo?: boolean; draft?: string; attached?: number; uploads?: boolean; removed?: boolean; questions?: string[] } = {}) {
+function phone({ state: first, waiting = 0, demo = false, draft = '', attached = 0, uploads = false, removed = false, questions = [], answers = 0 }: { state?: Partial<ChatState>; waiting?: number; demo?: boolean; draft?: string; attached?: number; uploads?: boolean; removed?: boolean; questions?: string[]; answers?: number } = {}) {
   const listeners = new Set<() => void>()
   const changed = () => {
     for (const listener of [...listeners]) listener()
@@ -134,11 +134,16 @@ function phone({ state: first, waiting = 0, demo = false, draft = '', attached =
   const files = Array.from({ length: attached }, (_, id) => ({ id: String(id), name: 'a.png', mime: 'image/png', size: 1, state: 'done', progress: 1 })) as unknown as Attachment[]
   const calls = {
     send: mock(async (_: string, __: string) => item()),
-    stop: mock(async () => {}), older: mock(async () => {}), cancel: mock(nothing), back: mock(nothing), menu: mock(nothing), next: mock((_: string) => {}), plan: mock((_: string) => {}), retry: mock(nothing), leave: mock(nothing), copy: mock((_: string) => {}),
+    stop: mock(async () => {}), older: mock(async () => {}), cancel: mock(nothing), back: mock(nothing), menu: mock(nothing), next: mock((_: string) => {}), questions: mock((_: string) => {}), retry: mock(nothing), leave: mock(nothing), copy: mock((_: string) => {}),
   }
   const dash = removed ? { projects: [] } : null
   const sessions = [...(removed ? [] : [{ name: S }]), ...Array.from({ length: waiting }, (_, i) => ({ name: `other-${i}`, claude: { state: 'permission' } }))]
-  const planned = [{ id: 'other/plan', sessions: ['other'], archived: null, waiting: [{ id: 'q1' }] }, { id: 'shop/cart', sessions: [S], archived: null, waiting: questions.map(id => ({ id })) }]
+  const planned = [{ id: 'other/plan', sessions: ['other'], archived: null, waiting: [{ id: 'q1' }] }, { id: 'shop/cart', sessions: [S], topic: 'cart', archived: null, waiting: questions.map(id => ({ id })) }]
+  let staged = answers
+  const plans = {
+    subscribe, list: () => planned, answered: (id: string) => (id === 'shop/cart' ? staged : 0), discard: () => { staged = 0; changed() },
+    send: (_: string, message: string, deliver: (whole: string) => Promise<OutboxItem>) => deliver(staged ? ['ANSWERS', message].filter(Boolean).join(' ') : message),
+  }
   const quiet = { phase: 'idle', startedAt: null, note: null, error: null, canRetry: false }
   const props = {
     name: S, ports: {}, server: { url: 'https://beast.invalid', token: '' }, api: {}, asks: {}, media: {}, copy: calls.copy,
@@ -150,7 +155,7 @@ function phone({ state: first, waiting = 0, demo = false, draft = '', attached =
       send: async (read: () => string, deliver: (message: string) => Promise<unknown>) => { await deliver(read().trim()); return { sent: true } },
     },
     dictation: { subscribe, state: () => quiet, interrupt: async () => {}, start: async () => {}, stop: async () => {} },
-    onTitle: nothing, onBack: calls.back, onMenu: calls.menu, onNext: calls.next, onPlan: calls.plan, plans: { subscribe, list: () => planned }, onLeaveDemo: demo ? calls.leave : undefined,
+    onTitle: nothing, onBack: calls.back, onMenu: calls.menu, onNext: calls.next, onQuestions: calls.questions, plans, onLeaveDemo: demo ? calls.leave : undefined,
   } as unknown as ComponentProps<typeof ChatScreen>
 
   const { show, nodes, flush, named, gestures, says, tap } = mount(<ChatScreen {...props} />)
@@ -275,6 +280,41 @@ describe('the composer', () => {
     expect(haptic.mock.calls).toEqual([['medium']])
     p.type('')
     expect(p.says('Hold Send to queue')).toBe(false)
+  })
+
+  test('the answers wait above the box and go with the next message', async () => {
+    const p = phone({ questions: ['q1', 'q2', 'q3'], answers: 2 })
+    expect(p.says('2 of 3 answers')).toBe(true)
+    p.tap('2 of 3 questions answered, open')
+    expect(p.calls.questions.mock.calls).toEqual([['shop/cart']])
+    expect(p.off('Send')).toBe(false)
+    p.tap('Send')
+    await wait()
+    p.type('check them')
+    p.hold('Send')
+    await wait()
+    expect(p.calls.send.mock.calls).toEqual([['ANSWERS', 'now'], ['ANSWERS check them', 'queue']])
+  })
+
+  test('a failed send gives back only my own words', async () => {
+    const p = phone({ questions: ['q1'], answers: 1, draft: 'check it' })
+    p.calls.send.mockResolvedValueOnce(item({ state: 'failed', error: 'No room' }))
+    p.tap('Send')
+    await wait()
+    p.flush()
+    expect(p.draft()).toBe('check it')
+    expect(p.says('No room')).toBe(true)
+  })
+
+  test('the answers are deleted only after a second tap', () => {
+    const p = phone({ questions: ['q1', 'q2'], answers: 2 })
+    p.tap('Remove the answers')
+    expect(p.says('Delete 2 answers?')).toBe(true)
+    p.tap('Keep')
+    expect(p.says('2 answers')).toBe(true)
+    p.tap('Remove the answers')
+    p.tap('Delete')
+    expect(p.off('Send')).toBe(true)
   })
 
   test('Send becomes Cancel while uploads wait', () => {
@@ -433,8 +473,9 @@ describe('the floating items', () => {
   test('the open questions of the chat\'s plan are one tap away', () => {
     const p = phone({ questions: ['q1', 'q2'] })
     p.tap('2 open questions')
-    expect(p.calls.plan.mock.calls).toEqual([['shop/cart']])
+    expect(p.calls.questions.mock.calls).toEqual([['shop/cart']])
     expect(phone({ questions: ['q1'] }).names()).toContain('1 open question')
+    expect(phone({ questions: ['q1', 'q2'], answers: 1 }).names()).toContain('1 open question')
     expect(phone().names().some(name => name.includes('open question'))).toBe(false)
   })
 })

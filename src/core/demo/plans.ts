@@ -68,7 +68,11 @@ export function seedPlans(now: number): SeedPlan[] {
           ],
         },
       ],
-      waiting: [{ id: 'q1', q: 'Should salt and oil be on the list?', detail: 'They could be in a separate group at the end.', blocks: ['T3'], asked: now - 40 * 60_000 }],
+      waiting: [
+        { id: 'q1', q: 'Should salt and oil be on the list?', detail: 'They could be in a separate group at the end.', blocks: ['T3'], asked: now - 40 * 60_000 },
+        { id: 'q2', q: 'What should a ticked line do?', detail: 'It could **move to the end** of the list, or stay in its place with a line through it.', blocks: ['T4'], asked: now - 35 * 60_000 },
+        { id: 'q3', q: 'How long should the link to the list work?', detail: 'Suggested: **one week**. Anyone who has the link can open the list.', blocks: ['T5'], asked: now - 30 * 60_000 },
+      ],
     },
     {
       project: 'todo-api',

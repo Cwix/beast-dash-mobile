@@ -243,8 +243,7 @@ function begin(name) {
 function finish(name, startedAt) {
   clearInterval(running.get(name)); running.delete(name);
   const snap = live[name], now = Date.now(), { turns } = files[name][0];
-  const [, topic, qid] = /^Plan (\S+), answer to (q\d+) /.exec(turns.at(-1).text) || [];
-  if (qid) answerPlan(plans.find(p => p.topic === topic), qid);
+  for (const [, topic, qid] of turns.at(-1).text.matchAll(/^> Plan (\S+), (q\d+): /gm)) answerPlan(plans.find(p => p.topic === topic), qid);
   turns.push({ role: 'assistant', id: `sent-turn-${++turnCount}`, ts: startedAt, steps: answer.map(x => x.k === 'tool' ? { ...x, done: true } : x), model: snap.model, dur: now - startedAt });
   Object.assign(snap, { state: 'idle', since: now, turn: null });
   emit(name, resultEvent(now - startedAt));

@@ -3,7 +3,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { join } from 'node:path';
 import { createApi, type Api, type Reply } from '../src/core/api';
 import type { HttpResponse, Ports } from '../src/core/contract';
-import { answerMessage } from '../src/core/plans';
+import { answersMessage } from '../src/core/plans';
 
 const TOKEN = 'fixture-token-'.padEnd(43, '0');
 const ASK = 'claude-atlas-api', PLAN = 'claude-atlas-api-2', QUESTION = 'claude-chat-260105-0915', LONG = 'claude-atlas-shop', HUGE = 'claude-tide-table', CLEARED = 'claude-chat-260106-1120', IDLE = 'claude-northwind-app-2';
@@ -361,7 +361,7 @@ describe('fixture server', () => {
 
     const plan = good(await api.plan(RUNNING));
     expect(plan.sessions).toEqual([IDLE]);
-    good(await api.send(IDLE, answerMessage(plan.topic!, plan.waiting[0]!, 'Yes.')));
+    good(await api.send(IDLE, answersMessage(plan.topic!, [{ question: plan.waiting[0]!, text: 'Yes.' }], 'And one more thing')));
     await events.wait('plan', ({ id }) => id === RUNNING);
     expect(good(await api.plan(RUNNING)).waiting).toEqual([]);
     events.close();

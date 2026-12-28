@@ -2,6 +2,7 @@ import agent from '../assets/icons/agent.svg'
 import alert from '../assets/icons/alert.svg'
 import arrowDown from '../assets/icons/arrow-down.svg'
 import arrowLeft from '../assets/icons/arrow-left.svg'
+import arrowRight from '../assets/icons/arrow-right.svg'
 import arrowUp from '../assets/icons/arrow-up.svg'
 import back from '../assets/icons/back.svg'
 import bellOff from '../assets/icons/bell-off.svg'
@@ -44,6 +45,7 @@ import x from '../assets/icons/x.svg'
 export const icons = {
   back,
   'arrow-left': arrowLeft,
+  'arrow-right': arrowRight,
   'chevron-right': chevronRight,
   'chevron-down': chevronDown,
   plus,

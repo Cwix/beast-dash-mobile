@@ -1,11 +1,11 @@
 import { useEffect, useState, useSyncExternalStore, type ComponentProps } from 'react'
-import { Accessible, BDChrome, Spinner } from 'app-bdchrome'
+import { Accessible, Spinner } from 'app-bdchrome'
 import { RichText } from 'app-bdtext'
-import { Keyboard, ScrollView, ScrollViewContent, Text, useKeyboardInset, useSafeAreaInsets, View } from 'nitro-ui-renderer'
+import { ScrollView, ScrollViewContent, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import type { Connection, PlanDetail, PlanPhase, PlanQuestion, PlanTask, PlanTaskStatus } from '../core/contract'
 import { blocksOf } from '../core/markdown'
 import type { Plans } from '../core/plans'
-import { Field, Icon, IconButton, PillButton, SectionLabel, TITLE_INSET, TopItems } from './kit'
+import { Icon, IconButton, PillButton, SectionLabel, TITLE_INSET, TopItems } from './kit'
 import { Bar } from './Meter'
 import { isFinished, Notice, planData, planTitle } from './Plans'
 import { BlockView } from './rows/Blocks'
@@ -89,25 +89,23 @@ function Phase({ phase, open, tasks, actions, onToggle, onTask }: {
   )
 }
 
-function Question({ id, plans, question, actions, live, onFocusChange, onSend }: {
-  id: string
-  plans: Plans
-  question: PlanQuestion
-  actions: Actions
-  live: boolean
-  onFocusChange: (focused: boolean) => void
-  onSend: () => void
-}) {
-  const error = useSyncExternalStore(plans.subscribe, () => plans.failure(id, question.id))
-  const about = [question.id, question.blocks.length > 0 ? `blocks ${question.blocks.join(', ')}` : ''].filter(Boolean).join(' · ')
+function QuestionRow({ id, plans, question, first, onOpen }: { id: string; plans: Plans; question: PlanQuestion; first: boolean; onOpen: () => void }) {
+  const answer = useSyncExternalStore(plans.subscribe, () => plans.draft(id, question.id).trim())
+  const failure = useSyncExternalStore(plans.subscribe, () => plans.failure(id, question.id))
   return (
-    <View style={{ ...panel, borderColor: color.amber }} layout={{ borderWidth: 1, padding: space.lg, gap: space.sm }}>
-      {blocksOf(question.q).map((block, i) => <BlockView key={i} id={`question:${question.id}:${i}`} block={block} actions={actions} />)}
-      {blocksOf(question.detail ?? '').map((block, i) => <BlockView key={i} id={`detail:${question.id}:${i}`} block={block} actions={actions} tint={color.muted} fontSize={type.sub.fontSize} />)}
-      {mono(about, color.dim)}
-      <Field placeholder="Your answer" multiline defaultValue={plans.draft(id, question.id)} error={error} onTextChanged={(text) => plans.setDraft(id, question.id, text)} onFocusChange={onFocusChange} />
-      <PillButton title="Send" kind="primary" size={44} disabled={!live} onPress={onSend} />
-      {!live && <Text {...type.sub} color={color.dim}>No connection. Your text stays here.</Text>}
+    <View>
+      {!first && <View style={{ background: color.line }} layout={{ height: 1 }} />}
+      <Accessible label={[question.q, answer ? `your answer: ${answer}` : 'no answer yet', failure].filter(Boolean).join(', ')} role="button" ripple={color.ripple}>
+        <Press onTap={onOpen} layout={{ minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.md }}>
+          <Mark status={answer ? 'done' : 'todo'} />
+          <View layout={{ flex: 1, gap: 2 }}>
+            <Text {...type.callout} color={color.text} numberOfLines={2}>{question.q}</Text>
+            {answer ? <Text {...type.sub} color={color.muted} numberOfLines={1}>{answer}</Text> : null}
+            {failure ? <Text {...type.sub} color={color.amber}>{failure}</Text> : null}
+          </View>
+          <Icon name="chevron-right" size={16} color={color.dim} />
+        </Press>
+      </Accessible>
     </View>
   )
 }
@@ -131,18 +129,16 @@ function Head({ plan }: { plan: PlanDetail }) {
   )
 }
 
-export function Plan({ id, connection, plans, actions, onBack }: { id: string; connection: Connection; plans: Plans; actions: Actions; onBack: () => void }) {
+export function Plan({ id, connection, plans, actions, onBack, onQuestions }: { id: string; connection: Connection; plans: Plans; actions: Actions; onBack: () => void; onQuestions: (question?: string) => void }) {
   const safe = useSafeAreaInsets()
-  const inset = useKeyboardInset()
   const link = useSyncExternalStore(connection.subscribe, connection.link)
   const plan = useSyncExternalStore(plans.subscribe, () => plans.detail(id))
   const failed = useSyncExternalStore(plans.subscribe, () => plans.error(id))
   const [phases, setPhases] = useState<ReadonlySet<number>>(new Set())
   const [tasks, setTasks] = useState<ReadonlySet<string>>(new Set())
-  const [focused, setFocused] = useState<string | null>(null)
   const live = link === 'live'
   const current = plan?.phase?.n
-  const answering = inset > 0 && plan?.waiting.some((question) => question.id === focused) ? focused : null
+  const left = (plan?.waiting.length ?? 0) - useSyncExternalStore(plans.subscribe, () => plans.answered(id))
 
   useEffect(() => {
     plans.open(id)
@@ -153,14 +149,8 @@ export function Plan({ id, connection, plans, actions, onBack }: { id: string; c
     if (current !== undefined) setPhases((open) => new Set([...open, current]))
   }, [current])
 
-  const send = (qid: string) => {
-    BDChrome.haptic('light')
-    void Keyboard.dismiss()
-    void plans.answer(id, qid, plans.draft(id, qid))
-  }
-
   return (
-    <View style={{ background: color.bg }} layout={{ flex: 1, paddingBottom: inset > 0 ? safe.bottom + inset : 0 }}>
+    <View style={{ background: color.bg }} layout={{ flex: 1 }}>
       <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never">
         <ScrollViewContent layout={{ paddingTop: safe.top + TITLE_INSET, paddingLeft: safe.left + space.md, paddingRight: safe.right + space.md, paddingBottom: safe.bottom + space.xl, gap: space.sm }}>
           {!plan && !live && <Notice words="No connection to the server" />}
@@ -168,39 +158,29 @@ export function Plan({ id, connection, plans, actions, onBack }: { id: string; c
           {live && failed && <Notice words={failed} retry={() => void plans.refresh()} />}
           {plan && (
             <>
-              {!answering && <Head plan={plan} />}
+              <Head plan={plan} />
               {!live && <Text {...type.sub} color={color.amber} layout={{ paddingHorizontal: space.xs }}>No connection. This is what was loaded before.</Text>}
-              {!answering && plan.waiting.length > 0 && <SectionLabel title="Open questions" inset={space.xs} />}
-              {plan.waiting.filter((question) => !answering || question.id === answering).map((question) => (
-                <Question
-                  key={question.id}
-                  id={id}
-                  plans={plans}
-                  question={question}
-                  actions={actions}
-                  live={live}
-                  onFocusChange={(has) => setFocused((known) => (has ? question.id : known === question.id ? null : known))}
-                  onSend={() => send(question.id)}
-                />
-              ))}
-              {answering ? (
-                <PillButton title="Show the whole plan" kind="ghost" size={44} onPress={() => void Keyboard.dismiss()} />
-              ) : (
+              {plan.waiting.length > 0 && (
                 <>
-                  <SectionLabel title="Phases" inset={space.xs} />
-                  {plan.phases.map((phase) => (
-                    <Phase
-                      key={phase.n}
-                      phase={phase}
-                      open={phases.has(phase.n)}
-                      tasks={tasks}
-                      actions={actions}
-                      onToggle={() => setPhases((open) => toggled(open, phase.n))}
-                      onTask={(task) => setTasks((open) => toggled(open, task))}
-                    />
-                  ))}
+                  <SectionLabel title="Open questions" inset={space.xs} />
+                  <View style={panel} layout={{ borderWidth: 1, overflow: 'hidden' }}>
+                    {plan.waiting.map((question, i) => <QuestionRow key={question.id} id={id} plans={plans} question={question} first={i === 0} onOpen={() => onQuestions(question.id)} />)}
+                  </View>
+                  <PillButton title={left === 0 ? 'Look at the answers' : left < plan.waiting.length ? `Continue, ${left} left` : left === 1 ? 'Answer the question' : `Answer ${left} questions`} kind="primary" size={44} onPress={() => onQuestions()} />
                 </>
               )}
+              <SectionLabel title="Phases" inset={space.xs} />
+              {plan.phases.map((phase) => (
+                <Phase
+                  key={phase.n}
+                  phase={phase}
+                  open={phases.has(phase.n)}
+                  tasks={tasks}
+                  actions={actions}
+                  onToggle={() => setPhases((open) => toggled(open, phase.n))}
+                  onTask={(task) => setTasks((open) => toggled(open, task))}
+                />
+              ))}
             </>
           )}
         </ScrollViewContent>

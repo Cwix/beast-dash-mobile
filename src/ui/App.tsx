@@ -37,6 +37,7 @@ import { KeyboardInset } from './KeyboardInset'
 import { IconsContext } from './kit'
 import { NewChat } from './NewChat'
 import { Plan } from './Plan'
+import { Questions } from './Questions'
 import { FilesContext, type Files as FileActions } from './rows/parts'
 import { Settings } from './Settings'
 import { SideChat } from './SideChat'
@@ -55,6 +56,7 @@ export type Routes = {
   Pair: undefined
   File: FileTarget
   Plan: { id: string }
+  Questions: { id: string; start?: string; chat?: string }
 }
 
 export type Device = {
@@ -116,7 +118,6 @@ export function createStore({ ports: base, media, icons: renderer }: Device) {
       planAnswer: (id, q, text) => apiNow().planAnswer(id, q, text),
     },
     connection,
-    outbox,
     ports: scoped,
   })
   const sides = createSides({
@@ -239,7 +240,7 @@ function ChatRoute({ store, server, device, onLeaveDemo, name }: Screen & { name
       onBack={navigation.goBack}
       onMenu={() => navigation.navigate('Menu', { name })}
       onNext={(next) => navigation.replace('Chat', { name: next })}
-      onPlan={(id) => navigation.navigate('Plan', { id })}
+      onQuestions={(id) => navigation.navigate('Questions', { id, chat: name })}
       onLeaveDemo={onLeaveDemo}
       side={{
         sides: store.sides,
@@ -388,7 +389,23 @@ function ChatsRoute({ store, server, onLeaveDemo }: Screen) {
 function PlanRoute({ store, server, device, id }: Screen & { id: string }) {
   const navigation = useNavigation<StackNavigationProp<Routes>>()
   const [actions] = useState(() => ({ copy: device.copy, loadImage: pictureLoader(store.ports, createApi(store.ports, server), store.connection) }))
-  return <Plan id={id} connection={store.connection} plans={store.plans} actions={actions} onBack={navigation.goBack} />
+  return <Plan id={id} connection={store.connection} plans={store.plans} actions={actions} onBack={navigation.goBack} onQuestions={(start) => navigation.navigate('Questions', { id, start })} />
+}
+
+function QuestionsRoute({ store, server, device, id, start, chat }: Screen & Routes['Questions']) {
+  const navigation = useNavigation<StackNavigationProp<Routes>>()
+  const [actions] = useState(() => ({ copy: device.copy, loadImage: pictureLoader(store.ports, createApi(store.ports, server), store.connection) }))
+  return (
+    <Questions
+      id={id}
+      start={start}
+      connection={store.connection}
+      plans={store.plans}
+      actions={actions}
+      onBack={navigation.goBack}
+      onDone={(name) => (name === null || name === chat ? navigation.goBack() : navigation.replace('Chat', { name }))}
+    />
+  )
 }
 
 function NewChatRoute({ store }: Screen) {
@@ -609,6 +626,9 @@ function Root({ device, links, navigation, onDisconnected, onDemo, onLeaveDemo }
             </Stack.Screen>
             <Stack.Screen name="Plan">
               {({ route }) => <PlanRoute key={route.params.id} {...screen} id={route.params.id} />}
+            </Stack.Screen>
+            <Stack.Screen name="Questions">
+              {({ route }) => <QuestionsRoute key={route.params.id} {...screen} {...route.params} />}
             </Stack.Screen>
             <Stack.Screen name="Chat">
               {({ route }) => <ChatRoute key={route.params.name} {...screen} name={route.params.name} />}
