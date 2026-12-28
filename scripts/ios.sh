@@ -99,6 +99,9 @@ case "$1" in
     ;;
   upload)
     sign upload
+    TAG="build-$(sed -n 's/^ *versionCode = \([0-9]*\)$/\1/p' "$ROOT/android/app/build.gradle.kts")"
+    git -C "$ROOT" ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null || git -C "$ROOT" push origin "HEAD:refs/tags/$TAG"
+    echo "$TAG: GitHub publishes the release in 45 minutes if nobody did before"
     ;;
   test)
     sync

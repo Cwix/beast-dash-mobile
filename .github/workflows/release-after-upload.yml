@@ -1,0 +1,49 @@
+name: Release after upload
+
+on:
+  push:
+    tags: ['build-*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag of the uploaded build, such as build-26122807
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    outputs:
+      created: ${{ steps.publish.outputs.created }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - name: Give Apple and the chat time
+        if: github.event_name == 'push'
+        run: sleep 45m
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Publish the release if it is missing
+        id: publish
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then echo "$TAG is already released"; exit 0; fi
+          node scripts/release-notes.ts "${TAG#build-}" > /tmp/notes.md
+          gh release create "$TAG" --verify-tag --title "0.3.0 (${TAG#build-})" --notes-file /tmp/notes.md
+          echo "created=true" >> "$GITHUB_OUTPUT"
+
+  announce:
+    needs: release
+    if: needs.release.outputs.created == 'true'
+    uses: ./.github/workflows/release-to-slack.yml
+    with:
+      tag: ${{ inputs.tag || github.ref_name }}
+    secrets: inherit
