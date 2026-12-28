@@ -8,6 +8,13 @@ export interface Release {
 
 export const RELEASES: [Release, ...Release[]] = [
   {
+    build: 26122901,
+    date: '29 December 2026',
+    items: [
+      { title: 'Keyboard on iPhone', text: 'The chat dropped for a moment when the keyboard opened, and the message box could stop in the wrong place. Now they move together.' },
+    ],
+  },
+  {
     build: 26122808,
     date: '28 December 2026',
     items: [
