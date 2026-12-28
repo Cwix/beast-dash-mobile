@@ -21,6 +21,7 @@ import { createOutbox, createWrite, type Write } from '../core/outbox'
 import { isPicture, isVideo, pictureLoader, pictureUrl, videoSource } from '../core/pictures'
 import { createPlans } from '../core/plans'
 import type { PushController, PushStatus } from '../core/push'
+import { sendReport, type Report } from '../core/report'
 import { createSides } from '../core/side'
 import { iconRenderer } from '../platform/icons'
 import { useLinks as usePhoneLinks } from '../platform/link'
@@ -66,12 +67,13 @@ export type Device = {
   viewer?: Viewer
   scan?: () => Promise<string | undefined>
   copy: (text: string) => void
+  report: (report: Report) => Promise<void>
   push: PushController
   usePush: (screen: PushScreen) => void
 }
 
 const media = new BDMedia()
-const phone: Device = { ports, media, icons: iconRenderer(), viewer, scan: () => media.scanCode(), copy: copyText, push, usePush }
+const phone: Device = { ports, media, icons: iconRenderer(), viewer, scan: () => media.scanCode(), copy: copyText, report: (report) => sendReport(ports, APP_VERSION, report), push, usePush }
 
 const pushOff: PushStatus = { state: 'off', message: '' }
 const demoPush: PushController = {
@@ -282,7 +284,7 @@ function SideRoute({ store, server, device, onLeaveDemo, name }: Screen & { name
   )
 }
 
-function MenuRoute({ store, server, device, name }: Screen & { name: string }) {
+function MenuRoute({ store, server, device, onLeaveDemo, name }: Screen & { name: string }) {
   const navigation = useNavigation<StackNavigationProp<Routes>>()
   const state = useSyncExternalStore(store.connection.subscribe, store.connection.state)
   const sessions = useSyncExternalStore(store.connection.subscribe, store.connection.sessions)
@@ -303,6 +305,8 @@ function MenuRoute({ store, server, device, name }: Screen & { name: string }) {
         savedAt={savedAt}
         write={store.write}
         copy={device.copy}
+        report={device.report}
+        demo={!!onLeaveDemo}
         onClose={navigation.goBack}
         onSide={store.sides.allowed(name) ? () => navigation.replace('Side', { name }) : undefined}
       />

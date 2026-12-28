@@ -33,6 +33,7 @@ const device: Device = {
     fileSize: () => 0,
   },
   copy: () => {},
+  report: async () => {},
   push: {
     start: () => () => {},
     setReady: () => {},

@@ -449,10 +449,12 @@ describe('the floating items', () => {
     expect(p.calls.next.mock.calls).toEqual([['other-0']])
   })
 
-  test('the demo has its mark and no menu, attach or mic', () => {
+  test('the demo has its mark and its menu, and no Next, attach or mic', () => {
     const p = phone({ demo: true, waiting: 2 })
     expect(p.names()).toContain('Demo')
-    expect(p.names().some(name => name.startsWith('Menu') || name.startsWith('Next'))).toBe(false)
+    expect(p.names().some(name => name.startsWith('Next'))).toBe(false)
+    p.tap(p.names().find(name => name.startsWith('Menu'))!)
+    expect(p.calls.menu).toHaveBeenCalledTimes(1)
     expect(p.says('Attach') || p.names().includes('Attach')).toBe(false)
     expect(p.says('Dictate') || p.names().includes('Dictate')).toBe(false)
     p.tap('Demo')

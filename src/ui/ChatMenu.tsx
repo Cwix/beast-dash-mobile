@@ -5,12 +5,14 @@ import { ScrollView, ScrollViewContent, Text, View } from 'nitro-ui-renderer'
 import type { Link, Project, Server, Session, Turn } from '../core/contract'
 import { dashboardUrl, lastAnswer, renameChat } from '../core/newchat'
 import type { Write } from '../core/outbox'
+import type { Report } from '../core/report'
 import { chatName } from './Chats'
 import { Avatar, Field, Group, GroupRow, LinkState, PillButton } from './kit'
+import { ReportAnswer } from './ReportAnswer'
 import { openLink } from './rows/actions'
 import { color, space, type } from './theme'
 
-export function ChatMenu({ server, session, projects = [], turns, link, savedAt = null, write, copy, onClose, onSide }: {
+export function ChatMenu({ server, session, projects = [], turns, link, savedAt = null, write, copy, report, demo, onClose, onSide }: {
   server: Server
   session: Session
   projects?: Project[]
@@ -19,12 +21,15 @@ export function ChatMenu({ server, session, projects = [], turns, link, savedAt 
   savedAt?: number | null
   write: Write
   copy: (text: string) => void
+  report: (report: Report) => Promise<void>
+  demo: boolean
   onClose: () => void
   onSide?: () => void
 }) {
   const current = session.claude?.label ?? ''
   const label = useRef(current)
   const [renaming, setRenaming] = useState(false)
+  const [reporting, setReporting] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [copied, setCopied] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -83,7 +88,9 @@ export function ChatMenu({ server, session, projects = [], turns, link, savedAt 
               </View>
             </View>
           </View>
-          {renaming ? (
+          {reporting !== null ? (
+            <ReportAnswer answer={reporting} report={report} onCancel={() => setReporting(null)} />
+          ) : renaming ? (
             <View layout={{ gap: space.md }}>
               <Field
                 placeholder="Name of the chat (empty resets it)"
@@ -119,7 +126,8 @@ export function ChatMenu({ server, session, projects = [], turns, link, savedAt 
                   setCopied(true)
                 }}
               />
-              <GroupRow label="Open in browser" icon="ext" onPress={() => openLink(dashboardUrl(server, session.name))} />
+              <GroupRow label="Report last answer" icon="alert" chevron disabled={answer === null} onPress={() => setReporting(answer)} />
+              {!demo && <GroupRow label="Open in browser" icon="ext" onPress={() => openLink(dashboardUrl(server, session.name))} />}
             </Group>
           )}
           <View layout={{ marginTop: space.md }}>

@@ -2,13 +2,14 @@ import { createNavigationContainerRef } from '@react-navigation/core'
 import { describe, expect, it, render, waitFor } from 'nitro-ui-harness'
 import type { Ports } from '../../src/core/contract'
 import type { PushStatus } from '../../src/core/push'
+import type { Report } from '../../src/core/report'
 import { App, type Device, type Routes } from '../../src/ui/App'
 import { createScreen, Tree } from './screen'
 
 const off: PushStatus = { state: 'off', message: '' }
 const SLOW = { timeout: 30000 }
 
-const deviceWith = (requests: string[]): Device => {
+const deviceWith = (requests: string[], reports: Report[]): Device => {
   const stored = new Map<string, string>()
   let ids = 0
   const ports: Ports = {
@@ -53,6 +54,9 @@ const deviceWith = (requests: string[]): Device => {
       fileSize: () => 0,
     },
     copy: () => {},
+    report: async (report) => {
+      reports.push(report)
+    },
     push: {
       start: () => () => {},
       setReady: () => {},
@@ -70,9 +74,10 @@ const deviceWith = (requests: string[]): Device => {
 
 const start = async () => {
   const requests: string[] = []
+  const reports: Report[] = []
   const screen = createScreen()
   const navigation = createNavigationContainerRef<Routes>()
-  await render(<Tree ref={screen.ref}><App device={deviceWith(requests)} navigation={navigation} useLinks={() => {}} /></Tree>)
+  await render(<Tree ref={screen.ref}><App device={deviceWith(requests, reports)} navigation={navigation} useLinks={() => {}} /></Tree>)
   await screen.tap('Try the demo')
   await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('Chats'), SLOW)
   await screen.tap('Chats')
@@ -83,7 +88,7 @@ const start = async () => {
     await screen.tap(title)
     await waitFor(() => expect(navigation.getCurrentRoute()).toMatchObject({ name: 'Chat', params: { name } }))
   }
-  return { screen, navigation, requests, open }
+  return { screen, navigation, requests, reports, open }
 }
 
 describe('the demo without a server', () => {
@@ -106,6 +111,22 @@ describe('the demo without a server', () => {
     await waitFor(() => expect(screen.text()).toContain('all 31 tests pass'), SLOW)
     expect(screen.text()).not.toContain('Allow Bash?')
     expect(screen.text()).not.toContain('I did not run it')
+    expect(requests).toEqual([])
+  }, 90000)
+
+  it('reports the last answer to the developer without leaving the app', async () => {
+    const { screen, navigation, requests, reports, open } = await start()
+    await open('Scale recipes by servings', 'claude-recipe-box')
+    await screen.tap('Menu', 10000)
+    await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('Menu'), SLOW)
+    expect(screen.has('Open in browser')).toBe(false)
+    await screen.tap('Report last answer', 10000)
+    await screen.tap('Offensive')
+    await screen.tap('Send report')
+    await waitFor(() => expect(screen.text()).toContain('The report was sent'), SLOW)
+    expect(reports).toHaveLength(1)
+    expect(reports[0]).toMatchObject({ reason: 'Offensive', note: '' })
+    expect(reports[0]!.answer.length).toBeGreaterThan(0)
     expect(requests).toEqual([])
   }, 90000)
 

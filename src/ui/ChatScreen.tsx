@@ -380,7 +380,7 @@ export function ChatScreen({ name, ports, server, connection, plans, chat, api, 
             link={state.link}
             savedAt={state.savedAt}
             removed={removed}
-            onPress={onLeaveDemo || removed ? undefined : () => {
+            onPress={removed ? undefined : () => {
               Keyboard.dismiss()
               onMenu()
             }}

@@ -46,6 +46,7 @@ const deviceWith = (saved: Server | null): Device => {
       fileSize: () => 0,
     },
     copy: () => {},
+    report: async () => {},
     push: {
       start: () => () => {},
       setReady: () => {},

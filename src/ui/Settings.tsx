@@ -10,7 +10,7 @@ import { Group, GroupRow, IconButton, LinkState, PillButton, TITLE_INSET, TopIte
 import { openLink, openPhoneSettings } from './rows/actions'
 import { color, radius, space, type } from './theme'
 
-const PRIVACY_URL: string = ''
+const PRIVACY_URL = 'https://beastcode.farmablaz.com/privacy/'
 
 export function Settings({ server, connection, appVersion, push, disconnect, onLeaveDemo }: {
   server: Server
@@ -68,7 +68,7 @@ export function Settings({ server, connection, appVersion, push, disconnect, onL
               )}
               {notifications.state === 'denied' && <GroupRow label="Open phone settings" icon="ext" onPress={openPhoneSettings} />}
               {!onLeaveDemo && <GroupRow label="Open the web dashboard" icon="ext" onPress={() => openLink(dashboardUrl(server))} />}
-              {PRIVACY_URL !== '' && <GroupRow label="Privacy policy" icon="lock" onPress={() => openLink(PRIVACY_URL)} />}
+              <GroupRow label="Privacy policy" icon="lock" onPress={() => openLink(PRIVACY_URL)} />
             </Group>
             {(notifications.state === 'denied' || notifications.state === 'unavailable' || notifications.state === 'failed') && (
               <Text {...type.sub} color={color.amber} layout={{ paddingHorizontal: space.xs }}>{notifications.message}</Text>

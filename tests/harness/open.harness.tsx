@@ -79,6 +79,7 @@ const phoneWith = (waiting?: string) => {
       fileSize: () => 0,
     },
     copy: () => {},
+    report: async () => {},
     push,
     usePush,
   }
