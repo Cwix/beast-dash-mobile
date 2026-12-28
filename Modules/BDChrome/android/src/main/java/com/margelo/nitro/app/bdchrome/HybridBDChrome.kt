@@ -7,6 +7,7 @@ import android.provider.Settings
 import android.text.InputType
 import android.view.HapticFeedbackConstants
 import android.view.View
+import android.view.inputmethod.BaseInputConnection
 import android.widget.EditText
 import com.margelo.nitro.renderer.AndroidHost
 import com.margelo.nitro.renderer.HybridViewSpec
@@ -41,6 +42,11 @@ class HybridBDChrome : HybridBDChromeSpec() {
       val activity = (AndroidHost.context as ContextWrapper).baseContext as? Activity ?: return
       val editor = activity.currentFocus as? EditText ?: return
       editor.setSelection(editor.length())
+    }
+
+    override fun finishComposing(input: HybridViewSpec) {
+      val editor = (input as? NativeView)?.nativeState?.view as? EditText ?: return
+      BaseInputConnection.removeComposingSpans(editor.text)
     }
 
     override fun setMasked(input: HybridViewSpec, masked: Boolean) {

@@ -14,5 +14,6 @@ export declare class BDChrome extends HybridObject {
   static fontScale(): number
   static setSwipeBack(enabled: boolean): void
   static caretToEnd(): void
+  static finishComposing(input: View): void
   static setMasked(input: View, masked: boolean): void
 }

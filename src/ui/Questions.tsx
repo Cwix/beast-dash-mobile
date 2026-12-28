@@ -55,7 +55,9 @@ export function Questions({ id, start, connection, plans, actions, onBack, onDon
     if (!question) return
     setPicked(question.id)
     const draft = plans.draft(id, question.id)
-    if (input.current && input.current.text !== draft) input.current.setText(draft)
+    if (!input.current || input.current.text === draft) return
+    BDChrome.finishComposing(input.current)
+    input.current.setText(draft)
   }, [id, plans, question?.id])
 
   const go = (index: number) => {

@@ -21,6 +21,7 @@ const haptic = mock((_: string) => {})
 const dismiss = mock(() => {})
 const blur = mock(() => true)
 let capsuleWidth = 390
+const field = { text: '', composing: false, blur, setText(text: string) { if (!field.composing) field.text = text } }
 
 mock.module('nitro-ui-core', () => ({ Platform: { OS: 'ios' } }))
 mock.module('nitro-ui-glass', () => ({ isLiquidGlassSupported: false, LiquidGlassContainerView: 'View', LiquidGlassView: 'View' }))
@@ -28,7 +29,7 @@ mock.module('nitro-links', () => ({ Linking: {} }))
 mock.module('app-bdtext', () => ({ RichText: 'RichText' }))
 mock.module('app-bdchrome', () => ({
   Accessible: 'Accessible', Spinner: 'Spinner', Wave: 'Wave',
-  BDChrome: { osVersion: () => 26, fontScale: () => 1, reduceMotion: () => false, reduceTransparency: () => false, haptic, caretToEnd: () => {} },
+  BDChrome: { osVersion: () => 26, fontScale: () => 1, reduceMotion: () => false, reduceTransparency: () => false, haptic, caretToEnd: () => {}, finishComposing: () => { field.composing = false } },
 }))
 mock.module('nitro-ui-renderer/hybrids', () => ({ ImageLoader: class {} }))
 mock.module('nitro-ui-renderer', () => ({
@@ -64,7 +65,7 @@ const reconciler = createReconciler({
   clearContainer: (root: Node) => { root.children = [] },
   commitUpdate: (node: Node, _type: string, _before: unknown, props: Node['props']) => { node.props = props },
   finalizeInitialChildren: () => false, getRootHostContext: () => ({}), getChildHostContext: (parent: unknown) => parent,
-  getPublicInstance: (node: Node) => (node.type === 'TextInput' ? { text: '', setText: nothing, blur } : animated),
+  getPublicInstance: (node: Node) => (node.type === 'TextInput' ? field : animated),
   prepareForCommit: () => null, resetAfterCommit: nothing, detachDeletedInstance: nothing, preparePortalMount: nothing,
   scheduleTimeout: setTimeout, cancelTimeout: clearTimeout, scheduleMicrotask: queueMicrotask,
   setCurrentUpdatePriority: nothing, getCurrentUpdatePriority: () => 2, resolveUpdatePriority: () => 2,
@@ -78,6 +79,7 @@ const wait = (ms = 5) => new Promise(resolve => setTimeout(resolve, ms))
 const open: (() => void)[] = []
 afterEach(() => {
   for (const close of open.splice(0)) close()
+  Object.assign(field, { text: '', composing: false })
   haptic.mockClear()
   dismiss.mockClear()
 })
@@ -117,11 +119,11 @@ const S = 'claude-demo'
 const item = (more: Partial<OutboxItem> = {}) => ({ id: '1', text: 'hi', mode: 'now', state: 'sent', error: null, ...more }) as OutboxItem
 
 function phone({ state: first, waiting = 0, demo = false, draft = '', attached = 0, uploads = false, removed = false, questions = [], answers = 0 }: { state?: Partial<ChatState>; waiting?: number; demo?: boolean; draft?: string; attached?: number; uploads?: boolean; removed?: boolean; questions?: string[]; answers?: number } = {}) {
-  const listeners = new Set<() => void>()
+  const listeners = new Set<(session: string) => void>()
   const changed = () => {
-    for (const listener of [...listeners]) listener()
+    for (const listener of [...listeners]) listener(S)
   }
-  const subscribe = (fn: () => void) => {
+  const subscribe = (fn: (session: string) => void) => {
     listeners.add(fn)
     return () => void listeners.delete(fn)
   }
@@ -254,6 +256,14 @@ describe('the composer', () => {
     await wait()
     expect(p.calls.send.mock.calls).toEqual([['hi', 'now'], ['hi', 'queue']])
     expect(haptic.mock.calls).toEqual([['light'], ['medium']])
+  })
+
+  test('a word the keyboard has not finished leaves the box with the message', () => {
+    const p = phone({ draft: 'hello' })
+    expect(field.text).toBe('hello')
+    field.composing = true
+    p.type('')
+    expect(field.text).toBe('')
   })
 
   test('nothing to send looks off and sends nothing', async () => {

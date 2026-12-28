@@ -92,6 +92,7 @@ export function Composer({ session, chat, outbox, attachments, dictation, media,
       const box = input.current
       const draft = outbox.draft(session)
       if (!box || box.text === draft) return
+      BDChrome.finishComposing(box)
       box.setText(draft)
       if (box.isFocused) BDChrome.caretToEnd()
     }

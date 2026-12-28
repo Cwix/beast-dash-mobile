@@ -44,6 +44,8 @@ final class HybridBDChrome: HybridBDChromeSpec {
     input.selectedTextRange = input.textRange(from: input.endOfDocument, to: input.endOfDocument)
   }
 
+  static func finishComposing(input: any HybridViewSpec) throws {}
+
   static func setMasked(input: any HybridViewSpec, masked: Bool) throws {
     guard let field = input.view as? UITextField else { return }
     field.autocapitalizationType = .none
