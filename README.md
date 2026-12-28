@@ -68,3 +68,19 @@ never a live dashboard.
 
 **Try the demo** on the connect screen opens the app with made-up chats and no server. Notifications are not available
 in it. **Leave demo** in Settings goes back.
+
+## Contributing
+
+Fork the repo, make a branch and open a pull request. Small, focused fixes are the easiest to merge. For anything
+bigger, open an [issue](https://github.com/zbla92/beast-dash-mobile/issues) first.
+
+You need [Bun](https://bun.sh), and no dashboard: the fixture server and the demo stand in for one. Run `bun run check`
+before you open the pull request. For a change on a screen, also run the app with `bun start` and
+`bun run android --device <serial>`, or `bun run ios --device <UDID>` on a Mac with Xcode, and add a screenshot. Leave
+the version, the build numbers and the ids as they are.
+
+The server is a separate repo: [beast-dashboard](https://github.com/zbla92/beast-dashboard).
+
+## License
+
+[MIT](LICENSE).
