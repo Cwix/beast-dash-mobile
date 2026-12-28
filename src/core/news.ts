@@ -8,6 +8,14 @@ export interface Release {
 
 export const RELEASES: [Release, ...Release[]] = [
   {
+    build: 26122806,
+    date: '28 December 2026',
+    items: [
+      { title: 'Passwords and keys', text: 'When a chat needs one, type it on the card in the app. You no longer have to open the browser.' },
+      { title: 'Cards in a chat', text: 'They have the same thin line on top as in the dashboard.' },
+    ],
+  },
+  {
     build: 26122805,
     date: '28 December 2026',
     items: [
