@@ -8,6 +8,13 @@ export interface Release {
 
 export const RELEASES: [Release, ...Release[]] = [
   {
+    build: 26122808,
+    date: '28 December 2026',
+    items: [
+      { title: 'Empty box after Send', text: 'On Android the last word could stay in the message box after Send and go out again with the next message. That is fixed.' },
+    ],
+  },
+  {
     build: 26122807,
     date: '28 December 2026',
     items: [

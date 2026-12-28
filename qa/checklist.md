@@ -95,9 +95,9 @@ Result per platform: `ok`, `FAIL <note>` or `n/a`. Nothing stays empty.
 |---|---|---|---|---|---|---|
 | 40 | Steps 6, 19, 24, 31 again at small and tablet width (`A size small`, `A size tablet`; `I types`, then `SIMULATOR=... SIMULATOR_TYPE=...`), and `A rotate landscape`. | none | Nothing cut off or unreachable. Rotation keeps place and draft. | E S | ok, on Android 8 and 11 too; in landscape the chat menu scrolls to "Close" | ok on a small iPhone in both directions, and Settings on a notched iPhone in landscape; on iPad the app runs in a narrow window and its window dots cover part of the back button; turning the phone while the app runs not run |
 | 41 | Largest text: `A font 2.0`, `I font accessibility-extra-extra-extra-large`. Steps 6, 24, 31, 32. | none | Readable, buttons reachable, long command scrolls. | E S | ok at 2.0 | ok; typed text keeps its size |
-| 42 | Keyboard: open it on a chat scrolled up, switch keyboard language, attach a hardware keyboard, record with `record`. | none | Gap to the text box at most 1 pt at rest, 8 pt moving; the read position holds. | E S P | position holds; hardware keyboard and recording not run | position holds; hardware keyboard and recording not run |
-| 43 | Android: Back with the keyboard open, on the chat, on the list, 20 times. iOS: swipe back during a scroll. | none | Keyboard first, then list, then out; same chat and draft on return. | E S P | ok; also back into the app right after leaving it | ok; during a fling the first touch stops the list and the second swipe goes back, as in the Settings app |
-| 44 | TalkBack and VoiceOver on "Send", "Stop", "Done", "Cancel recording", "Allow", "Deny". `A labels` lists the labels without TalkBack. | none | Each is read with a clear name and works with a double tap. | E (labels) P | labels ok, not listened to | labels ok, not listened to |
+| 42 | Keyboard: open it on a chat scrolled up, switch keyboard language, attach a hardware keyboard, record with `record`. | none | Gap to the text box at most 1 pt at rest, 8 pt moving; the read position holds. | E S P | ok: position holds, and in a recording of three openings the gap changes by 0.4 pt at most; hardware keyboard not run | position holds; hardware keyboard and recording not run |
+| 43 | Android: Back with the keyboard open, on the chat, on the list, 20 times. iOS: swipe back during a scroll. | none | Keyboard first, then list, then out; same chat and draft on return. | E S P | ok, 20 of 20; also back into the app right after leaving it | ok; during a fling the first touch stops the list and the second swipe goes back, as in the Settings app |
+| 44 | TalkBack and VoiceOver on "Send", "Stop", "Done", "Cancel recording", "Allow", "Deny". `A labels` lists the labels without TalkBack. | none | Each is read with a clear name and works with a double tap. | E (labels) P | ok with TalkBack: all take the focus, "Allow" and "Send" pressed by double tap; "Done" and "Cancel recording" by label only | labels ok; VoiceOver walked in "Settings" only |
 
 ## I. Push (T19, T20, T21)
 
@@ -116,13 +116,14 @@ Run on a fresh install with no server. No fixture server is needed.
 
 | # | Actions | Switch | Expected | Where | Android | iOS |
 |---|---|---|---|---|---|---|
-| 51 | On "Connect to Beast Dash" tap "Try the demo". | none | The "Chats" list opens with "Demo", "Leave demo" and the demo chats. No permission prompt for notifications. | E S | ok | ok |
-| 52 | Open "Add a weekly forecast", let the answer finish. Type a message and tap "Send". | none | "Demo" stays on the chat, a tap on it shows "Leave demo" for 4 s, the answer grows and finishes. No "Menu", "Attach" or "Dictate". | E S | ok | ok |
+| 51 | On "Connect to Beast Dash" tap "Try the demo". | none | "Overview" opens with "Demo" and "Leave demo"; the "Chats" tab has the demo chats. No permission prompt for notifications. | E S | ok | ok |
+| 52 | Open "Add a weekly forecast", let the answer finish. Type a message and tap "Send". | none | "Demo" stays on the chat, a tap on it shows "Leave demo" for 4 s, the answer grows and finishes. The title opens "Menu". No "Attach" or "Dictate". | E S | ok | ok |
 | 53 | Open "Add due dates to tasks", tap "Allow". In "Sort photos into folders" answer both questions and tap "Send answers". | none | The card closes and the chat goes on by itself. | E S | ok | ok |
-| 54 | Open "Settings" in the demo. | none | "Leave demo" is there. No notifications button, "Open the web dashboard" or "Disconnect". | E S | ok | ok |
+| 54 | Open "Settings" in the demo. | none | "Leave demo", "What's new" and "Privacy policy" are there. No notifications button, "Open the web dashboard" or "Disconnect". | E S | ok | ok |
 | 55 | Tap "Demo" and "Leave demo" while an answer is growing, then "Try the demo" again. Repeat from the list and from "Settings". | none | One tap goes back to "Connect to Beast Dash". The new demo starts clean: no sent messages or drafts from before. No crash. | E S | ok from the chat and Settings | ok from the chat and Settings |
 | 56 | After leaving the demo, pair with `BEAST234` (step 3). | fixture server | Only the server's chats, no demo chat, draft or name. Notifications work as in step 45. | E S | ok | ok |
 | 57 | `A airplane on` (real phone: airplane mode), release build, then steps 51, 52, 53 and 55. | none | The same as online, never "Offline". | E P | ok on the release build | ok on the release build with no server; airplane mode is for a real phone |
+| 58 | Type a word that the keyboard underlines (TalkBack on, `A type hello`) and tap "Send". Three times. | none | The box is empty after every "Send", and the next message has only its own words. | E P | ok, 3 of 3 | not run |
 
 ## Open before the run
 
