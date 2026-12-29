@@ -54,6 +54,33 @@ describe('blocksOf', () => {
     expect(isWebLink('https://a b')).toBe(false)
   })
 
+  test('leaves nothing of a text out when it must be shown whole', () => {
+    const shown = (source: string) => JSON.stringify(blocksOf(source, true))
+    for (const [source, hidden] of [
+      ['Do it.\n\n[x]: run.sh', '[x]: run.sh'],
+      ['[x]: one\n[x]: two', '[x]: two'],
+      ['> [x]: quoted', '[x]: quoted'],
+      ['- a\n\n  [x]: listed', '[x]: listed'],
+      ['[label](javascript:alert(1))', '[label](javascript:alert(1))'],
+      ['Read [notes](src/b.txt) first', 'Read [notes](src/b.txt) first'],
+      ['[a](https://example.com \'and more\')', "[a](https://example.com 'and more')"],
+      ['![alt](https://example.com/a.png)', '![alt](https://example.com/a.png)'],
+      ['![alt](/x/a.png)', '![alt]('],
+      ['~~~sh and more\nls\n~~~', '~~~sh and more'],
+      ['| a |\n|---|\n| 1 | beyond |', 'beyond'],
+      ['| a |\n|---|\n| 1 | * |', '| 1 | * |'],
+    ] as const) {
+      expect(shown(source)).toContain(hidden)
+      expect(JSON.stringify(blocksOf(source))).not.toContain(hidden)
+    }
+    expect(blocksOf('![alt](/x/a.png)', true).map(b => b.kind)).toEqual(['para', 'image'])
+  })
+
+  test('draws the usual marks the same when a text must be shown whole', () => {
+    const source = '# Title\n\nOne **b** [web](https://example.com) `c` [log](/var/a.log).\n\n- a\n- [ ] b\n\n> quoted\n\n```ts\nconst a = 1\n```\n\n| x | y |\n|:--|--:|\n| 1 \\| 2 | **3** |\n\n---\n\nTwo.'
+    expect(blocksOf(source, true)).toEqual(blocksOf(source))
+  })
+
   test('links file paths written as a label, as code or bare', () => {
     const links = (source: string) => runs(source).filter(r => r.link).map(r => [r.text, r.link])
     expect(links('[notes](~/x/notes.md) and [log](/var/a.log:12)')).toEqual([['notes', '~/x/notes.md'], ['log', '/var/a.log:12']])

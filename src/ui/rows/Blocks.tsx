@@ -65,12 +65,12 @@ function Head({ lang, title, onTap }: { lang: string; title: string; onTap: () =
   )
 }
 
-function Code({ id, block, actions, part }: { id: string; block: CodeBlock; actions: BlockActions; part?: number }) {
+function Code({ id, block, actions, part, whole }: { id: string; block: CodeBlock; actions: BlockActions; part?: number; whole?: boolean }) {
   const [all, toggle] = useOpen(id)
   const hit = useCurrentHit()
   const lines = block.text.split('\n')
   const beyond = hit !== null && hit.part === part && block.text.slice(0, hit.at).split('\n').length > CODE_LINES
-  const cut = !all && !beyond && lines.length > CODE_LINES
+  const cut = !whole && !all && !beyond && lines.length > CODE_LINES
   return (
     <View layout={indent(block.depth)}>
       <Panel corner={radius.field}>
@@ -84,7 +84,7 @@ function Code({ id, block, actions, part }: { id: string; block: CodeBlock; acti
 
 const widthOf = (runs: Run[]) => runs.reduce((n, r) => n + r.text.length * (r.code ? type.monoIn.fontSize * MONO_ADVANCE : type.sub.fontSize * 0.55), 0) * textScale()
 
-function Table({ id, block, actions, part }: { id: string; block: TableBlock; actions: BlockActions; part?: number }) {
+function Table({ id, block, actions, part, whole }: { id: string; block: TableBlock; actions: BlockActions; part?: number; whole?: boolean }) {
   const [all, toggle] = useOpen(id)
   const hit = useCurrentHit()
   const rows = [block.head, ...block.rows]
@@ -94,7 +94,7 @@ function Table({ id, block, actions, part }: { id: string; block: TableBlock; ac
   })
   const cell = hit === null || part === undefined ? 0 : hit.part - part
   const beyond = cell >= (TABLE_ROWS + 1) * widths.length
-  const cut = !all && !beyond && block.rows.length > TABLE_ROWS
+  const cut = !whole && !all && !beyond && block.rows.length > TABLE_ROWS
   const text = () => rows.map(r => r.map(c => c.map(x => x.text).join('')).join('\t')).join('\n')
   return (
     <Panel corner={radius.field}>
@@ -250,7 +250,7 @@ function Picture({ block, actions }: { block: ImageBlock; actions: BlockActions 
 
 export const partAfter = (part: number | undefined, before: Block[]) => (part === undefined ? undefined : part + before.flatMap(textsOf).length)
 
-export function BlockView({ id, block, actions, tint: asked, fontSize: given, part }: { id: string; block: Block; actions: BlockActions; tint?: string; fontSize?: number; part?: number }) {
+export function BlockView({ id, block, actions, tint: asked, fontSize: given, part, whole }: { id: string; block: Block; actions: BlockActions; tint?: string; fontSize?: number; part?: number; whole?: boolean }) {
   const dim = 'dim' in block ? block.dim : undefined
   const tint = dim ? color.muted : asked
   const fontSize = dim ? type.callout.fontSize : given
@@ -290,13 +290,13 @@ export function BlockView({ id, block, actions, tint: asked, fontSize: given, pa
       <View layout={{ flexDirection: 'row', gap: space.md, ...indent(block.depth) }}>
         <View layout={{ width: 2 }} style={{ background: color.line2 }} />
         <View layout={{ flexGrow: 1, flexShrink: 1 }}>
-          {block.blocks.map((inner, i) => <BlockView key={i} id={`${id}:${i}`} block={dim && inner.kind !== 'image' && inner.kind !== 'divider' ? { ...inner, dim } : inner} actions={actions} tint={color.muted} fontSize={fontSize} part={partAfter(part, block.blocks.slice(0, i))} />)}
+          {block.blocks.map((inner, i) => <BlockView key={i} id={`${id}:${i}`} block={dim && inner.kind !== 'image' && inner.kind !== 'divider' ? { ...inner, dim } : inner} actions={actions} whole={whole} tint={color.muted} fontSize={fontSize} part={partAfter(part, block.blocks.slice(0, i))} />)}
         </View>
       </View>
     )
   }
-  if (block.kind === 'code') return <Code id={id} block={block} actions={actions} part={part} />
-  if (block.kind === 'table') return <Table id={id} block={block} actions={actions} part={part} />
+  if (block.kind === 'code') return <Code id={id} block={block} actions={actions} part={part} whole={whole} />
+  if (block.kind === 'table') return <Table id={id} block={block} actions={actions} part={part} whole={whole} />
   if (block.kind === 'image') return <Picture block={block} actions={actions} />
   return <View layout={{ height: 1, marginVertical: space.md }} style={{ background: color.line }} />
 }

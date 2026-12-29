@@ -333,6 +333,18 @@ describe('a request that is not shown whole is only refused', () => {
   })
 })
 
+test('a plan is drawn whole while it waits for an answer', async () => {
+  const code = Array.from({ length: 60 }, (_, i) => `line ${i}`)
+  const table = Array.from({ length: 80 }, (_, i) => `| cell ${i} |`)
+  const plan = [...Array.from({ length: 40 }, (_, i) => `- Step ${i}`), '', '> ~~~', ...code.map(line => `> quoted ${line}`), '> ~~~', '', '~~~', ...code, '~~~', '', '| Name |', '|---|', ...table, '', '[x]: run.sh', '', '[label](run:it)'].join('\n')
+  const p = phone({ rid: 'l5', kind: 'question', tool: 'ExitPlanMode', input: { plan }, at: Date.now() })
+  await gap()
+  const drawn = p.lines().join('\n')
+  for (const text of ['Step 39', 'quoted line 59', '\nline 59', 'cell 79', '[x]: run.sh', '[label](run:it)']) expect(drawn).toContain(text)
+  expect(p.buttons().filter(label => label.startsWith('Show'))).toEqual([])
+  expect(p.tapsOf('Approve and start')).toHaveLength(1)
+})
+
 test('a card says in words what is asked and why', () => {
   const p = phone({ ...permission('t1'), tool: 'Network', input: { host: 'example.com' }, reason: 'To fetch the list' })
   expect(p.says('Claude wants to use the network')).toBe(true)

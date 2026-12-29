@@ -12,7 +12,6 @@ import type { RowActions } from './actions'
 import { BlockView } from './Blocks'
 import { Press } from './parts'
 import { color, radius, space, type, weight } from './tokens'
-import { useOpen } from './useOpen'
 
 export type AskActions = {
   draft(rid: string): AskDraft
@@ -28,7 +27,6 @@ type CardProps = { draft: AskDraft; change: (draft: AskDraft) => void; reply: Re
 const LONG_LINES = 11
 const LONG_TEXT = 400
 const LONG_HEIGHT = 260
-const PLAN_LINES = 12
 const BUTTON = 52
 const SENDING = 'Sending…'
 
@@ -178,15 +176,11 @@ function Secret({ ask, reply, off, phase }: CardProps & { ask: SecretAsk }) {
 }
 
 function PlanText({ ask, actions }: { ask: PlanAsk; actions: RowActions }) {
-  const [all, toggle] = useOpen(ask.rid)
-  const lines = ask.plan.split('\n')
-  const cut = !all && lines.length > PLAN_LINES
   if (ask.waits) return <Waits why={ask.waits} what="" />
   return (
     <View layout={{ gap: space.sm }}>
       {ask.plan ? null : <Text {...type.callout} color={color.text}>{ask.instead}</Text>}
-      {blocksOf(cut ? lines.slice(0, PLAN_LINES).join('\n') : ask.plan).map((block, i) => <BlockView key={i} id={`${ask.rid}:${i}`} block={block} actions={actions} />)}
-      {cut ? <PillButton title="Show all" kind="ghost" size={44} onPress={toggle} /> : null}
+      {blocksOf(ask.plan, true).map((block, i) => <BlockView key={i} id={`${ask.rid}:${i}`} block={block} actions={actions} whole />)}
     </View>
   )
 }

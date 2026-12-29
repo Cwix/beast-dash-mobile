@@ -1,4 +1,4 @@
-import { Lexer, type Token, type Tokens } from 'marked'
+import { getDefaults, Lexer, Tokenizer, type Token, type Tokens } from 'marked'
 import type { Block, Run } from './contract'
 import { isPicture, isVideo } from './pictures'
 
@@ -260,11 +260,36 @@ class PieceLexer extends Lexer {
   }
 }
 
-function rich(section: string): Block[] {
+const visible = (text: string): string => text.replace(/[\s|\\:-]/g, '')
+
+class WholeTokenizer extends Tokenizer {
+  override def(): undefined {}
+
+  override fences(src: string): Tokens.Code | undefined {
+    const token = super.fences(src)
+    return token?.lang && /\s/.test(token.lang.trim()) ? { ...token, lang: '', text: token.raw.trimEnd() } : token
+  }
+
+  override table(src: string): Tokens.Table | undefined {
+    const token = super.table(src)
+    if (!token) return
+    const cells = [token.header, ...token.rows].flat().map(c => c.text)
+    return visible(cells.join('')) === visible(token.raw) ? token : undefined
+  }
+
+  override link(src: string): Tokens.Link | Tokens.Image | undefined {
+    const token = super.link(src)
+    if (token?.type === 'image') return { ...token, href: '', text: token.raw } as Tokens.Image
+    if (!token || (linkable(token.href) && !token.title)) return token
+    return { ...token, tokens: [{ type: 'html', raw: token.raw, text: token.raw }] } as Tokens.Link
+  }
+}
+
+function rich(section: string, whole = false): Block[] {
   if (TOO_DEEP.test(section.replace(FENCED, ''))) return plain(section)
   try {
     const out: Block[] = []
-    for (const t of new PieceLexer().lex(section)) block(t, 0, out)
+    for (const t of new PieceLexer(whole ? { ...getDefaults(), tokenizer: new WholeTokenizer() } : undefined).lex(section)) block(t, 0, out)
     return out
   } catch {
     return plain(section)
@@ -293,8 +318,8 @@ function written(b: Block): Run[] {
   return []
 }
 
-export function blocksOf(text: string): Block[] {
-  const blocks = sections(text.replace(/\r\n?/g, '\n').replace(/\0/g, '')).flatMap(parse)
+export function blocksOf(text: string, whole = false): Block[] {
+  const blocks = sections(text.replace(/\r\n?/g, '\n').replace(/\0/g, '')).flatMap(section => (whole ? rich(section, true) : parse(section)))
   const shown = new Set(blocks.flatMap(b => (b.kind === 'image' ? [b.src] : [])))
   return blocks.flatMap(b => {
     const named = written(b)

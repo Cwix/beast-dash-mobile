@@ -115,6 +115,14 @@ describe('Ask', () => {
     })
   }
 
+  it('draws a long plan to its last line while it waits for an answer', async () => {
+    const { asks } = fakes()
+    const screen = createScreen()
+    await render(<Tree ref={screen.ref}><Ask data={{ ask: cards.find(card => card.rid === 'p2')!, enabled: true, refusable: true }} asks={asks} actions={actions} /></Tree>)
+    expect(screen.text()).toContain('Step 39')
+    expect(screen.has('Show all')).toBe(false)
+  })
+
   it('reads the draft of the new request when the card changes in place', async () => {
     const { answer, asks } = fakes()
     const draft = fn((_: string) => ({ picks: [], note: 'typed' }))
