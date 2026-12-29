@@ -3,7 +3,6 @@ import type {
   ChatTarget,
   Connection,
   DashState,
-  FolderAccount,
   KeyValue,
   Link,
   NewChatReply,
@@ -30,12 +29,6 @@ const NOT_LIVE = 'No connection to the server';
 
 export interface TrackedKv extends KeyValue {
   wipe(): void;
-}
-
-type Folder = FolderAccount & { path?: string };
-interface Login {
-  id: string;
-  provider?: string;
 }
 
 export interface LoginChoice {
@@ -132,7 +125,7 @@ export function findProjects(projects: Project[], query: string, devRoot: string
   return projects.filter(p => words.every(word => text(p).includes(word))).sort((a, b) => byName(a) - byName(b));
 }
 
-const loginsOf = (state: DashState): Login[] => (state.settings as { accounts?: Login[] }).accounts ?? [];
+const loginsOf = (state: DashState) => state.settings.accounts ?? [];
 
 export const loginName = (state: DashState, account: string): string => {
   const builtIn = account === 'personal' || account === 'company';
@@ -142,7 +135,7 @@ export const loginName = (state: DashState, account: string): string => {
 
 export function loginFor(state: DashState, cwd: string, chosen: string | null): LoginChoice {
   const ids = state.host.accounts?.length ? state.host.accounts : ['personal', 'company'];
-  const folder = ((state.settings.folderAccounts ?? []) as Folder[])
+  const folder = (state.settings.folderAccounts ?? [])
     .flatMap(({ path, account, accounts }) => {
       if (!path || !ids.includes(account)) return [];
       const dir = path.replace(/^~(?=\/|$)/, state.host.home).replace(/(.)\/+$/, '$1');

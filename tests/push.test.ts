@@ -124,28 +124,20 @@ describe('web push vectors made with the server code', () => {
     expect(() => unseal(body.toString('base64url'))).toThrow();
   });
 
-  test('the permission push keeps its request time', () => {
-    const push = parsePush(unseal(VECTORS.permission.body));
-    expect(push).toMatchObject({ kind: 'permission', session: 'claude-demo-app', since: 1766300000000, body: 'Run: npm test — ok? 🔔' });
-    expect(push?.ask).toBeUndefined();
-  });
-
-  test('the question push carries the question', () => {
-    expect(parsePush(unseal(VECTORS.question.body))?.ask).toEqual({ rid: 'r1', question: 'Which "database"?', options: ['Postgres', 'SQLite'] });
+  test('the permission and question pushes open their chat', () => {
+    for (const { body } of [VECTORS.permission, VECTORS.question]) expect(chatOf(parsePush(unseal(body)))).toBe('claude-demo-app');
   });
 });
 
 describe('parsePush', () => {
   test('unknown fields and kinds are ignored', () => {
-    expect(parsePush('{"title":"t","body":"b","url":"/","kind":"later","extra":{"a":1}}')).toMatchObject({ title: 't', kind: 'later' });
+    expect(parsePush('{"title":"t","body":"b","url":"/","kind":"later","extra":{"a":1}}')).toEqual({ url: '/' });
   });
 
   test('wrong types are dropped, never thrown', () => {
     const push = parsePush('{"title":5,"body":null,"url":[],"session":{},"since":"1","ask":{"rid":"r"}}');
-    expect(push).toMatchObject({ title: '', body: '', url: '/' });
+    expect(push).toMatchObject({ url: '/' });
     expect(push?.session).toBeUndefined();
-    expect(push?.since).toBeUndefined();
-    expect(push?.ask).toBeUndefined();
   });
 
   test('text that is not an object is no push', () => {

@@ -215,7 +215,6 @@ export interface ProblemAsk extends AskBase {
 }
 
 export type PendingAsk = PermissionAsk | QuestionAsk | PlanAsk | SecretAsk | ProblemAsk;
-export type AskKind = PendingAsk['kind'];
 
 export interface Run {
   text: string;
@@ -356,7 +355,6 @@ export interface RowData {
 export type RowKind = keyof RowData;
 export type RowOf<K extends RowKind> = { key: string; kind: K; hash: string; data: RowData[K]; under?: string };
 export type Row = { [K in RowKind]: RowOf<K> }[RowKind];
-export type RowsOf = (state: ChatState) => Row[];
 
 export interface VersionInfo {
   v: string;
@@ -921,8 +919,6 @@ export type LiveEvent =
   | PendingEvent
   | ResolvedEvent;
 
-export type LiveEventName = LiveEvent['ev'];
-
 export interface WriteReply {
   ok: boolean;
   id?: string;
@@ -953,12 +949,6 @@ export interface NewChatReply {
   error?: string;
 }
 
-export interface UploadReply {
-  ok: boolean;
-  path: string;
-  size: number;
-}
-
 export interface FileLocation {
   id: string;
   rel: string;
@@ -985,46 +975,14 @@ export interface VoiceStatus {
   error?: string;
 }
 
-export interface TranscribeReply {
-  text: string;
-  lang?: string | null;
-  prob?: number | null;
-  secs?: number;
-  took?: number;
-  hint?: string | null;
-}
-
 export interface PushKey {
   key: string;
   subs: number;
 }
 
-export interface WebPushSubscription {
-  endpoint: string;
-  keys: { p256dh: string; auth: string };
-}
-
-export interface IosPushSubscription {
-  token: string;
-  key: string;
-  env: 'sandbox' | 'production';
-  label: string;
-}
-
-export interface PushReply {
-  ok: boolean;
-  count?: number;
-  error?: string;
-}
-
 export interface PushPayload {
-  title: string;
-  body: string;
   url: string;
-  tag?: string;
   session?: string;
-  since?: number;
-  kind?: string;
 }
 
 export interface Stats {

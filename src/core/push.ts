@@ -7,17 +7,6 @@ export interface PushStatus {
   message: string;
 }
 
-export interface PushAsk {
-  rid: string;
-  question: string;
-  options: string[];
-}
-
-export interface ParsedPush extends PushPayload {
-  plan?: string;
-  ask?: PushAsk;
-}
-
 export interface NativePush {
   register(ask: boolean): Promise<PushStatus>;
   unregister(): Promise<PushStatus>;
@@ -58,16 +47,7 @@ const text = (value: unknown) => (typeof value === 'string' && value ? value : u
 const record = (value: unknown): Record<string, unknown> | undefined =>
   typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
 
-function parseAsk(value: unknown): PushAsk | undefined {
-  const ask = record(value);
-  const rid = text(ask?.rid);
-  const question = text(ask?.question);
-  if (!ask || !rid || !question) return undefined;
-  const options = Array.isArray(ask.options) ? ask.options.filter(option => typeof option === 'string') : [];
-  return { rid, question, options };
-}
-
-export function parsePush(json: string): ParsedPush | null {
+export function parsePush(json: string): PushPayload | null {
   let data: Record<string, unknown> | undefined;
   try {
     data = record(JSON.parse(json));
@@ -75,20 +55,10 @@ export function parsePush(json: string): ParsedPush | null {
     return null;
   }
   if (!data) return null;
-  return {
-    title: text(data.title) ?? '',
-    body: text(data.body) ?? '',
-    url: text(data.url) ?? '/',
-    tag: text(data.tag),
-    session: text(data.session),
-    since: Number.isSafeInteger(data.since) ? (data.since as number) : undefined,
-    kind: text(data.kind),
-    plan: text(data.plan),
-    ask: parseAsk(data.ask),
-  };
+  return { url: text(data.url) ?? '/', session: text(data.session) };
 }
 
-export function chatOf(push: ParsedPush | null): string | null {
+export function chatOf(push: PushPayload | null): string | null {
   if (!push) return null;
   const query = push.url.startsWith('/?') ? new URLSearchParams(push.url.slice(2)) : undefined;
   const session = push.session ?? query?.get('term') ?? '';

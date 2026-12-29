@@ -49,8 +49,6 @@ test('no payload throws, and only a plain chat name is ever opened', () => {
     const push = parsePush(sent);
     const session = chatOf(push);
     if (session !== null) expect(session).toMatch(/^[\w.-]{1,64}$(?!\n)/);
-    if (push?.since !== undefined) expect(Number.isSafeInteger(push.since)).toBe(true);
-    if (push?.ask) expect(push.ask.options.every((option) => typeof option === 'string')).toBe(true);
   }
   for (const json of ['', 'null', '[]', '5', '"x"', '{', '[{"session":"claude-a"}]']) expect(chatOf(parsePush(json))).toBeNull();
   expect(({} as Record<string, unknown>).session).toBeUndefined();
