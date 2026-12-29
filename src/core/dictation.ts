@@ -2,6 +2,18 @@ import { authOf, replyOf, type PickedFile, type Transfer, type UploadReply } fro
 import type { Ports, Server } from './contract'
 
 export const MIN_RECORDING = 2000
+const READY_CUE = 500
+const HEARD = 0.3
+const SILENT_DB = -55
+const CONTRAST_DB = 12
+const VOICE_DB = -31
+const DRIFT_DB = 0.06
+const VOICE_SHARE = 0.6
+const MIN_MARGIN_DB = 6
+const MAX_MARGIN_DB = 18
+const SUSTAINED = 7
+const SILENCE = 2500
+const LISTEN_POLL = 60
 const WAKE_LIMIT = 45000
 const WAKE_POLL = 400
 const HICCUP = 1500
@@ -50,6 +62,7 @@ export interface DictationState {
 export interface Dictation {
   state(): DictationState
   subscribe(fn: () => void): () => void
+  onDelivered(fn: () => void): () => void
   level(): number
   start(): Promise<void>
   stop(): Promise<void>
@@ -69,7 +82,36 @@ export interface DictationDeps {
   write(text: string): void
 }
 
+const AUTO_SEND_KEY = 'dictation-auto-send'
+
+export const autoSends = (kv: Ports['kv']) => kv.get(AUTO_SEND_KEY) === '1'
+export const setAutoSend = (kv: Ports['kv'], on: boolean) => kv.set(AUTO_SEND_KEY, on ? '1' : '0')
+
 export const meterLevel = (level: number) => Math.min(1, Math.max(0, Math.sqrt(level) * 2.4 - 0.1))
+
+export const isSpeech = (level: number, elapsed: number) => elapsed > READY_CUE && level > HEARD
+
+const ranked = (levels: number[], rank: number) => [...levels].sort((a, b) => b - a)[rank] ?? SILENT_DB
+
+function createEar() {
+  const recent: number[] = []
+  let floor = Infinity
+  let peak = -Infinity
+  let peakAt = 0
+  let spokenAt: number | null = null
+  return (level: number, now: number) => {
+    recent.push(Math.max(SILENT_DB, 20 * Math.log10(level)))
+    if (recent.length > SUSTAINED) recent.shift()
+    const steady = ranked(recent, SUSTAINED >> 1)
+    if (steady >= peak - DRIFT_DB) peakAt = now
+    peak = Math.max(steady, peak - DRIFT_DB)
+    floor = Math.min(recent.at(-1)!, floor + DRIFT_DB)
+    if (spokenAt === null && (peak - floor < CONTRAST_DB || peak < VOICE_DB)) return null
+    const margin = Math.min(MAX_MARGIN_DB, Math.max(MIN_MARGIN_DB, (peak - floor) * VOICE_SHARE))
+    spokenAt = ranked(recent.slice(-3), 1) > floor + margin ? now : spokenAt ?? peakAt
+    return spokenAt
+  }
+}
 
 interface Flight {
   done: Promise<void>
@@ -83,12 +125,14 @@ export function createDictation(session: string, deps: DictationDeps): Dictation
   const recordingKey = `dictation.${session}`
   const offerKey = `dictation.redo.${session}`
   const listeners = new Set<() => void>()
+  const receivers = new Set<() => void>()
   const flights = inFlight.get(media) ?? new Map<string, Flight>()
   inFlight.set(media, flights)
   let run = 0
   let uri: string | null = ports.kv.get(recordingKey)
   let upload: string | null = null
   let lag = 0
+  let loudness = 0
   let opening = false
   let disposed = false
   let offer: { uri: string; text: string; lang: string; cancel(): void } | null = null
@@ -205,6 +249,21 @@ export function createDictation(session: string, deps: DictationDeps): Dictation
     set({ note: 'Whisper did not wake up' })
   }
 
+  const stopAfterSilence = async (mine: number) => {
+    loudness = 0
+    const startedAt = ports.now()
+    const ear = createEar()
+    for (;;) {
+      await sleep(LISTEN_POLL)
+      if (mine !== run || current.phase !== 'recording') return
+      const now = ports.now()
+      loudness = media.level()
+      if (now - startedAt <= READY_CUE) continue
+      const spokenAt = ear(loudness, now)
+      if (spokenAt !== null && now - spokenAt >= SILENCE) return stop()
+    }
+  }
+
   const send = async (server: Server, file: string, query: string): Promise<UploadReply> => {
     const url = `${server.url}/api/transcribe?lag=${lag}${query}`
     upload = ports.newId()
@@ -233,9 +292,11 @@ export function createDictation(session: string, deps: DictationDeps): Dictation
       const body = replyOf(reply.body)
       if (reply.status === 200 && typeof body.text === 'string') {
         if (body.text) deps.deliver(body.text)
-        if (body.text && typeof body.hint === 'string' && body.hint && !disposed) propose(file, body.text.trim(), body.hint)
+        const unsure = !!body.text && typeof body.hint === 'string' && !!body.hint
+        if (unsure && !disposed) propose(file, body.text.trim(), body.hint as string)
         else forget()
         idle()
+        if (body.text && !unsure && autoSends(ports.kv)) for (const receiver of [...receivers]) receiver()
       } else if (body.installed === false) kept('Whisper is not installed', false)
       else if (reply.status === 503) kept('Whisper did not start — recording kept')
       else if (reply.status === 401) kept('Not paired — recording kept')
@@ -332,7 +393,11 @@ export function createDictation(session: string, deps: DictationDeps): Dictation
       listeners.add(fn)
       return () => listeners.delete(fn)
     },
-    level: () => (current.phase === 'recording' ? meterLevel(media.level()) : 0),
+    onDelivered(fn) {
+      receivers.add(fn)
+      return () => receivers.delete(fn)
+    },
+    level: () => (current.phase === 'recording' ? meterLevel(loudness) : 0),
     async start() {
       if (current.phase !== 'idle' || opening) return
       forget()
@@ -360,7 +425,8 @@ export function createDictation(session: string, deps: DictationDeps): Dictation
       }
       lag = ports.now() - tapped
       set({ phase: 'recording', startedAt: ports.now() })
-      if (ports.phase.current() === 'background') await interrupt()
+      if (ports.phase.current() === 'background') return interrupt()
+      void stopAfterSilence(mine)
     },
     stop,
     interrupt,

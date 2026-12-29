@@ -4,12 +4,18 @@ import android.content.Context
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaRecorder
+import android.media.ToneGenerator
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.view.WindowManager
 import com.margelo.nitro.renderer.AndroidHost
 import java.io.File
 import java.util.UUID
+
+private const val READY_MS = 150
+private const val READY_VOLUME = 80
 
 internal class DictationRecorder {
   private var recorder: MediaRecorder? = null
@@ -50,6 +56,7 @@ internal class DictationRecorder {
     audio.requestAudioFocus(request)
     focus = request
     keepAwake(true)
+    playReady()
   }
 
   @Synchronized
@@ -74,6 +81,14 @@ internal class DictationRecorder {
 
   @Synchronized
   fun level(): Double = (recorder?.maxAmplitude ?: 0) / 32767.0
+
+  private fun playReady() {
+    runCatching {
+      val tone = ToneGenerator(AudioManager.STREAM_MUSIC, READY_VOLUME)
+      tone.startTone(ToneGenerator.TONE_PROP_BEEP, READY_MS)
+      Handler(Looper.getMainLooper()).postDelayed({ tone.release() }, READY_MS * 2L)
+    }
+  }
 
   private fun keepAwake(enabled: Boolean) {
     val activity = runCatching { AndroidHost.activity }.getOrNull() ?: return

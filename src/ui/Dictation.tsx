@@ -1,13 +1,12 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { Wave } from 'app-bdchrome'
+import { BDChrome, Wave } from 'app-bdchrome'
 import { Text, View } from 'nitro-ui-renderer'
-import { languageName, type Dictation } from '../core/dictation'
+import { isSpeech, languageName, type Dictation } from '../core/dictation'
 import { Appear, PillButton, RoundButton } from './kit'
 import { color, space, type, weight } from './rows/tokens'
 
 const WAVE_HEIGHT = 72
 const SAMPLE = 60
-const HEARD = 0.3
 
 const useDictation = (dictation: Dictation) => useSyncExternalStore(dictation.subscribe, dictation.state)
 
@@ -41,10 +40,13 @@ export function VoicePanel({ dictation }: { dictation: Dictation }) {
     const timer = setInterval(() => {
       const next = dictation.level()
       setLevel(next)
-      if (next > HEARD) setHeard(true)
+      if (startedAt !== null && isSpeech(next, Date.now() - startedAt)) setHeard(true)
     }, SAMPLE)
     return () => clearInterval(timer)
-  }, [dictation])
+  }, [dictation, startedAt])
+  useEffect(() => {
+    if (phase === 'recording') BDChrome.haptic('success')
+  }, [phase])
   const words = phase === 'starting' ? 'Starting mic…' : heard ? 'Listening' : 'Ready, start talking'
   return (
     <Appear>
