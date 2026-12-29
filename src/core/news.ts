@@ -8,6 +8,15 @@ export interface Release {
 
 export const RELEASES: [Release, ...Release[]] = [
   {
+    build: 26123001,
+    date: '30 December 2026',
+    items: [
+      { title: 'Charts in the chat', text: 'Ask for a chart, progress bars or a diagram and it appears inside the answer. Your server needs Beast Dash 4.26.0 for this.' },
+      { title: 'A calmer message box', text: 'The message box floats over the chat. On iPhones with iOS 26 it is dark glass that lets only soft colours through, so typing stays easy to read.' },
+      { title: 'Quieter working rows', text: 'The logo and the time show while the work runs, each group of steps has its own icon, and a finished background command is one plain line.' },
+    ],
+  },
+  {
     build: 26122908,
     date: '29 December 2026',
     items: [
