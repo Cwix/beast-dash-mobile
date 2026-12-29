@@ -13,6 +13,7 @@ final class AppDelegate: NitroUIAppDelegate {
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    URLCache.shared = URLCache(memoryCapacity: 4 << 20, diskCapacity: 100 << 20)
     registerDevLoader()
     keepChatsOutOfBackups()
     PushCenter.shared.install()
