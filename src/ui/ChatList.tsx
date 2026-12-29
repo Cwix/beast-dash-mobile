@@ -142,6 +142,7 @@ export function ChatList({ rows, renderers, onNearTop, following, onFollowingCha
 
   useLayoutEffect(() => {
     if (shown[0]?.key !== latest.current.rows[0]?.key) scroll.current.lowest = Infinity
+    if (following && !latest.current.following) scroll.current.movedUp = false
     latest.current = { rows: shown, following, onNearTop, onFollowingChange }
   }, [shown, following, onNearTop, onFollowingChange])
 
