@@ -1,4 +1,4 @@
-import { Accessible, BDChrome, Ring, Spinner, Wave, type AccessibleProps } from 'app-bdchrome'
+import { Accessible, BDChrome, Ring, Shimmer, Spinner, Wave, type AccessibleProps } from 'app-bdchrome'
 import { describe, expect, it, render, waitFor } from 'nitro-ui-harness'
 import { LiquidGlassView } from 'nitro-ui-glass'
 import { TapGestureRecognizer, TextInput, View, type TextInputRef, type ViewSpec } from 'nitro-ui-renderer'
@@ -101,6 +101,32 @@ describe('Spinner', () => {
     await rerender(spinner(14, true))
     await rerender(spinner(14, false))
     await rerender(spinner(14, true))
+    await unmount()
+  })
+})
+
+describe('Shimmer', () => {
+  let band: ViewSpec | null = null
+
+  const sweep = (active: boolean, pulse = false) => (
+    <View layout={{ flex: 1, alignItems: 'flex-start' }}>
+      <Shimmer active={active} pulse={pulse} ref={(view) => { band = view }}>
+        <View layout={{ width: 120, height: 20 }} />
+        <View layout={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }} />
+      </Shimmer>
+    </View>
+  )
+
+  it('takes the size of its first child', async () => {
+    await render(sweep(true))
+    expect(size(band)).toEqual({ width: 120, height: 20 })
+  })
+
+  it('starts, stops, pulses and goes away', async () => {
+    const { rerender, unmount } = await render(sweep(false))
+    await rerender(sweep(true))
+    await rerender(sweep(false))
+    await rerender(sweep(true, true))
     await unmount()
   })
 })

@@ -43,7 +43,7 @@ export const color = {
   cyan: '#56b6f2',
   indigo: '#8f9dff',
   purple: '#ad7bf9',
-  tool: '#6fd6c9',
+  claude: '#d97757',
   inlineCode: '#cdbdf8',
   user: '#1f1f22',
   userEdge: 'rgba(255,255,255,0.07)',

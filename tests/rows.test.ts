@@ -140,6 +140,19 @@ describe('rowsOf', () => {
     ])
   })
 
+  test('shortens a finished background command and keeps a failed one whole', () => {
+    const rows = rowsOf(state({
+      turns: [
+        { id: 'e1', role: 'event', text: 'Background command "Wait for the upload" completed (exit code 0)' },
+        { id: 'e2', role: 'event', text: 'Background command "Build" failed with exit code 1', status: 'failed' },
+      ],
+    }))
+    expect(rows.slice(0, -1)).toMatchObject([
+      { data: { text: 'Wait for the upload · done', tone: 'plain' } },
+      { data: { text: 'Background command "Build" failed with exit code 1', tone: 'error' } },
+    ])
+  })
+
   test('orders sent messages, the live answer, requests and the queue', () => {
     const item = { id: 'o1', session: 's', text: 'now', mode: 'now' as const, state: 'sent' as const, at: 1, error: null }
     const s = state({

@@ -34,7 +34,7 @@ mock.module('app-bdplatform', () => ({ BDPlatform: class {} }))
 mock.module('app-bdpush', () => ({ BDPush: class {} }))
 mock.module('app-bdtext', () => ({ RichText: 'RichText' }))
 mock.module('app-bdchrome', () => ({
-  Accessible: 'Accessible', ShowPage: 'ShowPage', Spinner: 'Spinner',
+  Accessible: 'Accessible', Shimmer: 'Shimmer', ShowPage: 'ShowPage', Spinner: 'Spinner',
   BDChrome: { osVersion: () => 26, fontScale: () => 1, reduceMotion: () => true, reduceTransparency: () => false, haptic: () => {} },
 }))
 mock.module('nitro-ui-renderer/hybrids', () => ({ ImageFactory: {}, ImageLoader: class {} }))

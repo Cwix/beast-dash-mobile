@@ -1,11 +1,12 @@
 import { Accessible } from 'app-bdchrome'
+import { RichText } from 'app-bdtext'
 import { Text, View } from 'nitro-ui-renderer'
 import type { EventRow, FoldRow, UserRow } from '../../core/contract'
 import { blocksOf } from '../../core/markdown'
 import { Icon } from '../kit'
 import type { RowActions } from './actions'
 import { BlockView, copy, Machine, partAfter, RowButton } from './Blocks'
-import { useCurrentHit } from './found'
+import { useCurrentHit, useMarks } from './found'
 import { Mono, Panel, Press } from './parts'
 import { color, radius, space, textScale, TOUCH, type } from './tokens'
 import { folds, useOpen } from './useOpen'
@@ -52,6 +53,11 @@ export function Fold({ data }: { data: FoldRow }) {
   )
 }
 
+function Words({ text }: { text: string }) {
+  const runs = useMarks([{ text }], 0)
+  return <RichText runs={runs} size={type.sub.fontSize} lineHeight={type.sub.lineHeight} color={color.muted} isUserInteractionEnabled={false} />
+}
+
 export function Event({ id, data, actions }: { id: string; data: EventRow; actions: RowActions }) {
   const [open, toggle] = useOpen(id)
   const hit = useCurrentHit()
@@ -73,16 +79,27 @@ export function Event({ id, data, actions }: { id: string; data: EventRow; actio
       </View>
     )
   }
-  const failed = data.tone === 'error'
-  const tint = failed ? color.red : color.dim
+  if (data.tone === 'error') {
+    return (
+      <Press onHold={() => copy(actions, data.text)} layout={{ flexDirection: 'row', gap: 6 }}>
+        <View layout={{ height: type.monoSm.lineHeight * textScale(), justifyContent: 'center' }}>
+          <Icon name="alert" size={12} color={color.red} />
+        </View>
+        <View layout={{ flexShrink: 1 }}>
+          <Machine text={data.text} suffix={data.ts ? ` · ${clock(data.ts)}` : ''} tint={color.red} part={0} />
+        </View>
+      </Press>
+    )
+  }
   return (
-    <Press onHold={() => copy(actions, data.text)} layout={{ flexDirection: 'row', gap: 6 }}>
-      <View layout={{ height: type.monoSm.lineHeight * textScale(), justifyContent: 'center' }}>
-        <Icon name={failed ? 'alert' : data.text.startsWith('you stopped') ? 'stop' : 'clock'} size={12} color={tint} />
+    <Press onHold={() => copy(actions, data.text)} layout={{ flexDirection: 'row', gap: space.sm }}>
+      <View layout={{ height: type.sub.lineHeight * textScale(), justifyContent: 'center' }}>
+        <Icon name={data.text.endsWith(' · done') ? 'check' : data.text.startsWith('you stopped') ? 'stop' : 'clock'} size={12} color={color.dim} />
       </View>
       <View layout={{ flexShrink: 1 }}>
-        <Machine text={data.text} suffix={data.ts ? ` · ${clock(data.ts)}` : ''} tint={tint} part={0} />
+        <Words text={data.text} />
       </View>
+      {data.ts ? <Text {...type.sub} color={color.dim} numberOfLines={1} iosRenderer="core-text">{clock(data.ts)}</Text> : null}
     </Press>
   )
 }

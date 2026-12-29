@@ -40,6 +40,7 @@ declare const SHARED_CHAT: {
   changeText(change: unknown): string;
   networkText(input: Record<string, unknown>): string;
   wantOf(tool: string, input: Record<string, unknown> | null | undefined): string;
+  eventText(text: string): string;
   fitShow(height: number): number;
   showOf(src: string): { id: string; heights: number[] } | null;
   showHeight(heights: number[], width: number): number;

@@ -8,7 +8,7 @@ import type { Chat, Connection, Ports, Server } from '../core/contract'
 import { DEMO_SERVER } from '../core/demo'
 import type { Dictation } from '../core/dictation'
 import { createFinds, type Finds } from '../core/find'
-import { runsOn } from '../core/model'
+import { isCodex, runsOn } from '../core/model'
 import { dashboardUrl } from '../core/newchat'
 import type { Outbox, WriteResult } from '../core/outbox'
 import { pictureLoader } from '../core/pictures'
@@ -16,13 +16,13 @@ import { planOf, type Plans } from '../core/plans'
 import { picturesOf, removedRowsOf, rowsOf } from '../core/rows'
 import type { Sides } from '../core/side'
 import type { Pickers } from './Attachments'
-import { type Chrome, chromeOf, ComposerHeight, setWindowBottom } from './chatChrome'
+import { ChatLive, type Chrome, chromeOf, ComposerHeight, setWindowBottom } from './chatChrome'
 import { ChatList } from './ChatList'
 import { chatName } from './Chats'
 import { FindBar, useFind } from './Find'
 import { Chip, Composer, Measured } from './Composer'
 import { KeyboardInset } from './KeyboardInset'
-import { Appear, Banner, BottomFade, DemoMark, Icon, IconButton, NextCapsule, PillButton, TitleCapsule, TOP_INSET, TopItems } from './kit'
+import { Appear, Banner, DemoMark, Icon, IconButton, NextCapsule, PillButton, TitleCapsule, TOP_INSET, TopItems } from './kit'
 import { nextWaiting } from './next'
 import { rowRenderers, type RowActions } from './rows'
 import { openLink } from './rows/actions'
@@ -342,6 +342,8 @@ export function ChatScreen({ name, ports, server, connection, plans, chat, api, 
 
   const session = sessions.find((s) => s.name === name)
   const projects = dash?.projects ?? []
+  const codex = !!session && isCodex(dash, session)
+  const live = useMemo(() => ({ codex, connected: state.link === 'live' }), [codex, state.link])
   const removed = useRemoved(dash !== null && !session && connection.link() === 'live' && state.link !== 'live')
   const rows = useMemo(() => (removed ? removedRowsOf(state) : latest), [removed, state, latest])
   const [seen, setSeen] = useState<string | null>(null)
@@ -379,18 +381,19 @@ export function ChatScreen({ name, ports, server, connection, plans, chat, api, 
       <WindowBottom />
       <View layout={{ flex: 1 }}>
         <View layout={{ position: 'absolute', top: 0, right: 0, bottom: -safe.bottom, left: 0, paddingLeft: safe.left, paddingRight: safe.right }}>
-          <FindContext.Provider value={find.finding}>
-            <ChatList
-              rows={rows}
-              renderers={renderers}
-              onNearTop={() => void chat.older()}
-              following={following}
-              onFollowingChange={setFollowing}
-              topInset={safe.top + TOP_INSET - TOUCH + header + (questions > 0 ? TOUCH : 0)}
-              place={find.place}
-            />
-          </FindContext.Provider>
-          {!find.open && <BottomFade height={120} />}
+          <ChatLive.Provider value={live}>
+            <FindContext.Provider value={find.finding}>
+              <ChatList
+                rows={rows}
+                renderers={renderers}
+                onNearTop={() => void chat.older()}
+                following={following}
+                onFollowingChange={setFollowing}
+                topInset={safe.top + TOP_INSET - TOUCH + header + (questions > 0 ? TOUCH : 0)}
+                place={find.place}
+              />
+            </FindContext.Provider>
+          </ChatLive.Provider>
         </View>
         <Middle show={middle} error={state.error} onRetry={connection.retry} />
         <TopItems>

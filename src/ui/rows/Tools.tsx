@@ -1,9 +1,10 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import { Accessible, Spinner } from 'app-bdchrome'
+import { useContext, useEffect, useState, type ReactNode } from 'react'
+import { Accessible, Shimmer, Spinner } from 'app-bdchrome'
 import { Text, View } from 'nitro-ui-renderer'
 import type { Hunk, ToolDetail, ToolsRow, ToolStep } from '../../core/contract'
 import { blocksOf } from '../../core/markdown'
 import { groupSummary, toolLook, type ToolCat } from '../../core/rows'
+import { ChatLive } from '../chatChrome'
 import type { IconName } from '../icons'
 import { Icon, useRowFill } from '../kit'
 import type { RowActions } from './actions'
@@ -19,6 +20,8 @@ const DETAILS = 64
 const STEP_INDENT = 26
 
 const toolIcons: Record<ToolCat, IconName> = { cmd: 'terminal', read: 'read', edit: 'pencil', search: 'search', agent: 'agent', web: 'globe', other: 'tool' }
+
+const catOrder: ToolCat[] = ['cmd', 'edit', 'read', 'search', 'agent', 'web']
 
 const diffFills: Record<string, string> = { '+': color.diffAdded, '-': color.diffRemoved }
 
@@ -171,27 +174,39 @@ function Loaded({ step, actions }: { step: ToolStep; actions: RowActions }) {
   )
 }
 
-function Rail({ children }: { children: ReactNode }) {
+const sweepBox = { flexShrink: 1, minWidth: 0 } as const
+
+function Words({ icon, label, iconTint, tint }: { icon: IconName; label: string; iconTint: string; tint: string }) {
   return (
-    <View layout={{ paddingLeft: space.md + 1 }}>
-      <View style={{ background: color.line2 }} layout={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: 1 }} />
-      {children}
+    <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+      <View layout={{ width: 16, alignItems: 'center' }}>
+        <Icon name={icon} size={16} color={iconTint} />
+      </View>
+      <Text {...type.callout} color={tint} numberOfLines={1} iosRenderer="core-text" ellipsizeMode="tail" layout={{ flexShrink: 1 }}>{label}</Text>
     </View>
   )
 }
 
-const spinner = <Spinner color={color.cyan} size={14} lineWidth={2} animating />
-
-function Line({ lead, label, meta, trail, tint, strong, spoken, inset, found, onTap, onHold }: { lead: ReactNode; label: string; meta: string; trail?: ReactNode; tint: string; strong: boolean; spoken: string; inset?: number; found?: boolean; onTap: () => void; onHold: () => void }) {
+function Line({ icon, label, meta, open, tint, iconTint = color.dim, sweeping, spoken, inset, found, onTap, onHold }: { icon: IconName; label: string; meta: string; open: boolean; tint: string; iconTint?: string; sweeping: boolean; spoken: string; inset?: number; found?: boolean; onTap: () => void; onHold: () => void }) {
   const { fill, holds } = useRowFill()
+  const words = <Words icon={icon} label={label} iconTint={iconTint} tint={tint} />
   return (
     <Accessible label={spoken} role="button" ripple={color.ripple} style={{ cornerRadius: radius.md }}>
       <View gestureRecognizers={holds} style={{ background: found ? color.found : fill, cornerRadius: radius.md }}>
-        <Press onTap={onTap} onHold={onHold} layout={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: TOUCH, paddingLeft: inset }}>
-          <View layout={{ width: 16, alignItems: 'center' }}>{lead}</View>
-          <Text {...type.callout} fontWeight={weight(strong ? 'semibold' : 'regular')} color={tint} numberOfLines={1} iosRenderer="core-text" ellipsizeMode="tail" layout={{ flex: 1 }}>{label}</Text>
+        <Press onTap={onTap} onHold={onHold} layout={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: TOUCH, paddingLeft: inset }}>
+          {sweeping ? (
+            <Shimmer active layout={sweepBox}>
+              {words}
+              <View layout={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}>
+                <Words icon={icon} label={label} iconTint={color.text} tint={color.text} />
+              </View>
+            </Shimmer>
+          ) : (
+            <View layout={sweepBox}>{words}</View>
+          )}
+          <Icon name={open ? 'chevron-down' : 'chevron-right'} size={12} color={color.dim} />
+          <View layout={{ flex: 1 }} />
           {meta ? <Machine text={meta} /> : null}
-          {trail}
         </Press>
       </View>
     </Accessible>
@@ -202,17 +217,19 @@ function Tool({ step, actions, inset, found }: { step: ToolStep; actions: RowAct
   const [open, toggle] = useOpen(`tool:${step.id}`)
   const look = toolLook(step)
   const busy = running(step)
+  const { connected } = useContext(ChatLive)
   const changed = [step.add ? `+${step.add}` : '', step.del ? `−${step.del}` : ''].filter(Boolean).join(' ')
   const meta = [changed, look.meta, step.error ? '✕' : ''].filter(Boolean).join(' · ')
   return (
     <View>
       <Line
-        lead={busy && !step.error ? spinner : <Icon name={toolIcons[look.cat]} size={16} color={step.error ? color.red : color.tool} />}
+        icon={toolIcons[look.cat]}
         label={look.label}
         meta={meta}
-        trail={<Icon name={open ? 'chevron-down' : 'chevron-right'} size={14} color={color.dim} />}
-        tint={step.error ? color.red : busy ? color.text : color.muted}
-        strong={busy}
+        open={open}
+        tint={step.error ? color.red : color.muted}
+        iconTint={step.error ? color.red : color.dim}
+        sweeping={busy && !step.error && connected}
         spoken={[look.label, changed, look.meta, step.error ? 'Failed' : busy ? 'Working' : ''].filter(Boolean).join(', ')}
         inset={inset}
         found={found}
@@ -267,30 +284,31 @@ function Todos({ todos }: { todos: NonNullable<ToolStep['todos']> }) {
 export function Tools({ id, data, actions }: { id: string; data: ToolsRow; actions: RowActions }) {
   const [open, toggle] = useOpen(id)
   const hit = useCurrentHit()
+  const { connected } = useContext(ChatLive)
   const shown = open || hit !== null
   const [first] = data.steps
   if (!first) return null
   if (data.steps.length === 1) {
     if (first.name === 'AskUserQuestion') return <Answers items={(first.qs ?? []).map((q, i) => ({ q, a: first.answers ? first.answers[i] || '—' : first.done ? '—' : '…' }))} />
     if (first.name === 'TodoWrite' && first.todos) return <Todos todos={first.todos} />
-    return (
-      <Rail>
-        <Tool key={first.id} step={first} actions={actions} found={hit !== null} />
-      </Rail>
-    )
+    return <Tool key={first.id} step={first} actions={actions} found={hit !== null} />
   }
   const current = data.live && !shown ? data.steps.filter(running).pop() : undefined
   const failed = data.steps.some(t => t.error)
   const label = current ? toolLook(current).label : groupSummary(data.steps)
   const count = `${data.steps.length} steps`
+  const cats = data.steps.map(t => toolLook(t).cat)
+  const cat = current ? toolLook(current).cat : catOrder.find(one => cats.includes(one)) ?? 'other'
   return (
-    <Rail>
+    <View>
       <Line
-        lead={current ? spinner : <Icon name={shown ? 'chevron-down' : 'chevron-right'} size={16} color={failed ? color.red : color.dim} />}
+        icon={toolIcons[cat]}
         label={label}
         meta={failed ? `${count} · ✕` : count}
-        tint={failed ? color.red : color.text}
-        strong
+        open={shown}
+        tint={failed ? color.red : color.muted}
+        iconTint={failed ? color.red : color.dim}
+        sweeping={!!current && connected}
         spoken={[label, count, failed ? 'Failed' : '', data.live ? 'Working' : ''].filter(Boolean).join(', ')}
         onTap={toggle}
         onHold={() => copy(actions, data.steps.map(t => t.cmd || toolLook(t).label).join('\n'))}
@@ -303,6 +321,6 @@ export function Tools({ id, data, actions }: { id: string; data: ToolsRow; actio
           </View>
         </View>
       ) : null}
-    </Rail>
+    </View>
   )
 }

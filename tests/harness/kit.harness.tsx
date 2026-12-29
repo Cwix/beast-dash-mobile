@@ -54,7 +54,7 @@ const showcase = (
         <DemoMark onLeave={nothing} />
       </View>
     </View>
-    <BottomFade height={120} />
+    <BottomFade />
     <View layout={{ paddingHorizontal: space.md, paddingBottom: space.xl }}>
       <Float shape="composer" layout={{ padding: space.lg }}>
         <Text {...type.field} color={color.dim}>Message</Text>
@@ -70,7 +70,7 @@ const showcase = (
 
 describe('the kit', () => {
   it('draws every icon at its size', async () => {
-    expect(names).toHaveLength(47)
+    expect(names).toHaveLength(49)
     for (const name of names) expect(await sizeOf(<Icon name={name} size={20} color={color.text} />)).toEqual({ width: 20, height: 20 })
   })
 
