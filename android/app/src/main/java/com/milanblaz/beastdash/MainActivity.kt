@@ -33,7 +33,7 @@ class MainActivity : NitroActivity() {
       if (info.updateAvailability() != UpdateAvailability.UPDATE_AVAILABLE) return@addOnSuccessListener
       val preferences = getSharedPreferences("updates", MODE_PRIVATE)
       val version = info.availableVersionCode()
-      if (preferences.getInt("dismissed", 0) == version || updateDialog?.isShowing == true) return@addOnSuccessListener
+      if (version == postponed || preferences.getInt("dismissed", 0) == version || updateDialog?.isShowing == true) return@addOnSuccessListener
 
       updateDialog = AlertDialog.Builder(this)
         .setTitle("Update available")
@@ -50,12 +50,22 @@ class MainActivity : NitroActivity() {
           preferences.edit().putInt("dismissed", version).apply()
         }
         .setNeutralButton("Later", null)
+        .setOnDismissListener { if (!isChangingConfigurations) postponed = version }
         .show()
     }
+  }
+
+  override fun onDestroy() {
+    updateDialog?.dismiss()
+    super.onDestroy()
   }
 
   // NitroUI crashes when a new Activity starts before the finished one is destroyed.
   override fun finishAfterTransition() {
     if (!moveTaskToBack(true)) super.finishAfterTransition()
+  }
+
+  private companion object {
+    var postponed = 0
   }
 }
