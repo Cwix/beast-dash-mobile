@@ -44,4 +44,5 @@ android {
 dependencies {
   val runtime = project(":runtime")
   implementation(runtime)
+  implementation("com.google.android.play:app-update:2.1.0")
 }
