@@ -3,9 +3,15 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createApi, type Api, type Reply } from '../src/core/api';
-import type { HttpRequest, HttpResponse, Ports } from '../src/core/contract';
+import { asksOf, createAsks } from '../src/core/ask';
+import { createAttachments, type Transfer } from '../src/core/attachments';
+import { sendSlash } from '../src/core/context';
+import type { HttpRequest, HttpResponse, Ports, ScheduleJob, Server } from '../src/core/contract';
 import { DEMO_SERVER, createDemo } from '../src/core/demo';
-import { createWrite, type Write } from '../src/core/outbox';
+import { createDictation } from '../src/core/dictation';
+import { switchModel } from '../src/core/model';
+import { killChat, renameChat } from '../src/core/newchat';
+import { createOutbox, createWrite, type Write } from '../src/core/outbox';
 import { SseParser } from '../src/core/sse';
 
 interface Route {
@@ -159,6 +165,8 @@ async function walk(api: Api, write: Write, idle: string) {
   await api.schedule(idle, ['Later']);
   for (const { id } of good(await api.state()).claude!.schedule!) await api.scheduleNow(id);
   await api.stop(idle);
+  await write('claude-label', { session: idle, label: 'New name' });
+  await write('claude-model', { session: idle, model: 'opus' });
   good(await api.chatNew({ cwd: state.projects[0]!.path, text: 'Hello' }));
   good(await api.sideOpen(idle));
   good(await api.state());
@@ -166,7 +174,101 @@ async function walk(api: Api, write: Write, idle: string) {
   if (file.ok) good(await api.read(file.data.id, file.data.rel));
   const paired = good(await api.pair('BEAST234', 'Phone'));
   await api.pairRemove(paired.id);
+  await write('stop', { session: idle });
   return { stop: () => abort.abort(), done: Promise.all(reading) };
+}
+
+const SERVER: Server = { url: 'https://server.example', token: 'a', deviceId: 'b', name: 'c' };
+const NOT_CALLED = ['GET pair', 'GET state'];
+const settle = () => new Promise(next => setTimeout(next, 0));
+
+async function tapThrough(ports: Pick<Ports, 'http' | 'after'>, write: Write) {
+  const kv = new Map<string, string>();
+  let clock = 0, ids = 0;
+  const own = {
+    now: () => (clock += 1000),
+    newId: () => `id${++ids}`,
+    kv: { get: (key: string) => kv.get(key) ?? null, set: (key: string, value: string) => void kv.set(key, value), remove: (key: string) => void kv.delete(key) },
+  };
+  const done = async (result: Promise<{ ok: boolean }>) => expect(await result).toEqual({ ok: true });
+
+  const outbox = createOutbox({ ports: own, write, link: () => 'live' });
+  const job = (id: string): ScheduleJob => ({ id, session: 'a', at: 0, prompts: [id], idx: 0, createdAt: 0, state: 'waiting', whenFree: true });
+  outbox.observe('a', { jobs: [job('one'), job('two'), job('three')] });
+  expect((await outbox.send('a', 'Now', 'now')).state).toBe('sent');
+  expect((await outbox.send('a', 'Later', 'queue')).state).toBe('sent');
+  await done(outbox.sendQueued('a', 'one'));
+  await done(outbox.editQueued('a', 'two'));
+  await done(outbox.removeQueued('a', 'three'));
+  await done(outbox.stop('a'));
+  await done(sendSlash(write, 'live', 'a', '/compact', own));
+  await done(renameChat(write, 'live', 'a', 'b'));
+  await done(switchModel(write, 'live', 'a', { model: 'b' }));
+  await done(switchModel(write, 'live', 'a', { effort: 'b' }));
+  await done(killChat(write, 'live', 'a'));
+
+  const asks = createAsks({ ports: own, write, link: () => 'live' });
+  const bash = { kind: 'permission', tool: 'Bash', input: { command: 'ls' }, at: 1 };
+  const secret = { session: 'a', at: 1 };
+  asks.set('a', asksOf('a', [{ rid: 'allow', ...bash }, { rid: 'deny', ...bash }, { rid: 'pick', kind: 'question', questions: [{ question: 'b', options: [{ label: 'c' }] }], at: 1 }], [{ id: 'key', kind: 'secret', ...secret }, { id: 'sudo', kind: 'sudo', ...secret }]));
+  await done(asks.answer('a', 'allow', 'allow', undefined, undefined, 'session'));
+  await done(asks.answer('a', 'deny', 'deny', undefined, 'No'));
+  await done(asks.answer('a', 'pick', 'allow', { b: 'c' }));
+  await done(asks.answer('a', 's:key', 'allow', undefined, 'd'));
+  await done(asks.answer('a', 's:sudo', 'deny'));
+
+  const replies = [{ status: 200, body: '{"ok":true,"path":"/a"}' }, { status: 200, body: '{"ok":true,"path":"/b"}' }, { status: 500, body: '{}' }, { status: 200, body: '{"text":"Hi","hint":"en"}' }, { status: 200, body: '{"text":"Hello"}' }];
+  const media: Transfer = {
+    async upload(_, __, url, headers) {
+      await ports.http({ method: 'POST', url, headers });
+      return replies.shift()!;
+    },
+    cancelUpload() {},
+    discard() {},
+  };
+  const attachments = createAttachments('a', { media, server: () => SERVER, newId: own.newId });
+  attachments.add([{ uri: 'file:///a.jpg', name: 'a.jpg', size: 9, mime: 'image/jpeg' }, { uri: 'file:///b.txt', name: 'b.txt', size: 9, mime: 'text/plain' }]);
+  await settle();
+  expect(attachments.list().map(item => item.path)).toEqual(['/a', '/b']);
+
+  let draft = '';
+  const timers: (() => void)[] = [];
+  const dictation = createDictation('a', {
+    media: { ...media, requestMicrophone: async () => true, startRecording: async () => {}, stopRecording: async () => ({ uri: 'file:///c.m4a', name: 'c.m4a', size: 9000, mime: 'audio/mp4' }), level: () => 0, fileSize: () => 9000 },
+    ports: { ...own, http: ports.http, after: (_, fn) => (timers.push(fn), () => {}), phase: { current: () => 'active', onChange: () => () => {} } },
+    server: () => SERVER,
+    deliver: text => void (draft = text),
+    read: () => draft,
+    write: text => void (draft = text),
+  });
+  await dictation.start();
+  await settle();
+  timers.splice(0).forEach(fn => fn());
+  await settle();
+  await dictation.stop();
+  expect(dictation.state().canRetry).toBe(true);
+  await dictation.retry();
+  await dictation.redo();
+  expect(draft).toBe('Hello');
+}
+
+const IOS = '../ios/App', ANDROID = '../Modules/BDPush/android/src/main/java/com/margelo/nitro/app/bdpush';
+const NATIVE: [route: string, file: string, code: RegExp][] = [
+  ['POST push-ios-subscribe', `${IOS}/PushRegistration.swift`, /server\.post\("push-ios-subscribe", body: \[([^\]]+)\]/],
+  ['POST push-ios-unsubscribe', `${IOS}/PushRegistration.swift`, /server\.post\("push-ios-unsubscribe", body: \[([^\]]+)\]/],
+  ['POST answer', `${IOS}/Answer.swift`, /case \.permission: "answer"[^]+case let \.permission\(.+\n\s+\[(.+)\]/],
+  ['POST hl-answer', `${IOS}/Answer.swift`, /case \.question: "hl-answer"[^]+case let \.question\(.+\n\s+\[(.+)\]/],
+  ['GET push/key', `${ANDROID}/PushRegistration.kt`, /\.get\("push\/key"()\)/],
+  ['POST push-subscribe', `${ANDROID}/PushRegistration.kt`, /val body = JSONObject\(\)(.+)\n.+\.post\("push-subscribe", body\)/],
+  ['POST push-unsubscribe', `${ANDROID}/PushRegistration.kt`, /\.post\("push-unsubscribe", JSONObject\(\)(.+)\)/],
+  ['POST answer', `${ANDROID}/PushAnswer.kt`, /val body = JSONObject\(\)([^]+PushAnswer\("answer", body.+)/],
+  ['POST hl-answer', `${ANDROID}/PushAnswer.kt`, /val body = JSONObject\(\)(.+)[^]+(body\.put\("rid".+)\n.+PushAnswer\("hl-answer", body/],
+];
+
+function nativeNames(file: string, code: RegExp): string[] {
+  const found = readFileSync(join(import.meta.dir, file), 'utf8').match(code);
+  if (!found) throw new Error(`${file} has no ${code}`);
+  return [...found.slice(1).join(' ').matchAll(file.endsWith('.kt') ? /\bput\("(\w+)"/g : /"(\w+)":/g)].map(([, name]) => name!);
 }
 
 describe('the routes', () => {
@@ -175,30 +277,21 @@ describe('the routes', () => {
     const ports: Pick<Ports, 'http' | 'after'> = {
       async http(request) {
         calls.push(request);
-        return { status: 200, headers: {}, text: async () => '{}', async *stream() {} };
+        return { status: 200, headers: {}, text: async () => '{"ok":true}', async *stream() {} };
       },
       after: () => () => {},
     };
-    const api = createApi(ports, { url: 'https://server.example', token: 'a' }), write = createWrite(ports, { url: 'https://server.example', token: 'a' });
-    const { signal } = new AbortController(), bytes = new ArrayBuffer(1);
-    const every: { [name in keyof Api]: () => unknown } = {
+    const api = createApi(ports, SERVER);
+    const { signal } = new AbortController();
+    const every: { [name in keyof Api]?: () => unknown } = {
       version: () => api.version(),
-      pairMode: () => api.pairMode(),
       pair: () => api.pair('a', 'b'),
       pairRemove: () => api.pairRemove('a'),
-      state: () => api.state(),
       events: () => api.events(signal),
       live: () => api.live('a', signal),
       transcript: () => api.transcript('a', { n: 1, ver: 'b' }),
       past: () => api.past('a', { sid: 'b', before: 'c', ts: 1, n: 1 }),
       tool: () => Promise.all([api.tool('a', { session: 'b' }), api.tool('a', { file: 'b' })]),
-      send: () => api.send('a', 'b', 'c'),
-      schedule: () => api.schedule('a', ['b'], 'c'),
-      scheduleNow: () => api.scheduleNow('a'),
-      scheduleRemove: () => api.scheduleRemove('a'),
-      stop: () => api.stop('a'),
-      hlAnswer: () => api.hlAnswer('a', 'b', 'allow', { c: 'd' }, 'e', 'session'),
-      answer: () => api.answer('a', 1, 'allow'),
       chatNew: () => api.chatNew({ target: { kind: 'project', id: 'a' }, cwd: 'b', account: 'c', text: 'd', empty: true, model: 'e', effort: 'f' }),
       sideOpen: () => api.sideOpen('a'),
       codexModels: () => api.codexModels('a'),
@@ -207,15 +300,6 @@ describe('the routes', () => {
       planAnswer: () => api.planAnswer('a/b', 'c', 'd'),
       watching: () => api.watching('a', 'b', true),
       claudeSeen: () => api.claudeSeen('a'),
-      pasteImage: () => api.pasteImage(bytes, { ext: 'a', name: 'b', session: 'c' }),
-      voice: () => api.voice(),
-      warmVoice: () => api.warmVoice(),
-      transcribe: () => api.transcribe(bytes, { lang: 'a', retry: true, redo: true }),
-      pushKey: () => api.pushKey(),
-      pushSubscribe: () => api.pushSubscribe({ endpoint: 'a', keys: { p256dh: 'b', auth: 'c' } }, 'd'),
-      pushUnsubscribe: () => api.pushUnsubscribe('a'),
-      pushIosSubscribe: () => api.pushIosSubscribe({ token: 'a', key: 'b', env: 'sandbox', label: 'c' }),
-      pushIosUnsubscribe: () => api.pushIosUnsubscribe('a'),
       locate: () => api.locate('a'),
       read: () => api.read('a', 'b'),
       fileUrl: () => ports.http({ method: 'GET', url: api.fileUrl('a', 'b') }),
@@ -224,17 +308,17 @@ describe('the routes', () => {
       headers: () => api.headers(),
     };
     for (const call of Object.values(every)) await call();
-    await write('secret/a/answer', { value: 'b' });
-    await write('secret/a/decline', {});
+    await tapThrough(ports, createWrite(ports, SERVER));
 
     const sent: Record<string, Set<string>> = {};
+    for (const [route, file, code] of NATIVE) sent[route] = new Set([...(sent[route] ?? []), ...nativeNames(file, code)]);
     for (const call of calls) {
       const names = (sent[routeOf(call)] ??= new Set());
       for (const name of new URL(call.url).searchParams.keys()) names.add(name);
       if (typeof call.body === 'string') Object.keys(JSON.parse(call.body)).forEach(name => names.add(name));
     }
-    expect(Object.keys(sent).sort()).toEqual(Object.keys(routes).sort());
-    const outside: Record<string, string[]> = { 'POST transcribe': ['lag'], 'GET icon/:project': ['v'], 'GET locate-file?image=1': ['image'] };
+    expect(Object.keys(sent).sort()).toEqual(Object.keys(routes).filter(route => !NOT_CALLED.includes(route)).sort());
+    const outside: Record<string, string[]> = { 'GET icon/:project': ['v'], 'GET locate-file?image=1': ['image'] };
     for (const [route, names] of Object.entries(sent)) {
       const { query = [], body = [] } = routes[route]!, listed = [...query, ...(body === 'bytes' ? [] : body)];
       expect([route, [...new Set([...names, ...(outside[route] ?? [])])].sort()]).toEqual([route, [...new Set([...listed, ...(outside[route] ?? [])])].sort()]);
