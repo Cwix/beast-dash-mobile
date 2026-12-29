@@ -6,6 +6,7 @@ internal import UIKit
 final class DictationRecorder: @unchecked Sendable {
   private let lock = NSLock()
   private var recorder: AVAudioRecorder?
+  private var ready: AVAudioPlayer?
   private var observer: NSObjectProtocol?
 
   static func requestPermission() async -> Bool {
@@ -17,7 +18,8 @@ final class DictationRecorder: @unchecked Sendable {
   func start(onInterrupted: @escaping @Sendable () -> Void) throws {
     if let previous = stop() { try? FileManager.default.removeItem(at: MediaFiles.url(previous.uri)) }
     let session = AVAudioSession.sharedInstance()
-    try session.setCategory(.record, mode: .default, options: [.allowBluetoothHFP])
+    try session.setCategory(.playAndRecord, mode: .default, options: [.allowBluetoothHFP, .defaultToSpeaker])
+    try? session.setAllowHapticsAndSystemSoundsDuringRecording(true)
     try session.setActive(true)
     let url = try MediaFiles.recordings().appendingPathComponent("\(UUID().uuidString).m4a")
     let next = try AVAudioRecorder(url: url, settings: [
@@ -31,8 +33,10 @@ final class DictationRecorder: @unchecked Sendable {
       try? session.setActive(false, options: .notifyOthersOnDeactivation)
       throw RuntimeError("The microphone did not start")
     }
+    let sound = try? ReadySound.player()
     lock.withLock {
       recorder = next
+      ready = sound
       observer = NotificationCenter.default.addObserver(
         forName: AVAudioSession.interruptionNotification, object: session, queue: nil
       ) { notification in
@@ -41,12 +45,15 @@ final class DictationRecorder: @unchecked Sendable {
       }
     }
     keepAwake(true)
+    sound?.play()
   }
 
   func stop() -> PickedFile? {
     let stopped: AVAudioRecorder? = lock.withLock {
       if let observer { NotificationCenter.default.removeObserver(observer) }
       observer = nil
+      ready?.stop()
+      ready = nil
       defer { recorder = nil }
       return recorder
     }

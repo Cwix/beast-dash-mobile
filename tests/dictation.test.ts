@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { UploadReply } from '../src/core/attachments'
 import type { HttpRequest, Phase, Server } from '../src/core/contract'
-import { createDictation, languageName, meterLevel,type DictationDeps, type Recorder } from '../src/core/dictation'
+import { createDictation, languageName, meterLevel, setAutoSend, type DictationDeps, type Recorder } from '../src/core/dictation'
 
 const server: Server = { url: 'https://dash.test', token: 'tok', deviceId: 'd1', name: 'Test' }
 
@@ -25,6 +25,7 @@ function setup(options: { granted?: boolean; size?: number; stored?: string; war
   let recording: string | null = null
   let n = 0
   const box = { text: '' }
+  const mic = { level: 0.25 }
 
   const media: Recorder = {
     requestMicrophone: async () => options.granted ?? true,
@@ -39,7 +40,7 @@ function setup(options: { granted?: boolean; size?: number; stored?: string; war
       recording = null
       return { uri, name: 'a.m4a', mime: 'audio/mp4', size: options.size ?? 40_000 }
     },
-    level: () => 0.25,
+    level: () => mic.level,
     fileSize: (uri) => (files.has(uri) ? options.size ?? 40_000 : 0),
     discard: (uri) => files.delete(uri),
     upload: (_id, uri, url) =>
@@ -117,6 +118,7 @@ function setup(options: { granted?: boolean; size?: number; stored?: string; war
     delivered,
     cancelled,
     box,
+    mic,
     files,
     kv,
     advance,
@@ -392,6 +394,194 @@ describe('dictation', () => {
     expect(t.delivered).toEqual([])
     expect(t.files.size).toBe(0)
     expect(next.state().phase).toBe('idle')
+  })
+
+  test('two and a half seconds of silence after speech stop the recording', async () => {
+    const t = setup()
+    await t.dictation.start()
+    await t.advance(2000)
+    t.mic.level = 0
+    await t.advance(2000)
+    expect(t.dictation.state().phase).toBe('recording')
+    await t.advance(600)
+    expect(t.dictation.state().phase).toBe('transcribing')
+    await t.uploads[0]!.reply(200, { text: 'hello' })
+    expect(t.delivered).toEqual(['hello'])
+    expect(t.uploads.length).toBe(1)
+  })
+
+  test('text that arrived is announced once, after it is in the box', async () => {
+    const t = setup()
+    const seen: string[] = []
+    setAutoSend(t.deps.ports.kv, true)
+    const off = t.dictation.onDelivered(() => seen.push(t.box.text))
+    await record(t)
+    await t.uploads[0]!.reply(200, { text: 'hello' })
+    expect(seen).toEqual(['hello'])
+    off()
+    await record(t)
+    await t.uploads[1]!.reply(200, { text: 'again' })
+    expect(seen).toEqual(['hello'])
+  })
+
+  test('auto-send is off until it is turned on', async () => {
+    const t = setup()
+    let announced = 0
+    t.dictation.onDelivered(() => announced++)
+    await record(t)
+    await t.uploads[0]!.reply(200, { text: 'hello' })
+    expect(announced).toBe(0)
+    expect(t.box.text).toBe('hello')
+    setAutoSend(t.deps.ports.kv, true)
+    await record(t)
+    await t.uploads[1]!.reply(200, { text: 'again' })
+    expect(announced).toBe(1)
+  })
+
+  test('no words, a failure or an unsure language is not announced', async () => {
+    for (const [status, body] of [[200, { text: '' }], [500, {}], [200, { text: 'zdravo', hint: 'sr' }]] as const) {
+      const t = setup()
+      let announced = 0
+      setAutoSend(t.deps.ports.kv, true)
+      t.dictation.onDelivered(() => announced++)
+      await record(t)
+      await t.uploads[0]!.reply(status, body)
+      expect(announced).toBe(0)
+    }
+  })
+
+  test('a short pause and quieter speech keep the recording going', async () => {
+    const t = setup()
+    await t.dictation.start()
+    await t.advance(1000)
+    t.mic.level = 0
+    await t.advance(2000)
+    for (let i = 0; i < 10; i++) {
+      t.mic.level = 0.06
+      await t.advance(300)
+      t.mic.level = 0.002
+      await t.advance(700)
+    }
+    expect(t.dictation.state().phase).toBe('recording')
+  })
+
+  const talk = async (t: ReturnType<typeof setup>, voice: number, noise: number, seconds: number) => {
+    for (let i = 0; i < seconds * 2; i++) {
+      t.mic.level = i % 3 === 2 ? voice / 2 : voice
+      await t.advance(300)
+      t.mic.level = noise
+      await t.advance(200)
+    }
+  }
+
+  test('steady and uneven background noise after speech counts as silence', async () => {
+    for (const noise of [0.002, 0.02, 0.04]) {
+      const t = setup()
+      t.mic.level = noise
+      await t.dictation.start()
+      await t.advance(1500)
+      await talk(t, 0.25, noise, 5)
+      expect(t.dictation.state().phase).toBe('recording')
+      for (let i = 0; i < 28 && t.dictation.state().phase === 'recording'; i++) {
+        t.mic.level = noise * (i % 4 === 0 ? 1.5 : 1)
+        await t.advance(100)
+      }
+      expect(t.dictation.state().phase).toBe('transcribing')
+    }
+  })
+
+  const say = async (t: ReturnType<typeof setup>, level: number, ms: number) => {
+    t.mic.level = level
+    await t.advance(ms)
+  }
+
+  test('a knock before the first word does not stop the recording', async () => {
+    const t = setup()
+    t.mic.level = 0.002
+    await t.dictation.start()
+    for (let i = 0; i < 5; i++) {
+      await say(t, 0.002, 2000)
+      await say(t, 0.3, 120)
+    }
+    await say(t, 0.002, 5000)
+    expect(t.dictation.state().phase).toBe('recording')
+  })
+
+  test('softer speech after a cough or a loud start is not cut off', async () => {
+    for (const [loud, ms] of [[0.8, 300], [0.25, 5000]] as const) {
+      const t = setup()
+      t.mic.level = 0.002
+      await t.dictation.start()
+      await say(t, 0.002, 1500)
+      await say(t, loud, ms)
+      await talk(t, 0.03, 0.002, 20)
+      expect(t.dictation.state().phase).toBe('recording')
+      await say(t, 0.002, 3000)
+      expect(t.dictation.state().phase).toBe('transcribing')
+    }
+  })
+
+  test('one short word at once is enough to stop after it', async () => {
+    const t = setup()
+    await t.dictation.start()
+    await say(t, 0.2, 900)
+    await say(t, 0.002, 2900)
+    expect(t.dictation.state().phase).toBe('transcribing')
+  })
+
+  test('the microphone level has one reader', async () => {
+    const t = setup()
+    let reads = 0
+    t.deps.media.level = () => {
+      reads++
+      return 0.25
+    }
+    await t.dictation.start()
+    await t.advance(300)
+    const before = reads
+    expect(t.dictation.level()).toBeCloseTo(1, 5)
+    expect(reads).toBe(before)
+  })
+
+  test('long speech over background noise is not cut off', async () => {
+    const t = setup()
+    t.mic.level = 0.04
+    await t.dictation.start()
+    await t.advance(1500)
+    await talk(t, 0.25, 0.04, 120)
+    expect(t.dictation.state().phase).toBe('recording')
+  })
+
+  test('background noise alone does not stop the recording before the first word', async () => {
+    const t = setup()
+    await t.dictation.start()
+    for (let i = 0; i < 200; i++) {
+      t.mic.level = i % 5 === 0 ? 0.06 : 0.04
+      await t.advance(100)
+    }
+    expect(t.dictation.state().phase).toBe('recording')
+  })
+
+  test('silence before the first word, or only the ready sound, does not stop the recording', async () => {
+    const t = setup()
+    await t.dictation.start()
+    await t.advance(300)
+    t.mic.level = 0
+    await t.advance(20_000)
+    expect(t.dictation.state().phase).toBe('recording')
+    expect(t.uploads.length).toBe(0)
+  })
+
+  test('silence in a new recording is not counted from the one before', async () => {
+    const t = setup()
+    await t.dictation.start()
+    await t.advance(1000)
+    t.dictation.discard()
+    await flush()
+    t.mic.level = 0
+    await t.dictation.start()
+    await t.advance(10_000)
+    expect(t.dictation.state().phase).toBe('recording')
   })
 
   test('stop before the microphone is open records nothing', async () => {

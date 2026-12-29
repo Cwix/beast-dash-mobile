@@ -3,7 +3,8 @@ import { Accessible } from 'app-bdchrome'
 import { RichText } from 'app-bdtext'
 import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { ScrollView, ScrollViewContent, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
-import type { Connection, Server } from '../core/contract'
+import type { Connection, Ports, Server } from '../core/contract'
+import { autoSends, setAutoSend } from '../core/dictation'
 import { dashboardUrl } from '../core/newchat'
 import { BUILD } from '../core/news'
 import type { PushController } from '../core/push'
@@ -14,9 +15,10 @@ import { color, radius, space, type } from './theme'
 
 const PRIVACY_URL = 'https://beastcode.farmablaz.com/privacy/'
 
-export function Settings({ server, connection, appVersion, push, disconnect, onLeaveDemo }: {
+export function Settings({ server, connection, kv, appVersion, push, disconnect, onLeaveDemo }: {
   server: Server
   connection: Connection
+  kv: Ports['kv']
   appVersion: string
   push: Pick<PushController, 'enable' | 'disable' | 'status' | 'subscribe'>
   disconnect: () => Promise<void>
@@ -29,6 +31,7 @@ export function Settings({ server, connection, appVersion, push, disconnect, onL
   const savedAt = useSyncExternalStore(connection.subscribe, connection.savedAt)
   const notifications = useSyncExternalStore(push.subscribe, push.status)
   const on = notifications.state === 'on'
+  const [sends, setSends] = useState(() => autoSends(kv))
   const [asking, setAsking] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -44,6 +47,11 @@ export function Settings({ server, connection, appVersion, push, disconnect, onL
         setError(failure instanceof Error ? failure.message : 'That did not work')
       },
     )
+  }
+
+  const toggleSends = () => {
+    setAutoSend(kv, !sends)
+    setSends(!sends)
   }
 
   return (
@@ -69,6 +77,7 @@ export function Settings({ server, connection, appVersion, push, disconnect, onL
                 <GroupRow label={on ? 'Turn notifications off' : 'Turn notifications on'} icon={on ? 'bell-off' : 'bell'} onPress={run(() => (on ? push.disable() : push.enable()))} />
               )}
               {notifications.state === 'denied' && <GroupRow label="Open phone settings" icon="ext" onPress={openPhoneSettings} />}
+              {!onLeaveDemo && <GroupRow label={sends ? 'Turn auto-send after dictation off' : 'Turn auto-send after dictation on'} icon="mic" onPress={toggleSends} />}
               {!onLeaveDemo && <GroupRow label="Open the web dashboard" icon="ext" onPress={() => openLink(dashboardUrl(server))} />}
               <GroupRow label="What's new" icon="read" chevron onPress={() => navigation.navigate('WhatsNew')} />
               <GroupRow label="Privacy policy" icon="lock" onPress={() => openLink(PRIVACY_URL)} />

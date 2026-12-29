@@ -710,7 +710,7 @@ function Root({ device, links, navigation, onDisconnected, onDemo, onLeaveDemo }
             <Stack.Screen name="Settings">
               {() => (
                 <KeyboardInset keyboard={false}>
-                  <Settings server={server} connection={store.connection} appVersion={APP_VERSION} push={device.push} disconnect={forget} onLeaveDemo={leaveDemo} />
+                  <Settings server={server} connection={store.connection} kv={store.ports.kv} appVersion={APP_VERSION} push={device.push} disconnect={forget} onLeaveDemo={leaveDemo} />
                 </KeyboardInset>
               )}
             </Stack.Screen>
