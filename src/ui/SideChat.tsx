@@ -7,17 +7,18 @@ import type { Asks } from '../core/ask'
 import type { Attachments } from '../core/attachments'
 import type { Chat, ChatState, Connection, OutboxItem, Ports, Row, RowData, SendMode, Server } from '../core/contract'
 import type { Dictation } from '../core/dictation'
+import { isCodex } from '../core/model'
 import { lastAnswer } from '../core/newchat'
 import type { Outbox } from '../core/outbox'
 import { rowsOf } from '../core/rows'
 import { quoteInto, type Sides, type SideState } from '../core/side'
 import type { Pickers } from './Attachments'
 import { ChatList } from './ChatList'
-import { chromeOf, ComposerHeight, createHeight, windowBottom } from './chatChrome'
+import { ChatLive, chromeOf, ComposerHeight, createHeight, windowBottom } from './chatChrome'
 import { markSeen, Middle, ToEnd, useOpened, useRowRenderers, useRows } from './ChatScreen'
 import { Chip, Composer } from './Composer'
 import type { IconName } from './icons'
-import { Appear, BottomFade, Icon, IconButton, LinkState, PillButton, useCopied } from './kit'
+import { Appear, Icon, IconButton, LinkState, PillButton, useCopied } from './kit'
 import type { RowActions } from './rows/actions'
 import { Press } from './rows/parts'
 import { Bubble } from './rows/Turns'
@@ -120,6 +121,10 @@ function Talk({ name, parent, chat, api, ports, server, connection, outbox, asks
   const safe = useSafeAreaInsets()
   const state = useSyncExternalStore(chat.subscribe, chat.state)
   const latest = useRows(chat)
+  const dash = useSyncExternalStore(connection.subscribe, connection.state)
+  const session = useSyncExternalStore(connection.subscribe, connection.sessions).find((one) => one.name === parent)
+  const codex = !!session && isCodex(dash, session)
+  const live = useMemo(() => ({ codex, connected: state.link === 'live' }), [codex, state.link])
   const base = useRowRenderers({ name, page: demo ? null : parent, ports, server, connection, chat, api, outbox, asks, copy, onNotice })
   useOpened(chat)
   useEffect(() => markSeen(chat), [chat, state])
@@ -152,16 +157,17 @@ function Talk({ name, parent, chat, api, ports, server, connection, outbox, asks
   return (
     <>
       <View layout={{ position: 'absolute', top: 0, right: 0, bottom: -under, left: 0, paddingLeft: safe.left, paddingRight: safe.right }}>
-        <ChatList
-          rows={rows}
-          renderers={renderers}
-          onNearTop={() => void chat.older()}
-          following={following}
-          onFollowingChange={onFollowingChange}
-          onTap={onTap}
-          topInset={topInset}
-        />
-        <BottomFade height={120} tone={color.bg2} />
+        <ChatLive.Provider value={live}>
+          <ChatList
+            rows={rows}
+            renderers={renderers}
+            onNearTop={() => void chat.older()}
+            following={following}
+            onFollowingChange={onFollowingChange}
+            onTap={onTap}
+            topInset={topInset}
+          />
+        </ChatLive.Provider>
       </View>
       <Middle show={middle} error={state.error} onRetry={connection.retry} empty={EMPTY} />
       {toEnd && <ToEnd working={state.working} onPress={() => onFollowingChange(true)} />}

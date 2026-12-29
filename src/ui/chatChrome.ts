@@ -23,6 +23,7 @@ export function createHeight() {
 
 export const mainHeight = createHeight()
 export const ComposerHeight = createContext(mainHeight)
+export const ChatLive = createContext({ codex: false, connected: true })
 
 let below = 0
 export const windowBottom = (): number => below

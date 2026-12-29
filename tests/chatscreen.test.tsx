@@ -31,7 +31,7 @@ mock.module('nitro-ui-glass', () => ({ isLiquidGlassSupported: false, LiquidGlas
 mock.module('nitro-links', () => ({ Linking: {} }))
 mock.module('app-bdtext', () => ({ RichText: 'RichText' }))
 mock.module('app-bdchrome', () => ({
-  Accessible: 'Accessible', Spinner: 'Spinner', Wave: 'Wave',
+  Accessible: 'Accessible', Spinner: 'Spinner', Wave: 'Wave', Shimmer: 'Shimmer',
   BDChrome: { osVersion: () => 26, fontScale: () => 1, reduceMotion: () => false, reduceTransparency: () => false, haptic, caretToEnd: () => {}, acceptPaste, finishComposing: () => { field.composing = false } },
 }))
 mock.module('nitro-ui-renderer/hybrids', () => ({ ImageFactory: {}, ImageLoader: class {} }))
@@ -45,6 +45,10 @@ mock.module('nitro-ui-renderer', () => ({
 const { ChatScreen } = await import('../src/ui/ChatScreen')
 const { Composer } = await import('../src/ui/Composer')
 const { TitleCapsule } = await import('../src/ui/kit')
+const { End } = await import('../src/ui/rows/End')
+const { Tools } = await import('../src/ui/rows/Tools')
+const { ChatLive } = await import('../src/ui/chatChrome')
+const { icons } = await import('../src/ui/icons')
 const fromRenderer = createRequire(realpathSync(new URL('../node_modules/nitro-ui-renderer/package.json', import.meta.url).pathname))
 const createReconciler = fromRenderer('react-reconciler')
 
@@ -606,7 +610,7 @@ test('recording takes the place of the text field and closes the keyboard', asyn
 
 test('a pasted picture is attached with its thumbnail, and a paste that fails says so', async () => {
   const quiet = { phase: 'idle', startedAt: null, note: null, error: null, canRetry: false }
-  const dictation = { subscribe: () => nothing, state: () => quiet, interrupt: async () => {}, start: async () => {}, stop: async () => {} }
+  const dictation = { subscribe: () => nothing, onDelivered: () => nothing, state: () => quiet, interrupt: async () => {}, start: async () => {}, stop: async () => {} }
   const outbox = { draft: () => '', setDraft: nothing, subscribe: () => nothing }
   const attachments = createAttachments(S, {
     media: { upload: () => new Promise(nothing), cancelUpload: nothing, discard: nothing },
@@ -650,4 +654,27 @@ test('a narrow title leaves the project name out and keeps the link state', () =
   } finally {
     capsuleWidth = 390
   }
+})
+
+describe('work rows', () => {
+  const inChat = (row: ReactNode, live: { codex?: boolean; connected?: boolean } = {}) => mount(<ChatLive.Provider value={{ codex: false, connected: true, ...live }}>{row}</ChatLive.Provider>)
+  const sweeps = (view: ReturnType<typeof mount>) => view.nodes().filter(node => node.type === 'Shimmer' && node.props.active)
+  const working = <End data={{ working: true, since: null, background: null }} />
+  const tools = (done: boolean) => <Tools id="g" actions={{} as ComponentProps<typeof Tools>['actions']} data={{ turnId: 't', live: !done, steps: [{ k: 'tool', id: 'a', name: 'Bash', what: 'Run the tests', done }] }} />
+
+  test('the working row pulses the logo of the provider, and stops without a connection', () => {
+    for (const [codex, logo] of [[false, icons.claude], [true, icons.openai]] as const) {
+      const view = inChat(working, { codex })
+      expect(view.says('Working…')).toBe(true)
+      expect(sweeps(view).map(node => node.props.pulse)).toEqual([true])
+      expect(view.nodes().find(node => node.type === 'Image')!.props.image).toBe(logo)
+    }
+    expect(sweeps(inChat(working, { connected: false }))).toEqual([])
+  })
+
+  test('a running tool has a sweep over its words, a finished or unreachable one does not', () => {
+    expect(sweeps(inChat(tools(false)))).toHaveLength(1)
+    expect(sweeps(inChat(tools(true)))).toEqual([])
+    expect(sweeps(inChat(tools(false), { connected: false }))).toEqual([])
+  })
 })

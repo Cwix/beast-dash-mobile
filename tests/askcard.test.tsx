@@ -22,7 +22,7 @@ mock.module('nitro-ui-glass', () => ({ isLiquidGlassSupported: false, LiquidGlas
 mock.module('nitro-links', () => ({ Linking: {} }))
 mock.module('app-bdtext', () => ({ RichText: 'RichText' }))
 mock.module('app-bdchrome', () => ({
-  Accessible: 'Accessible', Spinner: 'Spinner',
+  Accessible: 'Accessible', Spinner: 'Spinner', Shimmer: 'Shimmer',
   BDChrome: { osVersion: () => 26, fontScale: () => 1, reduceMotion: () => false, reduceTransparency: () => false, haptic, setMasked },
 }))
 mock.module('nitro-ui-renderer/hybrids', () => ({ ImageFactory: {}, ImageLoader: class {} }))

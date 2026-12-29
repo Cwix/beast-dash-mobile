@@ -124,7 +124,7 @@ function turnRows(turn: Turn, prefix: string): Row[] {
   if (turn.role === 'shell') return [row(turn.id, 'event', { turnId: turn.id, text: `! ${text}`, out: turn.out ?? '', ts, tone: 'shell' })]
   if (turn.role === 'event') {
     const tone = turn.status === 'failed' || turn.status === 'killed' ? 'error' : 'plain'
-    return [row(turn.id, 'event', { turnId: turn.id, text: turn.status === 'interrupted' ? 'interrupted' : text, out: '', ts, tone })]
+    return [row(turn.id, 'event', { turnId: turn.id, text: turn.status === 'interrupted' ? 'interrupted' : SHARED_CHAT.eventText(text), out: '', ts, tone })]
   }
   if (turn.role !== 'assistant') return text ? [row(turn.id, 'para', { kind: 'para', runs: [{ text }] })] : []
   const steps = turn.steps ?? []

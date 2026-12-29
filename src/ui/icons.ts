@@ -14,6 +14,7 @@ import check from '../assets/icons/check.svg'
 import chevronDown from '../assets/icons/chevron-down.svg'
 import chevronRight from '../assets/icons/chevron-right.svg'
 import chip from '../assets/icons/chip.svg'
+import claude from '../assets/icons/claude.svg'
 import clip from '../assets/icons/clip.svg'
 import clock from '../assets/icons/clock.svg'
 import copy from '../assets/icons/copy.svg'
@@ -27,6 +28,7 @@ import globe from '../assets/icons/globe.svg'
 import key from '../assets/icons/key.svg'
 import lock from '../assets/icons/lock.svg'
 import mic from '../assets/icons/mic.svg'
+import openai from '../assets/icons/openai.svg'
 import paste from '../assets/icons/paste.svg'
 import pencil from '../assets/icons/pencil.svg'
 import photo from '../assets/icons/photo.svg'
@@ -94,6 +96,8 @@ export const icons = {
   chip,
   brain,
   'side-chat': sideChat,
+  claude,
+  openai,
 }
 
 export type IconName = keyof typeof icons

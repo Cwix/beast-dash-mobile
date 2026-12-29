@@ -1,6 +1,7 @@
 export { BDChrome } from './BDChrome.nitro'
 export { Accessible, type AccessibleProps } from './Accessible'
 export { Ring, type RingProps } from './Ring'
+export { Shimmer, type ShimmerProps } from './Shimmer'
 export { Spinner, type SpinnerProps } from './Spinner'
 export { Wave, type WaveProps } from './Wave'
 export type { AccessibleRole } from './AccessibleRole'

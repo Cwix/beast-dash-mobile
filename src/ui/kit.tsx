@@ -38,7 +38,7 @@ const mix = (top: string, bottom: string, share: number) => {
   return `#${channels(top).map((value, i) => Math.round(value * share + under[i]! * (1 - share)).toString(16).padStart(2, '0')).join('')}`
 }
 
-const faded = (alpha: number, tone: string = color.bg) => `rgba(${channels(tone).join(',')},${alpha})`
+const faded = (alpha: number) => `rgba(${channels(color.bg).join(',')},${alpha})`
 
 const cornerOf = (shape: Shape) => (shape === 'composer' ? radius.composer : android ? radius.input : shape === 'dock' ? radius.sheet : TOUCH / 2)
 
@@ -130,7 +130,8 @@ export function Float({ shape, children, layout, onPress }: { shape: Shape; chil
         <View style={{ background: color.surface2, borderColor: color.edge, cornerRadius }} layout={{ ...content, borderWidth: 1 }}>{children}</View>
       ) : composer ? (
         <View layout={content}>
-          <LiquidGlassView style={{ cornerRadius }} layout={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }} />
+          <View style={{ background: faded(0.7), cornerRadius }} layout={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }} />
+          <LiquidGlassView tintColor={faded(0.7)} style={{ cornerRadius }} layout={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }} />
           {children}
         </View>
       ) : (
@@ -153,13 +154,12 @@ export function TopFade() {
   )
 }
 
-export function BottomFade({ height = 150, tone }: { height?: 120 | 150; tone?: string }) {
-  const [alpha, at] = height === 120 ? [0.9, 0.78] : [0.92, 0.72]
+export function BottomFade() {
   return (
     <View
       isUserInteractionEnabled={false}
-      style={{ background: { type: 'linear-gradient', colors: [faded(0, tone), faded(alpha, tone), faded(alpha, tone)], locations: [0, at, 1] } }}
-      layout={{ position: 'absolute', bottom: 0, left: 0, right: 0, height }}
+      style={{ background: { type: 'linear-gradient', colors: [faded(0), faded(0.92), faded(0.92)], locations: [0, 0.72, 1] } }}
+      layout={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: 150 }}
     />
   )
 }

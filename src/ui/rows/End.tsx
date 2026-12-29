@@ -1,25 +1,23 @@
 import { useContext, useState, useSyncExternalStore } from 'react'
-import { Accessible, Spinner } from 'app-bdchrome'
+import { Accessible, Shimmer, Spinner } from 'app-bdchrome'
 import { RichText } from 'app-bdtext'
-import { useSafeAreaInsets, View } from 'nitro-ui-renderer'
+import { Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import type { BackgroundWork, EndRow } from '../../core/contract'
 import { backgroundText, durationText } from '../../core/rows'
-import { ComposerHeight } from '../chatChrome'
+import { ChatLive, ComposerHeight } from '../chatChrome'
 import { Icon, useNow } from '../kit'
 import { Press } from './parts'
 import { color, radius, space, type } from './tokens'
 
 function Working({ since }: { since: number | null }) {
   const now = useNow(1000, true, since)
+  const { codex, connected } = useContext(ChatLive)
   return (
     <View layout={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: 10 }}>
-      <Spinner color={color.cyan} size={14} lineWidth={2} animating />
-      <RichText
-        runs={[{ text: since ? `working · ${durationText(Math.max(0, now - since))}` : 'working…', code: true, bold: true }]}
-        size={type.mono.fontSize}
-        lineHeight={type.mono.lineHeight}
-        color={color.cyan}
-      />
+      <Shimmer active={connected} pulse>
+        <Icon name={codex ? 'openai' : 'claude'} size={16} color={codex ? color.text : color.claude} />
+      </Shimmer>
+      <Text {...type.callout} color={color.muted}>{since ? `Working for ${durationText(Math.max(0, now - since))}` : 'Working…'}</Text>
     </View>
   )
 }
