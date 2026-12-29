@@ -8,6 +8,13 @@ export interface Release {
 
 export const RELEASES: [Release, ...Release[]] = [
   {
+    build: 26122907,
+    date: '29 December 2026',
+    items: [
+      { title: 'Downloads', text: 'The folder button at the top opens the Downloads folder of your server. Look at a file there, or save it to your phone.' },
+    ],
+  },
+  {
     build: 26122906,
     date: '29 December 2026',
     items: [
