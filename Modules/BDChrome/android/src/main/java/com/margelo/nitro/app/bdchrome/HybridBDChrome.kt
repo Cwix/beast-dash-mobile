@@ -9,6 +9,9 @@ import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.inputmethod.BaseInputConnection
 import android.widget.EditText
+import com.margelo.nitro.core.Callback
+import com.margelo.nitro.core.Promise
+import com.margelo.nitro.core.callAndForget
 import com.margelo.nitro.renderer.AndroidHost
 import com.margelo.nitro.renderer.HybridViewSpec
 import com.margelo.nitro.renderer.NativeView
@@ -55,6 +58,13 @@ class HybridBDChrome : HybridBDChromeSpec() {
       editor.inputType = InputType.TYPE_CLASS_TEXT or
         if (masked) InputType.TYPE_TEXT_VARIATION_PASSWORD else InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
       if (start >= 0 && end >= 0) editor.setSelection(start, end)
+    }
+
+    override fun copiedFiles(): Promise<Array<CopiedFile>> = Promise.async { PastedFiles.fromClipboard() }
+
+    override fun acceptPaste(input: HybridViewSpec, onFiles: Callback<(files: Array<CopiedFile>) -> Unit>) {
+      val editor = (input as? NativeView)?.nativeState?.view as? EditText ?: return
+      PastedFiles.attach(editor) { files -> onFiles.callAndForget(files) }
     }
   }
 }

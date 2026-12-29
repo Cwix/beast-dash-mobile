@@ -46,6 +46,17 @@ final class HybridBDChrome: HybridBDChromeSpec {
     field.isSecureTextEntry = masked
   }
 
+  static func copiedFiles() throws -> any Promise<[CopiedFile]> {
+    return .async { try await PastedFiles.fromClipboard() }
+  }
+
+  static func acceptPaste(input: any HybridViewSpec, onFiles: any Callback<[CopiedFile], Void>) throws {
+    guard let field = input.view as? UITextView else { return }
+    PasteTarget.attach(to: field) { provider in
+      Task { onFiles.callAndForget([await PastedFiles.load(provider)]) }
+    }
+  }
+
   private static func focusedInput(in views: [UIView]) -> UITextInput? {
     for view in views {
       if view.isFirstResponder { return view as? UITextInput }

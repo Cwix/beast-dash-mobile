@@ -6,7 +6,7 @@ import type { Chat, OutboxItem, SendMode } from '../core/contract'
 import type { Dictation } from '../core/dictation'
 import type { Outbox } from '../core/outbox'
 import type { Plans } from '../core/plans'
-import { AttachButton, AttachmentStrip, type Pickers } from './Attachments'
+import { AttachButton, AttachmentStrip, attachCopied, type Pickers } from './Attachments'
 import { canSend, ComposerHeight } from './chatChrome'
 import { DictationBar, MicButton, useListening, VoicePanel } from './Dictation'
 import { Appear, Float, Icon, PillButton, RoundButton } from './kit'
@@ -89,6 +89,13 @@ export function Composer({ session, chat, outbox, attachments, dictation, media,
     show()
     return unsubscribe
   }, [input, outbox, session])
+
+  useEffect(() => {
+    if (demo || !input.current) return
+    BDChrome.acceptPaste(input.current, (copied) => {
+      attachCopied(attachments, media, copied).catch((failure: Error) => setNotice(failure.message))
+    })
+  }, [attachments, demo, input, media])
 
   useLayoutEffect(() => {
     if (listening) input.current?.blur()

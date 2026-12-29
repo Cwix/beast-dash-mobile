@@ -22,6 +22,8 @@ const haptic = mock((_: string) => {})
 const dismiss = mock(() => {})
 const blur = mock(() => true)
 let capsuleWidth = 390
+let paste = (_: { uri: string; name: string }[]) => {}
+const acceptPaste = (_: unknown, onFiles: typeof paste) => void (paste = onFiles)
 const field = { text: '', composing: false, blur, focus() {}, setText(text: string) { if (!field.composing) field.text = text } }
 
 mock.module('nitro-ui-core', () => ({ Platform: { OS: 'ios' } }))
@@ -30,9 +32,9 @@ mock.module('nitro-links', () => ({ Linking: {} }))
 mock.module('app-bdtext', () => ({ RichText: 'RichText' }))
 mock.module('app-bdchrome', () => ({
   Accessible: 'Accessible', Spinner: 'Spinner', Wave: 'Wave',
-  BDChrome: { osVersion: () => 26, fontScale: () => 1, reduceMotion: () => false, reduceTransparency: () => false, haptic, caretToEnd: () => {}, finishComposing: () => { field.composing = false } },
+  BDChrome: { osVersion: () => 26, fontScale: () => 1, reduceMotion: () => false, reduceTransparency: () => false, haptic, caretToEnd: () => {}, acceptPaste, finishComposing: () => { field.composing = false } },
 }))
-mock.module('nitro-ui-renderer/hybrids', () => ({ ImageLoader: class {} }))
+mock.module('nitro-ui-renderer/hybrids', () => ({ ImageFactory: {}, ImageLoader: class {} }))
 mock.module('nitro-ui-renderer', () => ({
   AnimationCurve: {}, GestureRecognizerState: { Began: 'began' }, Keyboard: { dismiss }, ListDataSource: class { items: unknown[] = []; replaceData(items: unknown[]) { this.items = items } },
   Image: 'Image', List: 'List', ScrollView: 'ScrollView', ScrollViewContent: 'ScrollViewContent', Text: 'Text', TextInput: 'TextInput', View: 'View',
@@ -582,6 +584,29 @@ test('recording takes the place of the text field and closes the keyboard', asyn
   become({})
   expect(wave()).toBeUndefined()
   expect(view.nodes().some(node => node.type === 'TextInput')).toBe(true)
+})
+
+test('a pasted picture is attached with its thumbnail, and a paste that fails says so', async () => {
+  const quiet = { phase: 'idle', startedAt: null, note: null, error: null, canRetry: false }
+  const dictation = { subscribe: () => nothing, state: () => quiet, interrupt: async () => {}, start: async () => {}, stop: async () => {} }
+  const outbox = { draft: () => '', setDraft: nothing, subscribe: () => nothing }
+  const attachments = createAttachments(S, {
+    media: { upload: () => new Promise(nothing), cancelUpload: nothing, discard: nothing },
+    server: () => ({ url: 'https://beast.invalid', token: '' }) as Server,
+    newId: () => 'a1',
+  })
+  const media = { keepCopied: async (uri: string, name: string) => {
+    if (!uri) throw new Error('unreadable')
+    return { uri: uri.replace('copied', 'kept'), name, size: 1, mime: name.endsWith('.svg') ? 'image/svg+xml' : 'image/jpeg' }
+  } }
+  const view = mount(<Composer {...({ session: S, chat: {}, outbox, attachments, dictation, media, working: false } as unknown as ComponentProps<typeof Composer>)} />)
+  const thumbs = () => view.nodes().filter(node => node.type === 'Image' && node.props.recyclingKey === 'file:///kept.jpg')
+  paste([{ uri: 'file:///copied.jpg', name: 'pasted.jpg' }, { uri: '', name: '' }, { uri: 'file:///logo.svg', name: 'logo.svg' }])
+  await wait()
+  view.flush()
+  expect(attachments.list().map(({ name }) => name)).toEqual(['pasted.jpg', 'logo.svg'])
+  expect(thumbs()).toHaveLength(1)
+  expect(view.says('Not everything could be pasted')).toBe(true)
 })
 
 test('a live title says the model and effort, and any other link says its own state', () => {

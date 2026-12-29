@@ -17,6 +17,14 @@ final class HybridBDMedia: HybridBDMediaSpec {
     return .async { try await MediaPickers.documents() }
   }
 
+  func keepCopied(uri: String, name: String) throws -> any Promise<PickedFile> {
+    let copied = try MediaFiles.url(uri)
+    return .async {
+      defer { try? FileManager.default.removeItem(at: copied.deletingLastPathComponent()) }
+      return try MediaFiles.keep(copied, name: name)
+    }
+  }
+
   func scanCode() throws -> any Promise<String?> {
     return .async { try await CodeScanner.scan() }
   }
