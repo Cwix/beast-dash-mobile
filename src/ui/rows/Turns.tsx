@@ -1,6 +1,5 @@
 import { Accessible } from 'app-bdchrome'
-import { Platform } from 'nitro-ui-core'
-import { Text, View, type ViewProps } from 'nitro-ui-renderer'
+import { Text, View } from 'nitro-ui-renderer'
 import type { EventRow, FoldRow, UserRow } from '../../core/contract'
 import { blocksOf } from '../../core/markdown'
 import { Icon } from '../kit'
@@ -11,15 +10,13 @@ import { Mono, Panel, Press } from './parts'
 import { color, radius, space, textScale, TOUCH, type } from './tokens'
 import { folds, useOpen } from './useOpen'
 
-const tightCorner: NonNullable<ViewProps['style']> = Platform.OS === 'android' ? { maskedCorners: ['topLeft', 'topRight', 'bottomLeft'] } : {}
-
 const clock = (ts: number | null): string => (ts ? new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '')
 
 export function Bubble({ id, text, actions, fill = color.user, edge = color.userEdge, faded }: { id: string; text: string; actions: RowActions; fill?: string; edge?: string; faded?: boolean }) {
   const blocks = blocksOf(text)
   const width = blocks.some((b) => b.kind === 'image') ? { width: '84%' } as const : { maxWidth: '84%' } as const
   return (
-    <Press onHold={() => copy(actions, text)} layout={{ alignSelf: 'flex-end', ...width, paddingHorizontal: 14, paddingVertical: 10, borderWidth: 1 }} style={{ background: fill, borderColor: edge, cornerRadius: radius.bubble, ...tightCorner }}>
+    <Press onHold={() => copy(actions, text)} layout={{ alignSelf: 'flex-end', ...width, paddingHorizontal: 14, paddingVertical: 10, borderWidth: 1 }} style={{ background: fill, borderColor: edge, cornerRadius: radius.bubble }}>
       <View layout={{ gap: space.xs }} style={{ opacity: faded ? 0.75 : 1 }}>
         {blocks.map((b, i) => <BlockView key={i} id={`${id}:${i}`} block={b} actions={actions} part={partAfter(0, blocks.slice(0, i))} />)}
       </View>

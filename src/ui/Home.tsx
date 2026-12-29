@@ -151,7 +151,7 @@ export function Home({ connection, plans, kv, news, server, onOpen, onNewChat, o
       <View layout={{ position: 'absolute', right: safe.right + space.md, bottom: safe.bottom + space.md }}>
         <Accessible label="New chat" role="button" ripple={color.ripple} style={{ cornerRadius: radius.sheet }}>
           <Float shape="dock" onPress={onNewChat} layout={{ width: FAB, height: FAB }}>
-            <Icon name="plus" size={24} color={color.text} />
+            <Icon name="plus" size={24} color={color.accent} />
           </Float>
         </Accessible>
       </View>
