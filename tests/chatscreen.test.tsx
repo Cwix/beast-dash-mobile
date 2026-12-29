@@ -144,6 +144,7 @@ function phone({ state: first, waiting = 0, demo = false, draft = '', attached =
   const planned = [{ id: 'other/plan', sessions: ['other'], archived: null, waiting: [{ id: 'q1' }] }, { id: 'shop/cart', sessions: [S], topic: 'cart', archived: null, waiting: questions.map(id => ({ id })) }]
   const finds = createFinds()
   let back: (() => void) | undefined
+  let spoken = nothing
   let staged = answers
   const plans = {
     subscribe, list: () => planned, answered: (id: string) => (id === 'shop/cart' ? staged : 0), discard: () => { staged = 0; changed() },
@@ -159,7 +160,7 @@ function phone({ state: first, waiting = 0, demo = false, draft = '', attached =
       subscribe, list: () => files, waiting: () => uploads, cancelSend: calls.cancel,
       send: async (read: () => string, deliver: (message: string) => Promise<unknown>) => { await deliver(read().trim()); return { sent: true } },
     },
-    dictation: { subscribe, state: () => quiet, interrupt: async () => {}, start: async () => {}, stop: async () => {} },
+    dictation: { subscribe, onDelivered: (fn: () => void) => { spoken = fn; return nothing }, state: () => quiet, interrupt: async () => {}, start: async () => {}, stop: async () => {} },
     finds, onBackTo: (next: (() => void) | undefined) => { back = next },
     onTitle: nothing, onBack: calls.back, onMenu: calls.menu, onNext: calls.next, onQuestions: calls.questions, plans, onLeaveDemo: demo ? calls.leave : undefined,
   } as unknown as ComponentProps<typeof ChatScreen>
@@ -170,6 +171,11 @@ function phone({ state: first, waiting = 0, demo = false, draft = '', attached =
     finds,
     back: () => back,
     draft: () => text,
+    dictate(words: string) {
+      props.outbox.setDraft(S, words)
+      spoken()
+      flush()
+    },
     names: () => nodes().filter(node => node.type === 'Accessible').map(node => node.props.label as string),
     off: (label: string) => named(label)!.props.disabled as boolean,
     says,
@@ -273,6 +279,13 @@ describe('the composer', () => {
     await wait()
     expect(p.calls.send.mock.calls).toEqual([['hi', 'now'], ['hi', 'queue']])
     expect(haptic.mock.calls).toEqual([['light'], ['medium']])
+  })
+
+  test('dictated words are sent without a tap', async () => {
+    const p = phone()
+    p.dictate('fix the form')
+    await wait()
+    expect(p.calls.send.mock.calls).toEqual([['fix the form', 'now']])
   })
 
   test('a word the keyboard has not finished leaves the box with the message', () => {
@@ -412,7 +425,7 @@ describe('a side chat that opens while its first message uploads', () => {
     })
     attachments.add([{ uri: 'file:///a.png', name: 'a.png', size: 1, mime: 'image/png' }])
     const quiet = { phase: 'idle', startedAt: null, note: null, error: null, canRetry: false }
-    const dictation = { subscribe: () => () => {}, state: () => quiet, interrupt: async () => {}, start: async () => {}, stop: async () => {} }
+    const dictation = { subscribe: () => () => {}, onDelivered: () => () => {}, state: () => quiet, interrupt: async () => {}, start: async () => {}, stop: async () => {} }
     const waiting = { send: mock(async (_: string) => item()), stop: async () => {} }
     const side = { send: mock(sideSend), stop: async () => {} }
     const composer = (session: string, chat: typeof waiting) => (
@@ -547,7 +560,7 @@ test('recording takes the place of the text field and closes the keyboard', asyn
   let state = idle
   let level = 0
   const dictation = {
-    ...calls, state: () => state, level: () => level, start: async () => {}, interrupt: async () => {},
+    ...calls, onDelivered: () => nothing, state: () => state, level: () => level, start: async () => {}, interrupt: async () => {},
     subscribe: (fn: () => void) => {
       listeners.add(fn)
       return () => void listeners.delete(fn)
@@ -573,6 +586,11 @@ test('recording takes the place of the text field and closes the keyboard', asyn
   await wait(90)
   view.flush()
   expect(wave()!.props.level).toBe(0.8)
+  expect(view.says('Ready, start talking')).toBe(true)
+  expect(haptic.mock.calls).toEqual([['success']])
+  become({ phase: 'recording', startedAt: Date.now() - 1000 })
+  await wait(90)
+  view.flush()
   expect(view.says('Listening')).toBe(true)
   view.tap('Cancel recording')
   expect(calls.discard).toHaveBeenCalledTimes(1)

@@ -73,6 +73,7 @@ export function Composer({ session, chat, outbox, attachments, dictation, media,
   const listening = useListening(dictation)
   const latest = useRef({ session, chat })
   latest.current = { session, chat }
+  const spokenIn = useRef(session)
 
   useEffect(() => {
     const show = () => {
@@ -91,7 +92,9 @@ export function Composer({ session, chat, outbox, attachments, dictation, media,
   }, [input, outbox, session])
 
   useLayoutEffect(() => {
-    if (listening) input.current?.blur()
+    if (!listening) return
+    spokenIn.current = latest.current.session
+    input.current?.blur()
   }, [input, listening])
 
   const deliver = (message: string, mode: SendMode) => (answers ? answers.send(session, message, (whole) => post(whole, mode)) : post(message, mode))
@@ -137,6 +140,12 @@ export function Composer({ session, chat, outbox, attachments, dictation, media,
       (failure: unknown) => setNotice(failure instanceof Error ? failure.message : 'Not sent'),
     )
   }
+
+  const submit = useRef(send)
+  submit.current = send
+  useEffect(() => dictation.onDelivered(() => {
+    if (spokenIn.current === latest.current.session) submit.current('now')
+  }), [dictation])
 
   const stop = () => {
     BDChrome.haptic('medium')
