@@ -63,7 +63,7 @@ describe('sending', () => {
     expect(p.store.get(`outbox.${S}`)).toContain('hello')
     answer.settle(took('m-1'))
     expect((await sending).state).toBe('sent')
-    expect(p.writes).toEqual([{ path: 'send', body: { session: S, text: 'hello' } }])
+    expect(p.writes).toEqual([{ path: 'send', body: { session: S, text: 'hello', msgId: 'o1' } }])
   })
 
   it('turns a double tap into one write', async () => {
@@ -225,6 +225,20 @@ describe('a lost answer', () => {
     const results = await Promise.all([p.box.sendAgain(S, id), p.box.sendAgain(S, id)])
     expect(results.map(r => r.ok)).toEqual([true, false])
     expect(p.writes).toHaveLength(2)
+    expect(p.writes[1]).toEqual(p.writes[0]!)
+  })
+
+  it('keeps its message id over a kill, and the same text typed again has another one', async () => {
+    const p = await lose()
+    const { id } = p.box.items(S)[0]!
+    const next = p.start()
+    p.answers.push(took('m-2'), took('m-3'))
+    await next.sendAgain(S, id)
+    p.clock.now += DOUBLE_TAP_MS
+    await next.send(S, 'hello', 'now')
+    const ids = p.writes.map(({ body }) => body.msgId)
+    expect(ids[1]).toBe(ids[0]!)
+    expect(ids[2]).not.toBe(ids[0]!)
   })
 
   it('goes away when the person discards it', async () => {
@@ -269,7 +283,7 @@ describe('the queue', () => {
     const job = jobOf('job-1', 'later', T0)
     p.answers.push(queuedAs(job))
     await p.box.send(S, 'later', 'queue')
-    expect(p.writes).toEqual([{ path: 'schedule', body: { session: S, prompts: ['later'], whenFree: true } }])
+    expect(p.writes).toEqual([{ path: 'schedule', body: { session: S, prompts: ['later'], whenFree: true, msgId: 'o1' } }])
     expect(states(p.box)).toEqual(['sent'])
     p.box.observe(S, { jobs: [job] })
     expect(p.box.items(S)).toEqual([])

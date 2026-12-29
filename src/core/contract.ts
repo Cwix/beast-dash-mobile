@@ -646,6 +646,7 @@ export interface ScheduleJob {
   sentAt?: number | null;
   whenFree?: boolean;
   error?: string | null;
+  msgId?: string;
 }
 
 export interface TranscriptPage {

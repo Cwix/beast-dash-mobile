@@ -54,6 +54,7 @@ export interface Outbox {
 }
 
 interface Entry extends OutboxItem {
+  msgId?: string;
   receipt: string | null;
   before: string[];
   listed: boolean;
@@ -176,6 +177,7 @@ const isOpen = (job: ScheduleJob) => job.state === 'waiting' || job.state === 'r
 const compactsFirst = (job: ScheduleJob) => job.prompts[0] === '/compact' && job.prompts.length > 1;
 const textOf = (job: ScheduleJob) => job.prompts.slice(Math.max(job.idx, compactsFirst(job) ? 1 : 0)).join('\n\n');
 const wholeOf = (job: ScheduleJob) => job.prompts.slice(compactsFirst(job) ? 1 : 0).join('\n\n');
+const sendIdOf = (job: ScheduleJob) => `${job.msgId ?? job.id}${job.idx ? `.${job.idx}` : ''}`;
 const inboxKey = (message: InboxMessage) => `${message.id}@${message.at}`;
 
 export function queuedMessages(jobs: ScheduleJob[], session: string): QueuedMessage[] {
@@ -493,10 +495,11 @@ export function createOutbox({ ports, write, link, onUnpaired }: OutboxOptions):
 
   const deliver = (session: string, entry: Entry): Promise<void> => {
     const room = roomOf(session);
+    const msgId = entry.msgId ?? entry.id;
     const run = async () => {
       const outcome = await (entry.mode === 'queue'
-        ? write('schedule', { session, prompts: [entry.text], whenFree: true })
-        : write('send', { session, text: entry.text }));
+        ? write('schedule', { session, prompts: [entry.text], whenFree: true, msgId })
+        : write('send', { session, text: entry.text, msgId }));
       if (outcome.at) setAhead(outcome.at - ports.now());
       const kept = room.entries.includes(entry);
       if (kept && outcome.kind === 'ok') {
@@ -637,7 +640,7 @@ export function createOutbox({ ports, write, link, onUnpaired }: OutboxOptions):
         const entry = entryOf(room, session, textOf(job), 'now');
         const receipt =
           room.receipts.find(other => other.job === jobId) ?? receive(room, keyOf(entry.text), job.createdAt, { job: jobId });
-        entry.receipt = receipt.id;
+        Object.assign(entry, { receipt: receipt.id, msgId: sendIdOf(job) });
         room.entries = [...room.entries, entry];
         changed(session);
         const outcome = await write('schedule-now', { id: jobId });
