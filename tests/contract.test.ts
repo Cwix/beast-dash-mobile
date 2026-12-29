@@ -6,7 +6,7 @@ import { createApi, type Api, type Reply } from '../src/core/api';
 import { asksOf, createAsks } from '../src/core/ask';
 import { createAttachments, type Transfer } from '../src/core/attachments';
 import { sendSlash } from '../src/core/context';
-import type { HttpRequest, HttpResponse, Ports, ScheduleJob, Server } from '../src/core/contract';
+import type { DashState, HttpRequest, HttpResponse, Ports, ScheduleJob, Server } from '../src/core/contract';
 import { DEMO_SERVER, createDemo } from '../src/core/demo';
 import { createDictation } from '../src/core/dictation';
 import { switchModel } from '../src/core/model';
@@ -119,12 +119,32 @@ const read = async (response: HttpResponse) => {
   }
 };
 
-async function walk(api: Api, write: Write, idle: string) {
+async function walk(ports: Pick<Ports, 'http' | 'after'>, server: Pick<Server, 'url' | 'token'>, idle: string) {
+  const api = createApi(ports, server), write = createWrite(ports, server);
+  const found = server.url === DEMO_SERVER.url ? 404 : 200;
+  const call = async (path: string, body?: ArrayBuffer) => {
+    const response = await ports.http({ method: body ? 'POST' : 'GET', url: `${server.url}/api/${path}`, headers: { authorization: `Bearer ${server.token}` }, body });
+    await response.text();
+    return response.status;
+  };
+  const stateOf = async (): Promise<DashState> => {
+    const once = new AbortController(), parser = new SseParser();
+    let state: DashState | undefined;
+    for await (const chunk of (await api.events(once.signal)).stream()) {
+      const first = parser.push(chunk).find(event => event.name === 'state');
+      if (!first) continue;
+      state = JSON.parse(first.data);
+      break;
+    }
+    once.abort();
+    return state!;
+  };
   const abort = new AbortController();
   const reading = [read(await api.events(abort.signal))];
   good(await api.version());
-  good(await api.pairMode());
-  const state = good(await api.state());
+  expect(await call('pair')).toBe(found);
+  expect(await call('state')).toBe(found);
+  const state = await stateOf();
   for (const { name } of state.runtime.sessions) {
     reading.push(read(await api.live(name, abort.signal)));
     const page = good(await api.transcript(name, { n: 200 }));
@@ -140,36 +160,37 @@ async function walk(api: Api, write: Write, idle: string) {
   for (const { id, waiting } of plans) for (const { id: q } of waiting) await api.planAnswer(id, q, 'Yes');
   good(await api.watching('phone-1', idle, true));
   good(await api.claudeSeen(idle));
-  good(await api.pasteImage(new ArrayBuffer(12), { ext: 'jpg', session: idle }));
-  good(await api.voice());
-  good(await api.warmVoice());
-  good(await api.transcribe(new ArrayBuffer(4000), { lang: 'en' }));
-  await api.pushKey();
-  await api.pushSubscribe({ endpoint: 'https://push.example/1', keys: { p256dh: 'a', auth: 'b' } }, 'Phone');
-  await api.pushUnsubscribe('https://push.example/1');
-  await api.pushIosSubscribe({ token: 'ab'.repeat(32), key: Buffer.alloc(32).toString('base64'), env: 'sandbox', label: 'Phone' });
-  await api.pushIosUnsubscribe('ab'.repeat(32));
+  expect(await call(`paste-image?ext=jpg&session=${idle}`, new ArrayBuffer(12))).toBe(200);
+  expect(await call('transcribe')).toBe(found);
+  expect(await write('transcribe/warm', {})).toMatchObject({ kind: 'ok' });
+  expect(await call('transcribe?lang=en', new ArrayBuffer(4000))).toBe(200);
+  await call('push/key');
+  await write('push-subscribe', { subscription: { endpoint: 'https://push.example/1', keys: { p256dh: 'a', auth: 'b' } }, label: 'Phone' });
+  await write('push-unsubscribe', { endpoint: 'https://push.example/1' });
+  await write('push-ios-subscribe', { token: 'ab'.repeat(32), key: Buffer.alloc(32).toString('base64'), env: 'sandbox', label: 'Phone' });
+  await write('push-ios-unsubscribe', { token: 'ab'.repeat(32) });
   await api.codexModels('codex');
 
   for (const { name, claude } of state.runtime.sessions) {
     const ask = claude?.ask;
-    if (ask?.kind === 'question') await api.hlAnswer(name, ask.rid, 'deny', undefined, 'No');
-    else if (ask) await api.answer(name, ask.at, 'allow');
+    if (ask?.kind === 'question') await write('hl-answer', { session: name, rid: ask.rid, decision: 'deny', message: 'No' });
+    else if (ask && found === 404) await write('hl-answer', { session: name, rid: ask.rid, decision: 'allow' });
+    else if (ask) await write('answer', { session: name, since: ask.at, choice: 'allow' });
   }
   for (const { id, kind } of state.secrets ?? []) await write(`secret/${id}/${kind === 'secret' ? 'answer' : 'decline'}`, kind === 'secret' ? { value: 'demo' } : {});
   await write('secret/none/answer', { value: 'demo' });
   await write('secret/none/decline', {});
-  good(await api.send(idle, 'Go on', 'one'));
-  await api.schedule(idle, ['Later'], 'two');
-  for (const { id } of good(await api.state()).claude!.schedule!) await api.scheduleRemove(id);
-  await api.schedule(idle, ['Later']);
-  for (const { id } of good(await api.state()).claude!.schedule!) await api.scheduleNow(id);
-  await api.stop(idle);
+  expect(await write('send', { session: idle, text: 'Go on', msgId: 'one' })).toMatchObject({ kind: 'ok' });
+  await write('schedule', { session: idle, prompts: ['Later'], whenFree: true, msgId: 'two' });
+  for (const { id } of (await stateOf()).claude.schedule!) await write('schedule-remove', { id });
+  await write('schedule', { session: idle, prompts: ['Later'], whenFree: true });
+  for (const { id } of (await stateOf()).claude.schedule!) await write('schedule-now', { id });
+  await write('key', { session: idle, key: 'esc' });
   await write('claude-label', { session: idle, label: 'New name' });
   await write('claude-model', { session: idle, model: 'opus' });
   good(await api.chatNew({ cwd: state.projects[0]!.path, text: 'Hello' }));
   good(await api.sideOpen(idle));
-  good(await api.state());
+  expect(await call('state')).toBe(found);
   const file = await api.locate('/home/demo/Downloads/cover-notes.md');
   if (file.ok) good(await api.read(file.data.id, file.data.rel));
   const paired = good(await api.pair('BEAST234', 'Phone'));
@@ -283,7 +304,7 @@ describe('the routes', () => {
     };
     const api = createApi(ports, SERVER);
     const { signal } = new AbortController();
-    const every: { [name in keyof Api]?: () => unknown } = {
+    const every: { [name in keyof Api]: () => unknown } = {
       version: () => api.version(),
       pair: () => api.pair('a', 'b'),
       pairRemove: () => api.pairRemove('a'),
@@ -342,10 +363,9 @@ describe('the fixture server', () => {
       return { status: response.status, headers: Object.fromEntries(response.headers), text: () => response.text(), stream: () => response.body as unknown as AsyncIterable<Uint8Array> };
     });
     const ports = { http, after: () => () => {} };
-    const api = createApi(ports, { url, token: TOKEN });
-    void read(await api.live('claude-atlas-api', new AbortController().signal));
+    void read(await createApi(ports, { url, token: TOKEN }).live('claude-atlas-api', new AbortController().signal));
     await fetch(`${url}/_ask`);
-    const { stop, done } = await walk(api, createWrite(ports, { url, token: TOKEN }), 'claude-northwind-app-2');
+    const { stop, done } = await walk(ports, { url, token: TOKEN }, 'claude-northwind-app-2');
     await fetch(`${url}/_gone`);
     const wanted = Object.entries(routes).flatMap(([route, { reply, events = {} }]) => (reply === 'bytes' ? [] : reply ? [route] : Object.keys(events).filter(name => name !== 'ping').map(name => `${route} ${name}`)));
     for (let i = 0; i < 100 && wanted.some(name => !answered.has(name)); i++) await new Promise(next => setTimeout(next, 40));
@@ -370,7 +390,7 @@ describe('the demo server', () => {
     } as unknown as Ports);
     const { http, wrong, answered } = guard(demo.ports.http);
     const ports = { http, after: () => () => {} };
-    const { stop } = await walk(createApi(ports, DEMO_SERVER), createWrite(ports, DEMO_SERVER), 'claude-blog-theme');
+    const { stop } = await walk(ports, DEMO_SERVER, 'claude-blog-theme');
     for (let i = 0; i < 200; i++) {
       for (const fn of [...timers]) {
         timers.delete(fn);

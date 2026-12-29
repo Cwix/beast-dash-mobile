@@ -189,7 +189,7 @@ describe('chat', () => {
   test('a chat opened in the middle shows the whole answer', async () => {
     const seeded = await real.newChat();
     const text = 'word '.repeat(300).trim();
-    await phone.api.send(seeded.name, text);
+    await createWrite(phone.ports, phone.server)('send', { session: seeded.name, text });
     await Bun.sleep(300);
     const { chat, frames } = await open(seeded);
     expect(frames.some(frame => frame.live)).toBe(true);

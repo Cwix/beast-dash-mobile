@@ -6,7 +6,7 @@ import { pair } from '../src/core/client';
 import { createConnection } from '../src/core/connection';
 import type { DashState, HttpResponse, Phase, Ports } from '../src/core/contract';
 import { DEMO_SERVER, DELTA_MS, TOOL_MS, createDemo, type Demo } from '../src/core/demo';
-import { createOutbox, createWrite } from '../src/core/outbox';
+import { createOutbox, createWrite, type WriteOutcome } from '../src/core/outbox';
 import { applyOps } from '../src/core/patch';
 import { answersMessage } from '../src/core/plans';
 import { rowsOf } from '../src/core/rows';
@@ -103,13 +103,24 @@ function dataOf<T>(reply: { ok: true; data: T } | { ok: false; error: string }):
 }
 
 const claudeOf = (state: DashState, name: string) => state.runtime.sessions.find(session => session.name === name)!.claude!;
-const stateOf = async (api: ReturnType<typeof world>['api']) => dataOf(await api.state());
+const stateOf = async (demo: Demo): Promise<DashState> => {
+  const abort = new AbortController();
+  const events = await open(demo, '/api/events', abort.signal);
+  await flush();
+  abort.abort();
+  return events.events[0]!.body;
+};
+const post = (demo: Demo, path: string, body: Record<string, unknown>) => createWrite(demo.ports, DEMO_SERVER)(path, body);
+const jobOf = (outcome: WriteOutcome) => {
+  if (outcome.kind !== 'ok') throw new Error(outcome.error);
+  return outcome.reply.job!;
+};
 const turnsOf = async (api: ReturnType<typeof world>['api'], name: string) => dataOf(await api.transcript(name, { n: 200 })).turns!;
 
 describe('every route', () => {
   test('answers in the server shape', async () => {
     const { api, demo } = world();
-    const state = await stateOf(api);
+    const state = await stateOf(demo);
     expect(state.seq).toBeNumber();
     expect(state.runtime.sessions.map(session => session.name).sort()).toEqual([IDLE, QUESTION, LONG, PERMISSION, WORKING].sort());
     expect(state.runtime.sessions.every(session => session.claude?.mode === 'chat' && session.claude.label)).toBe(true);
@@ -118,7 +129,6 @@ describe('every route', () => {
     expect(claudeOf(state, WORKING).state).toBe('working');
 
     expect(dataOf(await api.version())).toMatchObject({ api: 1, apiMin: 1 });
-    expect(dataOf(await api.pairMode()).paired).toBe(true);
     expect(dataOf(await api.pair('000000', 'phone')).token).toBe(DEMO_SERVER.token);
 
     for (const { name } of state.runtime.sessions) {
@@ -154,34 +164,30 @@ describe('every route', () => {
 
     expect(dataOf(await api.watching('phone', LONG, true)).ok).toBe(true);
     expect(dataOf(await api.claudeSeen(LONG)).seenAt).toBeNumber();
-    expect(claudeOf(await stateOf(api), LONG).unseen).toBe(false);
-    expect(dataOf(await api.pasteImage(new ArrayBuffer(12), { ext: 'jpg', session: LONG }))).toEqual({ ok: true, path: '/home/demo/Downloads/paste.jpg', size: 12 });
+    expect(claudeOf(await stateOf(demo), LONG).unseen).toBe(false);
+    const upload = async (path: string, size: number) =>
+      JSON.parse(await (await demo.ports.http({ method: 'POST', url: `${DEMO_SERVER.url}/api/${path}`, body: new ArrayBuffer(size) })).text());
+    expect(await upload(`paste-image?ext=jpg&session=${LONG}`, 12)).toEqual({ ok: true, path: '/home/demo/Downloads/paste.jpg', size: 12 });
     expect(await api.locate('/home/demo/Downloads/paste.jpg')).toMatchObject({ ok: false, failure: 'refused', error: 'The demo has no files to show' });
-    expect(dataOf(await api.voice()).ok).toBe(true);
-    expect(dataOf(await api.warmVoice())).toMatchObject({ ok: true, loaded: true });
-    expect(dataOf(await api.transcribe(new ArrayBuffer(4000), { lang: 'en' })).text).toBeTruthy();
-    expect(dataOf(await api.pushKey()).subs).toBe(0);
-    expect(await api.pushSubscribe({ endpoint: 'x', keys: { p256dh: 'a', auth: 'b' } }, 'phone')).toMatchObject({ ok: false, failure: 'refused' });
-    expect(await api.pushIosSubscribe({ token: 'a', key: 'b', env: 'sandbox', label: 'phone' })).toMatchObject({ ok: false, failure: 'refused' });
-    expect(dataOf(await api.pushUnsubscribe('x')).ok).toBe(true);
-    expect(dataOf(await api.pushIosUnsubscribe('a')).ok).toBe(true);
+    expect(await post(demo, 'transcribe/warm', {})).toMatchObject({ kind: 'ok', reply: { ok: true, loaded: true } });
+    expect((await upload('transcribe?lang=en', 4000)).text).toBeTruthy();
 
     expect(await api.tool('nothing-here', { session: LONG })).toMatchObject({ ok: false, status: 404 });
-    expect(await api.send('claude-missing', 'Hi')).toMatchObject({ ok: false, status: 404 });
+    expect(await post(demo, 'send', { session: 'claude-missing', text: 'Hi' })).toMatchObject({ kind: 'refused', status: 404 });
     for (const path of ['/api/nothing', '/api/constructor', '/api/file?p=/etc/hosts', '/api/hl-live/claude-missing']) {
       expect((await demo.ports.http({ method: 'GET', url: `${DEMO_SERVER.url}${path}` })).status).toBe(404);
     }
   });
 
   test('a new chat appears in the list and answers', async () => {
-    const { api, advance } = world();
+    const { demo, api, advance } = world();
     const made = dataOf(await api.chatNew({ target: { kind: 'project', id: 'blog-theme' }, text: 'Add a footer' }));
     expect(made).toMatchObject({ ok: true, sent: true, cwd: '/home/demo/dev/blog-theme' });
     const empty = dataOf(await api.chatNew({ target: { kind: 'root' }, empty: true }));
     expect(empty.empty).toBe(true);
     expect(dataOf(await api.transcript(empty.name)).empty).toBe(true);
     await advance(60_000);
-    const state = await stateOf(api);
+    const state = await stateOf(demo);
     expect(state.runtime.sessions.map(session => session.name)).toContain(made.name);
     expect((await turnsOf(api, made.name)).map(turn => turn.role)).toEqual(['user', 'assistant']);
   });
@@ -200,7 +206,7 @@ describe('streams', () => {
     const { demo, api, advance } = world();
     const events = await open(demo, '/api/events');
     await flush();
-    await api.send(IDLE, 'Make the headings blue too');
+    await post(demo, 'send', { session: IDLE, text: 'Make the headings blue too' });
     await advance(45_000);
     expect(events.names()[0]).toBe('state');
     expect(events.events.some(event => event.name === 'ping')).toBe(true);
@@ -211,7 +217,7 @@ describe('streams', () => {
       state = applyOps(state, body.ops);
       seq = body.to;
     }
-    expect(state.runtime.sessions).toEqual((await stateOf(api)).runtime.sessions);
+    expect(state.runtime.sessions).toEqual((await stateOf(demo)).runtime.sessions);
   });
 
   test('a message is answered in the order of a real turn', async () => {
@@ -219,8 +225,7 @@ describe('streams', () => {
     const live = await open(demo, `/api/hl-live/${IDLE}`);
     await flush();
     expect(live.events[0]!.body).toMatchObject({ ev: 'snapshot', state: 'idle', turn: null, pending: [] });
-    const reply = dataOf(await api.send(IDLE, 'Make the headings blue too'));
-    expect(reply.id).toBeString();
+    expect(await post(demo, 'send', { session: IDLE, text: 'Make the headings blue too' })).toMatchObject({ kind: 'ok', reply: { id: expect.any(String) } });
     await advance(60_000);
     const names = squeeze(live.names());
     expect(names.slice(0, 5)).toEqual(['snapshot', 'inbox', 'state', 'delta', 'tool']);
@@ -246,7 +251,7 @@ describe('streams', () => {
     await advance(60_000);
     expect(squeeze(first.names()).slice(-3)).toEqual(['delta', 'result', 'state']);
     expect(second.names()).toEqual(first.names());
-    expect(claudeOf(await stateOf(api), WORKING).state).toBe('needs-you');
+    expect(claudeOf(await stateOf(demo), WORKING).state).toBe('needs-you');
   });
 
   test('an aborted stream ends and stops its pings', async () => {
@@ -265,7 +270,7 @@ describe('streams', () => {
     const { demo, api, timers } = world();
     const events = await open(demo, '/api/events');
     const live = await open(demo, `/api/hl-live/${WORKING}`);
-    await api.send(IDLE, 'Hi');
+    await post(demo, 'send', { session: IDLE, text: 'Hi' });
     demo.close();
     await flush();
     expect(timers.size).toBe(0);
@@ -285,63 +290,61 @@ describe('requests', () => {
     expect(snapshot.turn.tools.at(-1)).toMatchObject({ done: false });
     expect(dataOf(await api.transcript(PERMISSION)).pending).toBeTruthy();
 
-    expect(dataOf(await api.hlAnswer(PERMISSION, request.rid, 'allow')).ok).toBe(true);
+    expect(await post(demo, 'hl-answer', { session: PERMISSION, rid: request.rid, decision: 'allow' })).toMatchObject({ kind: 'ok' });
     await advance(30_000);
     expect(squeeze(live.names()).slice(0, 6)).toEqual(['snapshot', 'resolved', 'tool-done', 'block', 'delta', 'result']);
-    expect(claudeOf(await stateOf(api), PERMISSION)).toMatchObject({ state: 'needs-you', ask: null });
+    expect(claudeOf(await stateOf(demo), PERMISSION)).toMatchObject({ state: 'needs-you', ask: null });
     const again = await open(demo, `/api/hl-live/${PERMISSION}`);
     await flush();
     expect(again.events[0]!.body.pending).toEqual([]);
-    expect(await api.hlAnswer(PERMISSION, request.rid, 'allow')).toMatchObject({ ok: false, failure: 'already-answered' });
-    expect(await api.answer(PERMISSION, request.at, 'allow')).toMatchObject({ ok: false, failure: 'already-answered' });
+    expect(await post(demo, 'hl-answer', { session: PERMISSION, rid: request.rid, decision: 'allow' })).toMatchObject({ kind: 'refused', status: 409 });
   });
 
   test('a denied request is marked and not run', async () => {
-    const { api, advance } = world();
-    const request = claudeOf(await stateOf(api), PERMISSION).ask!;
-    expect(await api.answer(PERMISSION, request.at - 1, 'deny')).toMatchObject({ ok: false, failure: 'already-answered' });
-    expect(dataOf(await api.answer(PERMISSION, request.at, 'deny')).ok).toBe(true);
+    const { demo, api, advance } = world();
+    const request = claudeOf(await stateOf(demo), PERMISSION).ask!;
+    expect(await post(demo, 'hl-answer', { session: PERMISSION, rid: request.rid, decision: 'deny' })).toMatchObject({ kind: 'ok' });
     await advance(30_000);
     const step = (await turnsOf(api, PERMISSION)).at(-1)!.steps!.find(one => one.k === 'tool' && one.name === 'Bash');
     expect(step).toMatchObject({ done: true, error: true });
   });
 
   test('a question keeps its answers', async () => {
-    const { api, advance } = world();
-    const request = claudeOf(await stateOf(api), QUESTION).ask!;
+    const { demo, api, advance } = world();
+    const request = claudeOf(await stateOf(demo), QUESTION).ask!;
     const step = (await turnsOf(api, QUESTION)).at(-1)!.steps!.at(-1)!;
     if (step.k !== 'tool') throw new Error('No question step');
     expect(dataOf(await api.tool(step.id, { session: QUESTION })).qa![0]!.opts!.length).toBeGreaterThan(1);
     const answers = Object.fromEntries(request.questions!.map(question => [question.question, question.options[0]!.label]));
-    await api.hlAnswer(QUESTION, request.rid, 'allow', answers);
+    await post(demo, 'hl-answer', { session: QUESTION, rid: request.rid, decision: 'allow', answers });
     await advance(30_000);
-    expect(claudeOf(await stateOf(api), QUESTION).ask).toBeNull();
+    expect(claudeOf(await stateOf(demo), QUESTION).ask).toBeNull();
     expect(dataOf(await api.tool(step.id, { session: QUESTION })).qa!.map(one => one.a)).toEqual(Object.values(answers));
   });
 });
 
 describe('queue and stop', () => {
   test('a queued message waits for the turn and then goes in', async () => {
-    const { api, advance } = world();
-    await api.send(IDLE, 'First');
-    const job = dataOf(await api.schedule(IDLE, ['Second'])).job!;
+    const { demo, api, advance } = world();
+    await post(demo, 'send', { session: IDLE, text: 'First' });
+    const job = jobOf(await post(demo, 'schedule', { session: IDLE, prompts: ['Second'], whenFree: true }));
     await advance(DELTA_MS);
-    expect((await stateOf(api)).claude.schedule).toMatchObject([{ id: job.id, state: 'waiting', whenFree: true }]);
+    expect((await stateOf(demo)).claude.schedule).toMatchObject([{ id: job.id, state: 'waiting', whenFree: true }]);
     await advance(90_000);
-    expect((await stateOf(api)).claude.schedule).toMatchObject([{ id: job.id, state: 'sent' }]);
+    expect((await stateOf(demo)).claude.schedule).toMatchObject([{ id: job.id, state: 'sent' }]);
     expect((await turnsOf(api, IDLE)).filter(turn => turn.role === 'user').map(turn => turn.text).slice(-2)).toEqual(['First', 'Second']);
-    expect(await api.scheduleRemove(job.id)).toMatchObject({ ok: false, status: 409 });
+    expect(await post(demo, 'schedule-remove', { id: job.id })).toMatchObject({ kind: 'refused', status: 409 });
   });
 
   test('a queued message can be removed or sent now', async () => {
     const { demo, api, advance } = world();
     const live = await open(demo, `/api/hl-live/${PERMISSION}`);
-    const removed = dataOf(await api.schedule(PERMISSION, ['Drop me'])).job!;
-    const now = dataOf(await api.schedule(PERMISSION, ['Now'])).job!;
-    expect(dataOf(await api.scheduleRemove(removed.id)).ok).toBe(true);
-    expect(dataOf(await api.scheduleNow(now.id)).ok).toBe(true);
+    const removed = jobOf(await post(demo, 'schedule', { session: PERMISSION, prompts: ['Drop me'], whenFree: true }));
+    const now = jobOf(await post(demo, 'schedule', { session: PERMISSION, prompts: ['Now'], whenFree: true }));
+    expect(await post(demo, 'schedule-remove', { id: removed.id })).toMatchObject({ kind: 'ok' });
+    expect(await post(demo, 'schedule-now', { id: now.id })).toMatchObject({ kind: 'ok' });
     await advance(1_000);
-    expect((await stateOf(api)).claude.schedule).toEqual([]);
+    expect((await stateOf(demo)).claude.schedule).toEqual([]);
     expect(live.events.findLast(event => event.name === 'inbox')!.body.inbox).toMatchObject([{ text: 'Now' }]);
   });
 
@@ -349,7 +352,7 @@ describe('queue and stop', () => {
     const { demo, api, advance } = world();
     const live = await open(demo, `/api/hl-live/${WORKING}`);
     await advance(DELTA_MS * 20 + TOOL_MS);
-    expect(dataOf(await api.stop(WORKING)).ok).toBe(true);
+    expect(await post(demo, 'key', { session: WORKING, key: 'esc' })).toMatchObject({ kind: 'ok' });
     await advance(30_000);
     expect(squeeze(live.names()).slice(-2)).toEqual(['result', 'state']);
     expect(live.events.find(event => event.name === 'result')!.body.interrupted).toBe(true);
@@ -398,7 +401,7 @@ describe('measurements, plans and side chats', () => {
     const { demo, api, advance } = world();
     const events = await open(demo, '/api/events');
     const plan = dataOf(await api.plan(RUNNING));
-    await api.send(plan.sessions[0]!, answersMessage(plan.topic!, plan.waiting.map(question => ({ question, text: 'As you suggest' })), 'And one more thing'));
+    await post(demo, 'send', { session: plan.sessions[0]!, text: answersMessage(plan.topic!, plan.waiting.map(question => ({ question, text: 'As you suggest' })), 'And one more thing') });
     expect(dataOf(await api.plan(RUNNING)).waiting).toHaveLength(3);
     await advance(90_000);
     expect(events.events.filter(event => event.name === 'plan')).toHaveLength(3);
@@ -408,7 +411,7 @@ describe('measurements, plans and side chats', () => {
   test('a chat changes its model and effort, and a killed one leaves the list', async () => {
     const { demo, api } = world();
     const write = createWrite(demo.ports, DEMO_SERVER);
-    const chat = async () => (await stateOf(api)).runtime.sessions.find(one => one.name === IDLE)?.claude;
+    const chat = async () => (await stateOf(demo)).runtime.sessions.find(one => one.name === IDLE)?.claude;
     expect(await write('claude-model', { session: IDLE, model: 'opus' })).toMatchObject({ kind: 'ok' });
     expect(await write('claude-model', { session: IDLE, effort: 'high' })).toMatchObject({ kind: 'ok' });
     expect(await chat()).toMatchObject({ model: 'claude-opus-5', effort: 'high' });
@@ -418,18 +421,18 @@ describe('measurements, plans and side chats', () => {
 
   test('a side chat answers, stays out of the list and ends', async () => {
     const { demo, api, advance } = world();
-    const before = (await stateOf(api)).runtime.sessions.length;
+    const before = (await stateOf(demo)).runtime.sessions.length;
     const { name } = dataOf(await api.sideOpen(IDLE));
     expect(dataOf(await api.sideOpen(IDLE))).toMatchObject({ name, existed: true });
     expect(await api.sideOpen('claude-missing')).toMatchObject({ ok: false, status: 404 });
     await advance(1_000);
-    const { runtime } = await stateOf(api);
+    const { runtime } = await stateOf(demo);
     expect(runtime.sides).toEqual({ [IDLE]: { name, at: expect.any(Number) } });
     expect(runtime.sessions).toHaveLength(before);
 
     const parent = await turnsOf(api, IDLE);
     const live = await open(demo, `/api/hl-live/${name}`);
-    expect(dataOf(await api.send(name, 'What is this about?')).ok).toBe(true);
+    expect(await post(demo, 'send', { session: name, text: 'What is this about?' })).toMatchObject({ kind: 'ok' });
     await advance(90_000);
     expect(squeeze(live.names())).toContain('delta');
     const own = (await turnsOf(api, name)).filter(turn => turn.ts! >= runtime.sides![IDLE]!.at);
@@ -441,7 +444,7 @@ describe('measurements, plans and side chats', () => {
     await flush();
     expect(live.events.at(-1)).toMatchObject({ name: 'gone', body: { forgotten: true } });
     expect(live.ended()).toBe(true);
-    expect((await stateOf(api)).runtime.sides).toEqual({});
+    expect((await stateOf(demo)).runtime.sides).toEqual({});
   });
 });
 

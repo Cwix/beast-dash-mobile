@@ -34,7 +34,6 @@ const NEXT_MS = 300;
 const VERSION = 'demo';
 const CLAUDE_VERSION = '9.9.9';
 const DICTATED = 'Add a test for the empty list.';
-const NO_PUSH = 'Push is not available in the demo';
 const NOT_STARTED = () => {};
 
 export interface Demo {
@@ -599,8 +598,6 @@ export function createDemo(base: DemoBase): Demo {
 
   const reads: Record<string, (arg: string, query: URLSearchParams) => Reply> = {
     version: () => [200, { v: VERSION, deviceCache: false, api: API, apiMin: 1 }],
-    pair: () => [200, { mode: 'required', paired: true }],
-    state: () => [200, { ...dash, seq }],
     transcript: (name, query) => transcript(name, query),
     'transcript-past': (name, query) => past(name, query),
     'transcript-tool': (_, query) => toolDetail(query),
@@ -609,8 +606,6 @@ export function createDemo(base: DemoBase): Demo {
       const plan = plans.find(one => planId(one) === id);
       return plan ? [200, detailOf(plan)] : [404, { error: 'no such plan' }];
     },
-    transcribe: () => [200, { ok: true, installed: true, loaded: true }],
-    'push/key': () => [200, { key: '', subs: 0 }],
     'locate-file': () => [404, { error: 'The demo has no files to show' }],
   };
 
@@ -661,16 +656,6 @@ export function createDemo(base: DemoBase): Demo {
         settle(room, request, decision, body.answers as Record<string, string> | undefined);
         return [200, { ok: true }];
       }),
-    answer: body =>
-      inChat(body, room => {
-        const request = room.pending[0];
-        const { choice } = body;
-        if (request?.kind !== 'permission' || (typeof body.since === 'number' && body.since !== request.at) || (choice !== 'allow' && choice !== 'deny')) {
-          return [409, { ok: false, error: 'that question is no longer open — open the app' }];
-        }
-        settle(room, request, choice);
-        return [200, { ok: true }];
-      }),
     'chat-new': createChat,
     'side-open': openSide,
     stop: body => {
@@ -713,10 +698,6 @@ export function createDemo(base: DemoBase): Demo {
     },
     'transcribe/warm': () => [200, { ok: true, installed: true, loaded: true }],
     transcribe: () => [200, { text: DICTATED, lang: 'en', prob: 0.99, secs: 2, took: 0.2, hint: null }],
-    'push-subscribe': () => [400, { ok: false, error: NO_PUSH }],
-    'push-ios-subscribe': () => [400, { ok: false, error: NO_PUSH }],
-    'push-unsubscribe': () => [200, { ok: true }],
-    'push-ios-unsubscribe': () => [200, { ok: true }],
   };
 
   const answer = (status: number, body: object): HttpResponse => {
@@ -741,7 +722,7 @@ export function createDemo(base: DemoBase): Demo {
       const room = rooms.get(arg);
       return room ? live(room, request.signal) : answer(404, { error: 'not a chat session' });
     }
-    const route = first === 'push' || arg === 'warm' ? `${first}/${arg}` : first;
+    const route = arg === 'warm' ? `${first}/${arg}` : first;
     if (request.method === 'GET') {
       return Object.hasOwn(reads, route) ? answer(...reads[route]!(arg, url.searchParams)) : answer(404, { error: 'not found' });
     }

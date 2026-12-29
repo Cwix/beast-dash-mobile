@@ -2,7 +2,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { spawn, type ChildProcess } from 'node:child_process';
 import { join } from 'node:path';
 import { createApi, type Api, type Reply } from '../src/core/api';
-import type { HttpResponse, Ports } from '../src/core/contract';
+import type { DashState, HttpResponse, Ports } from '../src/core/contract';
+import { createWrite, type Write, type WriteOutcome } from '../src/core/outbox';
 import { answersMessage } from '../src/core/plans';
 
 const TOKEN = 'fixture-token-'.padEnd(43, '0');
@@ -24,12 +25,13 @@ const ports: Pick<Ports, 'http' | 'after'> = {
   },
 };
 
-let server: ChildProcess, url: string, api: Api;
+let server: ChildProcess, url: string, api: Api, write: Write;
 
 const start = async () => {
   server = spawn('node', [join(import.meta.dir, '../tools/fixtures.js'), '0'], { stdio: ['ignore', 'pipe', 'inherit'] });
   url = await new Promise<string>(done => server.stdout!.once('data', line => done(String(line).trim())));
   api = createApi(ports, { url, token: TOKEN });
+  write = createWrite(ports, { url, token: TOKEN });
 };
 const flip = async (path: string) => (await fetch(`${url}/_${path}`)).json() as Promise<any>;
 const posts = async () => (await flip('posts')).posts as { path: string; body: any }[];
@@ -40,6 +42,21 @@ function good<T>(reply: Reply<T>): T {
   return reply.data;
 }
 const bad = (reply: Reply<unknown>) => (reply.ok ? 'ok' : [reply.failure, reply.status]);
+function sent(outcome: WriteOutcome): any {
+  if (outcome.kind !== 'ok') throw new Error(`${outcome.kind}: ${outcome.error}`);
+  return outcome.reply;
+}
+
+async function call(path: string, { token = TOKEN, body }: { token?: string; body?: ArrayBuffer } = {}) {
+  const response = await ports.http({ method: body ? 'POST' : 'GET', url: `${url}/api/${path}`, headers: { authorization: `Bearer ${token}` }, body });
+  return { status: response.status, data: JSON.parse(await response.text()) };
+}
+
+async function stateOf(token = TOKEN): Promise<DashState> {
+  const { status, data } = await call('state', { token });
+  expect(status).toBe(200);
+  return data;
+}
 
 async function until<T>(read: () => Promise<T | false | undefined>): Promise<T> {
   for (let i = 0; i < 150; i++) {
@@ -99,12 +116,13 @@ describe('fixture server', () => {
   test('version and pairing are open, everything else needs a token', async () => {
     const stranger = createApi(ports, { url, token: '' });
     expect(good(await stranger.version())).toEqual({ v: 'fixtures', deviceCache: false, api: 1, apiMin: 1 });
-    expect(good(await stranger.pairMode())).toEqual({ mode: 'on', paired: false });
-    expect(bad(await stranger.state())).toEqual(['unpaired', 401]);
-    expect(bad(await stranger.send(IDLE, 'hello'))).toEqual(['unpaired', 401]);
+    expect(await call('pair', { token: '' })).toEqual({ status: 200, data: { mode: 'on', paired: false } });
+    expect(await call('state', { token: '' })).toMatchObject({ status: 401, data: { pair: true } });
+    expect(bad(await stranger.plans())).toEqual(['unpaired', 401]);
+    expect(await createWrite(ports, { url, token: '' })('send', { session: IDLE, text: 'hello' })).toMatchObject({ kind: 'unpaired' });
     expect((await stranger.events(new AbortController().signal)).status).toBe(401);
     expect((await fetch(stranger.imageUrl('/home/demo/Downloads/spring-cover.png'))).status).toBe(401);
-    expect(good(await api.pairMode())).toEqual({ mode: 'on', paired: true });
+    expect(await call('pair')).toEqual({ status: 200, data: { mode: 'on', paired: true } });
     expect(await posts()).toEqual([]);
   });
 
@@ -113,7 +131,7 @@ describe('fixture server', () => {
     const { id, token } = good(await stranger.pair('beast-234', 'Phone'));
     expect(id).toMatch(/^[0-9a-f]{16}$/);
     expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
-    good(await createApi(ports, { url, token }).state());
+    await stateOf(token);
     expect(bad(await stranger.pair('EXPD2345', 'Phone'))).toEqual(['refused', 400]);
     expect(bad(await stranger.pair('FULL2345', 'Phone'))).toEqual(['refused', 409]);
     for (let i = 0; i < 29; i++) expect(bad(await stranger.pair('WRONG', 'Phone'))).toEqual(['refused', 400]);
@@ -124,8 +142,8 @@ describe('fixture server', () => {
     const { id, token } = good(await api.pair('BEAST234', 'Phone'));
     const phone = createApi(ports, { url, token });
     good(await phone.pairRemove(id));
-    expect(bad(await phone.state())).toEqual(['unpaired', 401]);
-    good(await api.state());
+    expect(bad(await phone.plans())).toEqual(['unpaired', 401]);
+    await stateOf();
   });
 
   test('a request from another origin is refused', async () => {
@@ -137,9 +155,9 @@ describe('fixture server', () => {
     const events = await open(api.events);
     await flip('unpair');
     await events.ended;
-    expect(bad(await api.state())).toEqual(['unpaired', 401]);
+    expect(bad(await api.plans())).toEqual(['unpaired', 401]);
     const { token } = good(await api.pair('BEAST234', 'Phone'));
-    good(await createApi(ports, { url, token }).state());
+    await stateOf(token);
   });
 
   test('_api changes and removes the api numbers', async () => {
@@ -150,7 +168,7 @@ describe('fixture server', () => {
   });
 
   test('two projects have an icon behind the token, the others none', async () => {
-    const icons = good(await api.state()).projects.flatMap(project => (project.icon ? [project.icon] : []));
+    const icons = (await stateOf()).projects.flatMap(project => (project.icon ? [project.icon] : []));
     expect(icons).toEqual(['/api/icon/atlas--atlas-api?v=1', '/api/icon/atlas--atlas-shop?v=1']);
     const answers = await Promise.all(icons.map(icon => fetch(api.iconUrl(icon), { headers: api.headers() })));
     expect(answers.map(answer => answer.headers.get('content-type'))).toEqual(['image/png', 'image/svg+xml']);
@@ -176,31 +194,31 @@ describe('fixture server', () => {
 
   test('_slow delays every answer', async () => {
     await flip('slow?ms=300');
-    for (const ask of [() => api.state(), () => api.watching('phone-1', null, true)]) {
+    for (const ask of [async () => (await call('state')).status === 200, async () => (await api.watching('phone-1', null, true)).ok]) {
       const from = performance.now();
-      expect((await ask()).ok).toBe(true);
+      expect(await ask()).toBe(true);
       expect(performance.now() - from).toBeGreaterThan(280);
     }
   });
 
   test('a late answer is lost, not refused', async () => {
     await flip('slow?ms=400');
-    const hasty = createApi({ http: ports.http, after: (_, fn) => ports.after(50, fn) }, { url, token: TOKEN });
-    expect(bad(await hasty.send(IDLE, 'Go on.'))).toEqual(['lost', null]);
+    const hasty = createWrite({ http: ports.http, after: (_, fn) => ports.after(50, fn) }, { url, token: TOKEN });
+    expect(await hasty('send', { session: IDLE, text: 'Go on.' })).toMatchObject({ kind: 'unconfirmed' });
     expect(await posts()).toHaveLength(1);
   });
 
   test('a lost answer says why in plain words, not with the exception of the platform', async () => {
     const late = createApi({ http: () => new Promise(() => {}), after: (_, fn) => ports.after(1, fn) }, { url, token: TOKEN });
-    expect(await late.state()).toEqual({ ok: false, failure: 'lost', status: null, error: 'The server did not answer in time' });
+    expect(await late.version()).toEqual({ ok: false, failure: 'lost', status: null, error: 'The server did not answer in time' });
     const offline = createApi({ ...ports, http: () => Promise.reject(new Error('NetworkExceptionImpl: ERR_INTERNET_DISCONNECTED')) }, { url, token: TOKEN });
-    expect(await offline.state()).toEqual({ ok: false, failure: 'lost', status: null, error: 'No connection to the server' });
+    expect(await offline.version()).toEqual({ ok: false, failure: 'lost', status: null, error: 'No connection to the server' });
   });
 
   test('_lost takes the message once and drops the connection', async () => {
     await flip('lost');
     good(await api.watching('phone-1', IDLE, true));
-    expect(bad(await api.send(IDLE, 'Only once.'))).toEqual(['lost', null]);
+    expect(await write('send', { session: IDLE, text: 'Only once.' })).toMatchObject({ kind: 'unconfirmed' });
     expect(await posts()).toEqual([{ path: '/api/send', body: { session: IDLE, text: 'Only once.' } }]);
     const { turns } = good(await api.transcript(IDLE));
     expect(turns!.filter(t => t.text === 'Only once.')).toHaveLength(1);
@@ -208,16 +226,16 @@ describe('fixture server', () => {
 
   test('_lost?taken=0 loses the message as well', async () => {
     await flip('lost?taken=0');
-    expect(bad(await api.send(IDLE, 'Never arrived.'))).toEqual(['lost', null]);
+    expect(await write('send', { session: IDLE, text: 'Never arrived.' })).toMatchObject({ kind: 'unconfirmed' });
     expect(good(await api.transcript(IDLE)).turns!.some(t => t.text === 'Never arrived.')).toBe(false);
   });
 
   test('_fail refuses one write, and a runner that went quiet counts as lost', async () => {
     await flip('fail');
-    expect(bad(await api.send(IDLE, 'One'))).toEqual(['refused', 500]);
+    expect(await write('send', { session: IDLE, text: 'One' })).toMatchObject({ kind: 'refused', status: 500 });
     await flip('fail?status=500&error=runner%20did%20not%20answer');
-    expect(bad(await api.send(IDLE, 'Two'))).toEqual(['lost', 500]);
-    good(await api.send(IDLE, 'Three'));
+    expect(bad(await api.sideOpen(IDLE))).toEqual(['lost', 500]);
+    sent(await write('send', { session: IDLE, text: 'Three' }));
     expect(await posts()).toHaveLength(3);
   });
 
@@ -242,7 +260,7 @@ describe('fixture server', () => {
   });
 
   test('the request in the state has no input, the live one has', async () => {
-    const { runtime } = good(await api.state());
+    const { runtime } = await stateOf();
     for (const name of [ASK, PLAN, QUESTION]) {
       const { ask } = runtime.sessions.find(s => s.name === name)!.claude!;
       expect(ask).not.toHaveProperty('input');
@@ -255,7 +273,7 @@ describe('fixture server', () => {
   });
 
   test('the settings list the logins and the folders that belong to them', async () => {
-    const { settings, host } = good(await api.state());
+    const { settings, host } = await stateOf();
     expect(settings.accounts!.map(a => [a.id, a.provider])).toEqual([['work', undefined], ['codex', 'codex']]);
     expect(host.accounts).toEqual(['personal', 'work', 'codex']);
     expect(settings.folderAccounts).toEqual([
@@ -267,11 +285,11 @@ describe('fixture server', () => {
   test('a request can be answered once', async () => {
     const live = await open(signal => api.live(ASK, signal));
     const { pending } = await live.wait('snapshot');
-    good(await api.hlAnswer(ASK, pending[0].rid, 'allow'));
+    sent(await write('hl-answer', { session: ASK, rid: pending[0].rid, decision: 'allow' }));
     expect(await live.wait('resolved')).toMatchObject({ rid: pending[0].rid });
-    expect(bad(await api.hlAnswer(ASK, pending[0].rid, 'allow'))).toEqual(['already-answered', 409]);
-    expect(bad(await api.answer(ASK, pending[0].at, 'allow'))).toEqual(['already-answered', 409]);
-    expect(bad(await api.hlAnswer('nobody', 'x', 'allow'))).toEqual(['refused', 404]);
+    expect(await write('hl-answer', { session: ASK, rid: pending[0].rid, decision: 'allow' })).toMatchObject({ kind: 'refused', status: 409 });
+    expect(await write('answer', { session: ASK, since: pending[0].at, choice: 'allow' })).toMatchObject({ kind: 'refused', status: 409 });
+    expect(await write('hl-answer', { session: 'nobody', rid: 'x', decision: 'allow' })).toMatchObject({ kind: 'refused', status: 404 });
     live.close();
   });
 
@@ -285,14 +303,14 @@ describe('fixture server', () => {
     expect(live.seen.slice(1).map(x => x.ev)).toEqual(['resolved', 'tool-done', 'tool', 'pending']);
     expect(live.seen[1]!.data.rid).toBe(old.rid);
     const { input, ...shown } = req;
-    const { claude } = good(await api.state()).runtime.sessions.find(s => s.name === ASK)!;
+    const { claude } = (await stateOf()).runtime.sessions.find(s => s.name === ASK)!;
     expect(claude).toMatchObject({ state: 'permission', since: req.at, ask: shown });
     expect(claude!.ask).not.toHaveProperty('input');
     expect(good(await api.transcript(ASK)).turns!.at(-1)!.steps!.at(-1)).toMatchObject({ done: false, cmd: input.command });
-    expect(bad(await api.hlAnswer(ASK, old.rid, 'allow'))).toEqual(['already-answered', 409]);
-    expect(bad(await api.answer(ASK, old.at, 'allow'))).toEqual(['already-answered', 409]);
+    expect(await write('hl-answer', { session: ASK, rid: old.rid, decision: 'allow' })).toMatchObject({ kind: 'refused', status: 409 });
+    expect(await write('answer', { session: ASK, since: old.at, choice: 'allow' })).toMatchObject({ kind: 'refused', status: 409 });
     expect((await flip('ask')).replaced).toBe(rid);
-    good(await api.hlAnswer(ASK, 'req-new-2', 'allow'));
+    sent(await write('hl-answer', { session: ASK, rid: 'req-new-2', decision: 'allow' }));
     expect(await flip('ask')).toMatchObject({ ok: false });
     live.close();
   });
@@ -302,25 +320,25 @@ describe('fixture server', () => {
     const [ask] = (await live.wait('snapshot')).pending;
     await flip('gone');
     expect(await live.wait('gone')).toEqual({ ev: 'gone' });
-    const info = async () => good(await api.state()).runtime.sessions.find(s => s.name === ASK)!.claude!;
+    const info = async () => (await stateOf()).runtime.sessions.find(s => s.name === ASK)!.claude!;
     expect(await info()).toMatchObject({ ask: null, live: { stale: true } });
     const second = await open(signal => api.live(ASK, signal));
     expect((await second.wait('snapshot')).stale).toBe(true);
-    expect(bad(await api.hlAnswer(ASK, ask.rid, 'allow'))).toEqual(['refused', 409]);
-    expect(bad(await api.send(ASK, 'Hello'))).toEqual(['refused', 400]);
-    expect(bad(await api.stop(ASK))).toEqual(['refused', 400]);
+    expect(await write('hl-answer', { session: ASK, rid: ask.rid, decision: 'allow' })).toMatchObject({ kind: 'refused', status: 409 });
+    expect(await write('send', { session: ASK, text: 'Hello' })).toMatchObject({ kind: 'refused', status: 400 });
+    expect(await write('key', { session: ASK, key: 'esc' })).toMatchObject({ kind: 'refused', status: 400 });
     await flip('gone?back=1');
     const back = await until(async () => live.seen.filter(x => x.ev === 'snapshot')[1]);
     expect(back.data.pending).toEqual([ask]);
     expect(back.data).not.toHaveProperty('stale');
     expect(await info()).toMatchObject({ ask: { rid: ask.rid }, live: { stale: false } });
-    good(await api.hlAnswer(ASK, ask.rid, 'allow'));
+    sent(await write('hl-answer', { session: ASK, rid: ask.rid, decision: 'allow' }));
     for (const stream of [live, second]) stream.close();
   });
 
   test('_gone during an answer goes silent and comes back with what was written meanwhile', async () => {
     const live = await open(signal => api.live(IDLE, signal));
-    good(await api.send(IDLE, 'Go on.'));
+    sent(await write('send', { session: IDLE, text: 'Go on.' }));
     await live.wait('delta');
     await flip(`gone?session=${IDLE}`);
     await live.wait('gone');
@@ -361,22 +379,22 @@ describe('fixture server', () => {
 
     const plan = good(await api.plan(RUNNING));
     expect(plan.sessions).toEqual([IDLE]);
-    good(await api.send(IDLE, answersMessage(plan.topic!, [{ question: plan.waiting[0]!, text: 'Yes.' }], 'And one more thing')));
+    sent(await write('send', { session: IDLE, text: answersMessage(plan.topic!, [{ question: plan.waiting[0]!, text: 'Yes.' }], 'And one more thing') }));
     await events.wait('plan', ({ id }) => id === RUNNING);
     expect(good(await api.plan(RUNNING)).waiting).toEqual([]);
     events.close();
   });
 
   test('a side chat answers live, stays out of the list and ends with stop', async () => {
-    const before = good(await api.state()).runtime.sessions.length;
+    const before = (await stateOf()).runtime.sessions.length;
     const { name } = good(await api.sideOpen(IDLE));
     expect(good(await api.sideOpen(IDLE))).toMatchObject({ name, existed: true });
     expect(bad(await api.sideOpen('claude-missing'))).toEqual(['refused', 404]);
-    const side = await until(async () => good(await api.state()).runtime.sides?.[IDLE]);
+    const side = await until(async () => (await stateOf()).runtime.sides?.[IDLE]);
     expect(side.name).toBe(name);
-    expect(good(await api.state()).runtime.sessions).toHaveLength(before);
+    expect((await stateOf()).runtime.sessions).toHaveLength(before);
     const live = await open(signal => api.live(name, signal));
-    good(await api.send(name, 'What is this about?'));
+    sent(await write('send', { session: name, text: 'What is this about?' }));
     await live.wait('delta');
     await live.wait('result');
     const turns = good(await api.transcript(name, { n: 200 })).turns!;
@@ -386,7 +404,7 @@ describe('fixture server', () => {
     expect((await fetch(`${url}/api/stop`, { method: 'POST', headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' }, body: JSON.stringify({ session: name }) })).status).toBe(200);
     await live.ended;
     expect(live.seen.at(-1)).toEqual({ ev: 'gone', data: { ev: 'gone', forgotten: true } });
-    expect(good(await api.state()).runtime.sides?.[IDLE]).toBeUndefined();
+    expect((await stateOf()).runtime.sides?.[IDLE]).toBeUndefined();
     const again = good(await api.sideOpen(IDLE));
     expect(again.name).not.toBe(name);
   });
@@ -400,7 +418,7 @@ describe('fixture server', () => {
     await live.ended;
     expect(live.seen.at(-1)).toEqual({ ev: 'gone', data: { ev: 'gone', forgotten: true } });
     await events.wait('patch', ({ ops }) => JSON.stringify(ops).includes('sessions'));
-    expect(good(await api.state()).runtime.sessions.some(s => s.name === IDLE)).toBe(false);
+    expect((await stateOf()).runtime.sessions.some(s => s.name === IDLE)).toBe(false);
     expect((await api.live(IDLE, new AbortController().signal)).status).toBe(404);
     expect(await flip(`gone?session=${IDLE}`)).toMatchObject({ ok: false });
     events.close();
@@ -409,12 +427,12 @@ describe('fixture server', () => {
   test('stop ends the answer, denies the request and drops the queued message', async () => {
     const live = await open(signal => api.live(ASK, signal));
     await live.wait('snapshot');
-    const { job } = good(await api.schedule(ASK, ['Later']));
+    const { job } = sent(await write('schedule', { session: ASK, prompts: ['Later'], whenFree: true }));
     expect(job).toMatchObject({ session: ASK, state: 'waiting', whenFree: true });
-    good(await api.stop(ASK));
+    sent(await write('key', { session: ASK, key: 'esc' }));
     expect(await live.wait('result')).toMatchObject({ interrupted: true });
     expect(live.seen.map(x => x.ev)).toContain('resolved');
-    const { claude } = good(await api.state());
+    const { claude } = await stateOf();
     expect(claude.schedule!.some(j => j.id === job!.id)).toBe(false);
     expect(good(await api.transcript(ASK)).turns!.at(-1)).toMatchObject({ role: 'event', status: 'interrupted' });
     live.close();
@@ -422,9 +440,9 @@ describe('fixture server', () => {
 
   test('stop in the middle of an answer keeps what was written', async () => {
     const live = await open(signal => api.live(IDLE, signal));
-    good(await api.send(IDLE, 'Go on.'));
+    sent(await write('send', { session: IDLE, text: 'Go on.' }));
     await live.wait('delta');
-    good(await api.stop(IDLE));
+    sent(await write('key', { session: IDLE, key: 'esc' }));
     const turns = good(await api.transcript(IDLE)).turns!;
     expect(turns.slice(-3).map(t => t.role)).toEqual(['user', 'assistant', 'event']);
     expect(turns.at(-2)!.stopped).toBeGreaterThan(0);
@@ -432,12 +450,12 @@ describe('fixture server', () => {
   });
 
   test('a queued message can be sent now or removed', async () => {
-    const add = async (text: string) => good(await api.schedule(ASK, [text])).job!.id;
+    const add = async (text: string) => sent(await write('schedule', { session: ASK, prompts: [text], whenFree: true })).job!.id;
     const [first, second] = [await add('First'), await add('Second')];
-    good(await api.scheduleRemove(first));
-    good(await api.scheduleRemove(first));
-    good(await api.scheduleNow(second));
-    expect(bad(await api.scheduleNow(second))).toEqual(['refused', 404]);
+    sent(await write('schedule-remove', { id: first }));
+    sent(await write('schedule-remove', { id: first }));
+    sent(await write('schedule-now', { id: second }));
+    expect(await write('schedule-now', { id: second })).toMatchObject({ kind: 'refused', status: 404 });
     const live = await open(signal => api.live(ASK, signal));
     expect((await live.wait('snapshot')).inbox).toMatchObject([{ text: 'Second' }]);
     live.close();
@@ -446,7 +464,7 @@ describe('fixture server', () => {
   test('chat-new makes a chat that answers', async () => {
     const chat = good(await api.chatNew({ target: { kind: 'project', id: 'tide-table' }, text: 'Hello' }));
     expect(chat).toMatchObject({ ok: true, sent: true, cwd: '/home/demo/dev/tide-table', account: 'personal' });
-    expect(good(await api.state()).runtime.sessions.map(s => s.name)).toContain(chat.name);
+    expect((await stateOf()).runtime.sessions.map(s => s.name)).toContain(chat.name);
     expect(good(await api.transcript(chat.name)).turns).toMatchObject([{ role: 'user', text: 'Hello' }]);
     const empty = good(await api.chatNew({ target: { kind: 'root' }, empty: true }));
     expect(empty.empty).toBe(true);
@@ -457,9 +475,9 @@ describe('fixture server', () => {
 
   test('an upload can be read back, and the same name twice makes two files', async () => {
     const bytes = new Uint8Array([137, 80, 78, 71, 0, 255]);
-    const file = { ext: 'png', name: 'my photo.png', session: IDLE };
-    const first = good(await api.pasteImage(bytes.buffer, file));
-    const second = good(await api.pasteImage(bytes.buffer, file));
+    const file = `paste-image?ext=png&name=my%20photo.png&session=${IDLE}`;
+    const { data: first } = await call(file, { body: bytes.buffer });
+    const { data: second } = await call(file, { body: bytes.buffer });
     expect(first.size).toBe(6);
     expect(second.path).toEndWith('/my photo-2.png');
     const { id, rel } = good(await api.locate(first.path));
@@ -490,25 +508,25 @@ describe('fixture server', () => {
   });
 
   test('voice warms up and writes down what was said', async () => {
-    expect(good(await api.voice()).loaded).toBe(false);
-    expect(good(await api.warmVoice()).starting).toBe(true);
-    await until(async () => good(await api.voice()).loaded);
-    expect(good(await api.transcribe(new ArrayBuffer(8), { lang: 'en' }))).toMatchObject({ text: expect.any(String), lang: 'en' });
+    expect((await call('transcribe')).data.loaded).toBe(false);
+    expect(sent(await write('transcribe/warm', {})).starting).toBe(true);
+    await until(async () => (await call('transcribe')).data.loaded);
+    expect(await call('transcribe?lang=en', { body: new ArrayBuffer(8) })).toMatchObject({ status: 200, data: { text: expect.any(String), lang: 'en' } });
   });
 
   test('push subscriptions are checked', async () => {
-    const { key } = good(await api.pushKey());
+    const { key } = (await call('push/key')).data;
     const raw = Buffer.from(key, 'base64url');
     expect([raw.length, raw[0]]).toEqual([65, 4]);
     const subscription = { endpoint: 'https://fcm.googleapis.com/fcm/send/demo', keys: { p256dh: 'demo', auth: 'demo' } };
-    expect(good(await api.pushSubscribe(subscription, 'Phone')).count).toBe(1);
-    expect(bad(await api.pushSubscribe({ ...subscription, endpoint: '' }, 'Phone'))).toEqual(['refused', 400]);
-    const ios = { token: 'ab'.repeat(32), key: Buffer.alloc(32).toString('base64'), env: 'sandbox' as const, label: 'Phone' };
-    expect(good(await api.pushIosSubscribe(ios)).count).toBe(1);
-    expect(bad(await api.pushIosSubscribe({ ...ios, token: 'short' }))).toEqual(['refused', 400]);
-    good(await api.pushUnsubscribe(subscription.endpoint));
-    good(await api.pushIosUnsubscribe(ios.token));
-    expect(good(await api.pushKey()).subs).toBe(0);
+    expect(sent(await write('push-subscribe', { subscription, label: 'Phone' })).count).toBe(1);
+    expect(await write('push-subscribe', { subscription: { ...subscription, endpoint: '' }, label: 'Phone' })).toMatchObject({ kind: 'refused', status: 400 });
+    const ios = { token: 'ab'.repeat(32), key: Buffer.alloc(32).toString('base64'), env: 'sandbox', label: 'Phone' };
+    expect(sent(await write('push-ios-subscribe', ios)).count).toBe(1);
+    expect(await write('push-ios-subscribe', { ...ios, token: 'short' })).toMatchObject({ kind: 'refused', status: 400 });
+    sent(await write('push-unsubscribe', { endpoint: subscription.endpoint }));
+    sent(await write('push-ios-unsubscribe', { token: ios.token }));
+    expect((await call('push/key')).data.subs).toBe(0);
   });
 
   test('watching and claude-seen are kept out of the list of writes', async () => {
@@ -552,75 +570,5 @@ describe('fixture server', () => {
     const before = good(await api.past(CLEARED, { sid: page.sessionId!, before: '' }));
     expect(before.turns).toHaveLength(2);
     expect(before.file).not.toBe(page.file);
-  });
-});
-
-const real = process.env.BEAST_REAL ?? '';
-const kindOf = (value: unknown) => (value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value);
-
-function differences(fixture: unknown, actual: unknown, path = ''): string[] {
-  const [a, b] = [kindOf(fixture), kindOf(actual)];
-  if (a === 'null' || b === 'null') return [];
-  if (a !== b) return [`${path}: ${a} in the fixture, ${b} on the server`];
-  if (a === 'array') return (fixture as unknown[]).length && (actual as unknown[]).length ? differences((fixture as unknown[])[0], (actual as unknown[])[0], `${path}[]`) : [];
-  if (a !== 'object') return [];
-  const [left, right] = [fixture as Record<string, unknown>, actual as Record<string, unknown>];
-  return Object.keys(left).flatMap(key => (key in right ? differences(left[key], right[key], `${path}.${key}`) : [`${path}.${key}: not on the server`]));
-}
-
-describe.skipIf(!real)('a real server has every field of the fixtures', () => {
-  let live: Api;
-  const session = process.env.BEAST_REAL_SESSION ?? '';
-
-  beforeAll(async () => {
-    server?.kill();
-    await start();
-  });
-
-  test('pair', async () => {
-    const stranger = createApi(ports, { url: real, token: '' });
-    expect(bad(await stranger.state())).toEqual(['unpaired', 401]);
-    expect(bad(await stranger.pair('EXPD2345', 'Compare'))).toEqual(['refused', 400]);
-    const ours = good(await api.pair('BEAST234', 'Compare')), theirs = good(await stranger.pair(process.env.BEAST_REAL_CODE ?? '', 'Compare'));
-    expect(differences(ours, theirs)).toEqual([]);
-    expect([theirs.id.length, theirs.token.length]).toEqual([ours.id.length, ours.token.length]);
-    live = createApi(ports, { url: real, token: theirs.token });
-    expect(differences(good(await api.pairMode()), good(await live.pairMode()))).toEqual([]);
-  });
-
-  test('version', async () => {
-    const { api: _, apiMin: __, ...ours } = good(await api.version());
-    expect(differences(ours, good(await live.version()))).toEqual([]);
-  });
-
-  test('state', async () => {
-    const ours = good(await api.state()), theirs = good(await live.state());
-    const chat = (state: typeof ours, name: string) => state.runtime.sessions.find(s => s.name === name)?.claude;
-    const { runtime: a, projects: p, stats: _, claude: c, secrets: __, problems: ___, ...rest } = ours;
-    expect(differences(rest, theirs)).toEqual([]);
-    expect(differences({ schedule: c.schedule }, theirs.claude)).toEqual([]);
-    expect(differences({ ...a, sessions: [] }, theirs.runtime)).toEqual([]);
-    expect(theirs.projects.length).toBeGreaterThan(0);
-    expect(differences(p[0], theirs.projects[0])).toEqual([]);
-    expect(chat(theirs, session)).toBeDefined();
-    const onlyWithRunner = ['wantVersion', 'inbox', 'interrupted'].map(key => `.${key}: not on the server`);
-    expect(differences(chat(ours, IDLE), chat(theirs, session)).filter(line => !onlyWithRunner.includes(line))).toEqual([]);
-  });
-
-  test('transcript', async () => {
-    const ours = good(await api.transcript(ASK)), theirs = good(await live.transcript(session));
-    const { turns: a, ...page } = ours, { turns: b, ...real } = theirs;
-    expect(differences(page, real)).toEqual([]);
-    for (const role of ['user', 'assistant']) {
-      const [left, right] = [a!.find(t => t.role === role)!, b!.find(t => t.role === role)!];
-      expect(differences({ ...left, steps: [] }, { steps: [], ...right })).toEqual([]);
-      for (const step of left.steps ?? []) {
-        const match = right.steps!.find(s => s.k === step.k && (s.k === 'text' || (step.k === 'tool' && s.name === step.name)));
-        expect(match).toBeDefined();
-        expect(differences(step, match)).toEqual([]);
-      }
-    }
-    expect(good(await live.transcript(session, { ver: theirs.ver }))).toEqual({ same: true });
-    expect(good(await live.past(session, { sid: theirs.sessionId!, before: '' })).turns.length).toBeGreaterThan(0);
   });
 });

@@ -4,7 +4,7 @@ import { pair } from '../../src/core/client';
 import { createConnection } from '../../src/core/connection';
 import type { Connection, DashState, Server } from '../../src/core/contract';
 import { covers, heldOf, isAnswerOf } from '../../src/core/live';
-import { createOutbox, createWrite, queuedMessages, type Outbox } from '../../src/core/outbox';
+import { createOutbox, createWrite, queuedMessages, type Outbox, type Write } from '../../src/core/outbox';
 import { realServer, type RealServer, type SeededChat } from '../../tools/real-server';
 import { tail, testPorts, until, type Tail, type TestPorts } from './ports';
 
@@ -21,6 +21,14 @@ const pairNew = async (own: TestPorts) => {
   if ('error' in reply) throw new Error(reply.message);
   return reply;
 };
+const post: Write = (path, body) => createWrite(ports, server)(path, body);
+const getState = (token: string) => ports.http({ method: 'GET', url: `${server.url}/api/state`, headers: { authorization: `Bearer ${token}` } });
+const stateOf = async (): Promise<DashState> => {
+  const response = await getState(server.token);
+  expect(response.status).toBe(200);
+  return JSON.parse(await response.text());
+};
+const ANSWERED = /^(no such request|that question is no longer open)/;
 const claudeOf = (name: string) => connection.sessions().find(session => session.name === name)?.claude;
 const jobs = () => connection.state()?.claude.schedule ?? [];
 const follow = (chat: SeededChat) => tail(signal => api.live(chat.name, signal));
@@ -71,7 +79,8 @@ describe('pairing', () => {
     const own = testPorts();
     const stranger = { ...server, token: 'x'.repeat(43) };
     await own.secrets.write(stranger);
-    expect(await createApi(own, stranger).state()).toMatchObject({ ok: false, failure: 'unpaired', status: 401 });
+    expect((await getState(stranger.token)).status).toBe(401);
+    expect(await createApi(own, stranger).plans()).toMatchObject({ ok: false, failure: 'unpaired', status: 401 });
     const refused = createConnection(own);
     refused.start();
     await until('unpaired', () => refused.link() === 'unpaired');
@@ -93,9 +102,8 @@ describe('state and patches', () => {
     const chat = await real.newChat('hello there');
     await until('the new chat in the list', () => claudeOf(chat.name)?.lastMessage === 'Echo: hello there');
     await until('the server state', async () => {
-      const full = await api.state();
-      if (!full.ok) throw new Error(full.error);
-      return Bun.deepEquals(stable(full.data), stable(connection.state()!));
+      const full = await stateOf();
+      return Bun.deepEquals(stable(full), stable(connection.state()!));
     });
     stop();
     expect(connection.state()!.seq!).toBeGreaterThan(before);
@@ -172,7 +180,7 @@ describe('live answer', () => {
     const chat = await real.newChat();
     const first = await ready(chat);
     const text = 'word '.repeat(300).trim();
-    expect(await api.send(chat.name, text)).toMatchObject({ ok: true, data: { ok: true } });
+    expect(await post('send', { session: chat.name, text })).toMatchObject({ kind: 'ok', reply: { ok: true } });
     await until('the first text', () => (first.live().turn?.text.length ?? 0) > 200);
     const late = await ready(chat);
     const joined = late.events.find(event => event.name === 'snapshot')!.body.turn.text.length;
@@ -231,7 +239,7 @@ describe('writing', () => {
     const chat = await real.newChat();
     const stream = await ready(chat);
     const outbox = outboxFor(chat, stream);
-    await api.send(chat.name, 'hang');
+    await post('send', { session: chat.name, text: 'hang' });
     await until('a working chat', () => claudeOf(chat.name)?.state === 'working');
     for (const text of ['queued one', 'queued two', 'queued three']) expect((await outbox.send(chat.name, text, 'queue')).state).toBe('sent');
     const queued = await until('three queued messages', () => {
@@ -248,7 +256,7 @@ describe('writing', () => {
     expect(stream.live().inbox.map(message => message.text)).toContain('queued three');
     await outbox.look();
     expect(await outbox.sendQueued(chat.name, queued[2]!.id)).toMatchObject({ ok: false, reason: 'gone' });
-    expect(await api.scheduleNow(queued[2]!.id)).toMatchObject({ ok: false, status: 404 });
+    expect(await post('schedule-now', { id: queued[2]!.id })).toMatchObject({ kind: 'refused', status: 404 });
 
     expect(await outbox.stop(chat.name)).toEqual({ ok: true });
     await until('the stopped turn', () => results(stream).some(event => event.body.interrupted));
@@ -270,9 +278,9 @@ describe('writing', () => {
   test('stop ends the turn as interrupted', async () => {
     const chat = await real.newChat();
     const stream = await ready(chat);
-    await api.send(chat.name, 'hang');
+    await post('send', { session: chat.name, text: 'hang' });
     await until('a working chat', () => stream.live().state === 'working');
-    expect(await api.stop(chat.name)).toMatchObject({ ok: true });
+    expect(await post('key', { session: chat.name, key: 'esc' })).toMatchObject({ kind: 'ok' });
     const end = await until('the result', () => results(stream)[0]);
     expect(end.body.interrupted).toBe(true);
     await until('an idle chat', () => claudeOf(chat.name)?.state !== 'working');
@@ -285,7 +293,7 @@ describe('asks', () => {
   const asked = async (text: string) => {
     const chat = await real.newChat();
     const stream = await ready(chat);
-    await api.send(chat.name, text);
+    await post('send', { session: chat.name, text });
     const request = await until('the ask', () => stream.live().pending[0]);
     await until('the ask in the list', () => claudeOf(chat.name)?.ask?.rid === request.rid);
     return { chat, stream, request };
@@ -295,8 +303,8 @@ describe('asks', () => {
     const { chat, stream, request } = await asked('perm');
     expect(request).toMatchObject({ kind: 'permission', tool: 'Write' });
     expect(claudeOf(chat.name)?.needsYou).toBe(true);
-    expect(await api.hlAnswer(chat.name, request.rid, 'allow')).toMatchObject({ ok: true });
-    expect(await api.hlAnswer(chat.name, request.rid, 'allow')).toMatchObject({ ok: false, failure: 'already-answered', status: 409 });
+    expect(await post('hl-answer', { session: chat.name, rid: request.rid, decision: 'allow' })).toMatchObject({ kind: 'ok' });
+    expect(await post('hl-answer', { session: chat.name, rid: request.rid, decision: 'allow' })).toMatchObject({ kind: 'refused', status: 409, error: expect.stringMatching(ANSWERED) });
     await until('the end', () => results(stream).length === 1);
     expect(stream.live().pending).toEqual([]);
     await until('the list', () => !claudeOf(chat.name)?.ask);
@@ -305,9 +313,9 @@ describe('asks', () => {
 
   test('two devices answer at the same moment and only one wins', async () => {
     const { chat, stream, request } = await asked('perm');
-    const other = createApi(ports, await pairNew(testPorts()));
-    const replies = await Promise.all([api.hlAnswer(chat.name, request.rid, 'allow'), other.hlAnswer(chat.name, request.rid, 'deny')]);
-    expect(replies.map(reply => (reply.ok ? 'ok' : reply.failure)).sort()).toEqual(['already-answered', 'ok']);
+    const other = createWrite(ports, await pairNew(testPorts()));
+    const replies = await Promise.all([post('hl-answer', { session: chat.name, rid: request.rid, decision: 'allow' }), other('hl-answer', { session: chat.name, rid: request.rid, decision: 'deny' })]);
+    expect(replies.map(reply => (reply.kind === 'refused' && ANSWERED.test(reply.error) ? reply.status : reply.kind)).sort()).toEqual([409, 'ok']);
     stream.close();
   });
 
@@ -315,7 +323,7 @@ describe('asks', () => {
     const { chat, stream, request } = await asked('ask');
     const question = request.questions![0]!;
     expect(question.options.map(option => option.label)).toEqual(['Red', 'Blue']);
-    expect(await api.hlAnswer(chat.name, request.rid, 'allow', { [question.question]: 'Blue' })).toMatchObject({ ok: true });
+    expect(await post('hl-answer', { session: chat.name, rid: request.rid, decision: 'allow', answers: { [question.question]: 'Blue' } })).toMatchObject({ kind: 'ok' });
     await until('the end', () => results(stream).length === 1);
     expect(results(stream)[0]!.body.text).toContain('Blue');
     stream.close();
@@ -326,7 +334,7 @@ describe('asks', () => {
     expect(request).toMatchObject({ kind: 'question', tool: 'ExitPlanMode' });
     expect(request.questions).toBeUndefined();
     expect(request.input?.plan).toBeString();
-    expect(await api.hlAnswer(chat.name, request.rid, 'allow')).toMatchObject({ ok: true });
+    expect(await post('hl-answer', { session: chat.name, rid: request.rid, decision: 'allow' })).toMatchObject({ kind: 'ok' });
     await until('the end', () => results(stream).length === 1);
     stream.close();
   });
@@ -336,7 +344,7 @@ describe('server restart', () => {
   test('the answer goes on, the list comes back and a new stream has the whole text', async () => {
     const chat = await real.newChat();
     const stream = await ready(chat);
-    await api.send(chat.name, 'hang');
+    await post('send', { session: chat.name, text: 'hang' });
     await until('a working chat', () => claudeOf(chat.name)?.state === 'working');
     await real.stop();
     await until('a lost link', () => connection.link() !== 'live');
@@ -348,7 +356,7 @@ describe('server restart', () => {
     expect(claudeOf(chat.name)?.state).toBe('working');
     const again = await ready(chat);
     expect(again.live().state).toBe('working');
-    expect(await api.stop(chat.name)).toMatchObject({ ok: true });
+    expect(await post('key', { session: chat.name, key: 'esc' })).toMatchObject({ kind: 'ok' });
     await until('the end', () => results(again).length === 1);
     again.close();
   });
