@@ -55,7 +55,7 @@ understands. Put the same text into "What to Test" of TestFlight and the release
 | iOS | `scripts/ios.sh archive`, then `scripts/ios.sh upload`, which sends that archive to TestFlight |
 | Android | `scripts/android.sh bundle` makes the signed AAB; upload it in the Play Console |
 
-The upload pushes the tag `build-<versionCode>`. When no GitHub release exists for it after 45 minutes, a workflow publishes
+The upload pushes the tag `build-<versionCode>`. When no GitHub release exists for it after 15 minutes, a workflow publishes
 one from `news.ts` and announces it in Slack.
 
 Signing keys and `signing.properties` stay outside the repo. Versions, build numbers and the ids that must not change

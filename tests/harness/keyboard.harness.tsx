@@ -54,11 +54,13 @@ const media: Recorder & Pickers = {
 }
 
 let inset = 0
+let insets: number[] = []
 
 function Probe() {
   const value = useKeyboardInset()
   useLayoutEffect(() => {
     inset = value
+    insets.push(value)
   }, [value])
   return null
 }
@@ -178,6 +180,20 @@ describe('keyboard', () => {
     await waitFor(() => expect(inset).toBeGreaterThan(0), { timeout: KEYBOARD_TIMEOUT })
     Keyboard.dismiss()
     await waitFor(() => expect(inset).toBe(0), { timeout: KEYBOARD_TIMEOUT })
+  }, TIMEOUT)
+
+  it('follows the keyboard in one direction', async () => {
+    const { input } = await mount('harness-direction')
+    insets = []
+    input.focus()
+    await waitFor(() => expect(inset).toBeGreaterThan(0), { timeout: KEYBOARD_TIMEOUT })
+    await wait(800)
+    expect(insets).toEqual([...insets].sort((a, b) => a - b))
+    insets = []
+    Keyboard.dismiss()
+    await waitFor(() => expect(inset).toBe(0), { timeout: KEYBOARD_TIMEOUT })
+    await wait(800)
+    expect(insets).toEqual([...insets].sort((a, b) => b - a))
   }, TIMEOUT)
 
   it('opens with the saved draft and takes back text the outbox returns', async () => {
