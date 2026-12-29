@@ -92,12 +92,13 @@ const phoneWith = (waiting?: string) => {
   }
 }
 
-const start = async (waiting?: string) => {
+const start = async ({ waiting, early }: { waiting?: string; early?: string } = {}) => {
   const phone = phoneWith(waiting)
   const screen = createScreen()
   const navigation = createNavigationContainerRef<Routes>()
   await render(<Tree ref={screen.ref}><App device={phone.device} navigation={navigation} useLinks={() => {}} /></Tree>)
-  await waitFor(() => expect(navigation.isReady()).toBe(true))
+  while (!navigation.isReady()) await new Promise(resolve => setTimeout(resolve, 0))
+  if (early) phone.tapPush(early)
   const chats = () => screen.props(ChatScreen).map((props) => props.name)
   const shows = (name: string) =>
     waitFor(() => {
@@ -136,7 +137,14 @@ describe('a tapped push', () => {
   })
 
   it('that was waiting when the app started opens its chat, and back lands on the list', async () => {
-    const app = await start('pushed')
+    const app = await start({ waiting: 'pushed' })
+    await app.shows('pushed')
+    await app.backToList()
+  })
+
+  it('while the list is still appearing opens its chat and keeps it open', async () => {
+    const app = await start({ early: 'pushed' })
+    await new Promise(resolve => setTimeout(resolve, 1000))
     await app.shows('pushed')
     await app.backToList()
   })
