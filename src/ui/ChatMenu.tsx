@@ -28,7 +28,7 @@ export function ChatMenu({ server, session, projects = [], turns, link, savedAt 
   demo: boolean
   codex?: boolean
   api: () => Pick<Api, 'codexModels'>
-  ports: Pick<Ports, 'newId'>
+  ports: Pick<Ports, 'newId' | 'now'>
   working: ChatState['working']
   outbox: ChatState['outbox']
   queued: ChatState['queued']

@@ -1,14 +1,15 @@
+import { Accessible } from 'app-bdchrome'
 import { Platform } from 'nitro-ui-core'
-import { View, type ViewProps } from 'nitro-ui-renderer'
-import type { EventRow, UserRow } from '../../core/contract'
+import { Text, View, type ViewProps } from 'nitro-ui-renderer'
+import type { EventRow, FoldRow, UserRow } from '../../core/contract'
 import { blocksOf } from '../../core/markdown'
 import { Icon } from '../kit'
 import type { RowActions } from './actions'
 import { BlockView, copy, Machine, partAfter, RowButton } from './Blocks'
 import { useCurrentHit } from './found'
 import { Mono, Panel, Press } from './parts'
-import { color, radius, space, textScale, type } from './tokens'
-import { useOpen } from './useOpen'
+import { color, radius, space, textScale, TOUCH, type } from './tokens'
+import { folds, useOpen } from './useOpen'
 
 const tightCorner: NonNullable<ViewProps['style']> = Platform.OS === 'android' ? { maskedCorners: ['topLeft', 'topRight', 'bottomLeft'] } : {}
 
@@ -36,6 +37,20 @@ export function User({ id, data, actions }: { id: string; data: UserRow; actions
           <Machine text={note} font={type.monoXs} />
         </View>
       ) : null}
+    </View>
+  )
+}
+
+export function Fold({ data }: { data: FoldRow }) {
+  return (
+    <View layout={{ paddingBottom: space.xs, gap: space.xs }}>
+      <Accessible label={`${data.label}, ${data.open ? 'expanded' : 'collapsed'}`} role="button" ripple={color.ripple} style={{ cornerRadius: radius.md }}>
+        <Press onTap={() => folds.toggle(data.id)} layout={{ minHeight: TOUCH, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Text {...type.sub} color={color.muted} layout={{ flexShrink: 1 }}>{data.label}</Text>
+          <Icon name={data.open ? 'chevron-down' : 'chevron-right'} size={14} color={color.muted} />
+        </Press>
+      </Accessible>
+      <View style={{ background: color.line }} layout={{ height: 1 }} />
     </View>
   )
 }

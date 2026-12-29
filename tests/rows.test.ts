@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { ChatState, Row, Step, ToolStep, Turn } from '../src/core/contract'
-import { copyTextOf, durationText, groupSummary, picturesOf, rowsOf, toolLook } from '../src/core/rows'
+import { copyTextOf, durationText, foldedAway, groupSummary, picturesOf, rowsOf, toolLook, unfolded } from '../src/core/rows'
 
 let chats = 0
 let turns = 0
@@ -161,23 +161,74 @@ describe('rowsOf', () => {
     expect(rows.map(copyTextOf)).toEqual(['hi', '• a', 'b\nc', 'x\ty\n1\t2', 'ls -l', ''])
   })
 
-  const dimmed = (rows: Row[]) => rows.flatMap(r => (r.kind !== 'tools' && r.kind !== 'end' && 'dim' in r.data ? [copyTextOf(r)] : []))
-  const last: Step = { k: 'text', text: 'Done.', end: true }
+})
 
-  test('dims the texts written while working once the answer is in', () => {
-    const working = claude([say('Looking.'), tool('t1', 'Read'), say('Found it.'), last])
-    const before = rowsOf(state({ turns: [working] }))
-    expect(dimmed(before)).toEqual([])
-    const after = rowsOf(state({ turns: [{ ...working, answered: true }] }))
-    expect(dimmed(after)).toEqual(['Looking.', 'Found it.'])
-    expect(after.map(copyTextOf)).toEqual(['Looking.', 'Read', 'Found it.', 'Done.', ''])
-    expect(after[0]!.key).toBe(before[0]!.key)
-    expect(after[0]!.hash).not.toBe(before[0]!.hash)
+describe('folded turn', () => {
+  const aside = (text: string): Step => ({ k: 'text', text, fold: true })
+  const labels = (rows: Row[]) => rows.flatMap(r => (r.kind === 'fold' ? [r.data.label] : []))
+  const texts = (rows: Row[]) => rows.map(r => (r.kind === 'fold' ? 'fold' : copyTextOf(r)))
+  const steps = [aside('Looking.'), tool('t1', 'Read'), aside('Found it.'), tool('t2', 'TodoWrite', { todos: [{ c: 'a', s: 'pending' }] }), say('Done.')]
+  const answered = (more: Partial<Turn> = {}) => claude(steps, { answered: true, dur: 414_000, ...more })
+
+  test('puts one line first and everything said and done on the way under it, in order', () => {
+    const turn = answered()
+    const rows = rowsOf(state({ turns: [turn] }))
+    expect(labels(rows)).toEqual(['Worked for 6m 54s · 2 steps'])
+    expect(texts(unfolded(rows, () => false))).toEqual(['fold', 'Done.', ''])
+    expect(texts(unfolded(rows, id => id === 's:t1'))).toEqual(['fold', 'Looking.', 'Read', 'Found it.', 'Updated the to-do list', 'Done.', ''])
   })
 
-  test('dims nothing that the server does not call answered, and never a live answer', () => {
-    expect(dimmed(rowsOf(state({ turns: [claude([say('Looking.'), tool('t1', 'Read'), say('Done.')])] })))).toEqual([])
-    expect(dimmed(rowsOf(state({ live: { id: 'live', startedAt: 500_000, steps: [say('Looking.'), tool('t1', 'Read')] } as ChatState['live'] })))).toEqual([])
+  test('says whether it is open and changes only the hash of its line', () => {
+    const rows = rowsOf(state({ turns: [answered()] }))
+    const [closed] = unfolded(rows, () => false)
+    const [open] = unfolded(rows, () => true)
+    expect([closed, open].map(r => r?.kind === 'fold' && r.data.open)).toEqual([false, true])
+    expect(open!.key).toBe(closed!.key)
+    expect(open!.hash).not.toBe(closed!.hash)
+    expect(unfolded(rows, () => true)[0]).toBe(open!)
+  })
+
+  test('takes the time from took, says Worked without one and counts one step', () => {
+    const line = (more: Partial<Turn>, list: Step[] = [tool('t1', 'Read'), say('Done.')]) => labels(rowsOf(state({ turns: [claude(list, { answered: true, ...more })] })))[0]
+    expect(line({ took: 5000 })).toBe('Worked for 5s · 1 step')
+    expect(line({})).toBe('Worked · 1 step')
+    expect(line({ dur: 4000 }, [aside('Looking.'), say('Done.')])).toBe('Worked for 4s')
+  })
+
+  test('keeps questions, failed texts, images and plain texts in sight and does not count a question', () => {
+    const turn = claude([say('Which one?'), tool('t1', 'AskUserQuestion', { qs: ['?'] }), { k: 'text', text: 'API Error', failed: true }, aside('See /a.png'), tool('t2', 'Bash', { cmd: 'ls' }), say('Done.')], { answered: true })
+    const rows = rowsOf(state({ turns: [turn] }))
+    expect(labels(rows)).toEqual(['Worked · 1 step'])
+    expect(unfolded(rows, () => false).map(r => r.kind)).toEqual(['fold', 'para', 'tools', 'event', 'image', 'para', 'end'])
+  })
+
+  test('replaces the worked line at the end and keeps the stopped one', () => {
+    const ends = (turn: Turn) => rowsOf(state({ turns: [turn] })).flatMap(r => (r.kind === 'event' ? [r.data.text] : []))
+    expect(ends(answered())).toEqual([])
+    expect(ends(answered({ dur: null, stopped: 3000 }))).toEqual(['you stopped it after 3s'])
+    expect(ends(claude([say('Done.')], { answered: true, dur: 5000 }))).toEqual(['worked 5s'])
+  })
+
+  test('folds nothing while the answer is written or without the server saying it is answered', () => {
+    const list = [say('Looking.'), tool('t1', 'Read'), say('Done.')]
+    expect(labels(rowsOf(state({ turns: [claude(list, { dur: 5000 })] })))).toEqual([])
+    const live = rowsOf(state({ live: { id: 'live', startedAt: 500_000, steps: list } as ChatState['live'] }))
+    expect(unfolded(live, () => false)).toEqual(live)
+  })
+
+  test('keeps the keys of the live answer and tells which of its rows are folded away', () => {
+    const s = state({ turns: [user('q')] })
+    const live = rowsOf({ ...s, live: { id: 'L7', startedAt: 100_000, steps: [say('Looking.'), tool('t1', 'Read'), say('Done.')] } })
+    const done = rowsOf({ ...s, turns: [...s.turns, claude([aside('Looking.'), tool('t1', 'Read'), say('Done.')], { ts: 99_000, answered: true, dur: 5000 })] })
+    expect(foldedAway(live, done).map(r => r.key)).toEqual(keys(live).slice(1, 3))
+    expect(foldedAway(unfolded(done, () => false), done)).toEqual([])
+    expect(foldedAway([], done)).toEqual([])
+  })
+
+  test('keeps the id of the fold when older turns come in', () => {
+    const turn = answered()
+    const id = (turns: Turn[]) => rowsOf(state({ turns })).flatMap(r => (r.kind === 'fold' ? [r.data.id] : []))
+    expect(id([user('old', 1), turn])).toEqual(id([turn]))
   })
 })
 

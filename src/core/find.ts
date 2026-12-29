@@ -32,7 +32,7 @@ function readParts(row: Row, tools: boolean): string[] {
     if (row.data.steps.length === 1 && first?.name === 'TodoWrite' && first.todos) return first.todos.map(t => t.c)
     return row.data.steps.map(t => toolLook(t).label)
   }
-  if (row.kind === 'ask' || row.kind === 'end') return []
+  if (row.kind === 'ask' || row.kind === 'end' || row.kind === 'fold') return []
   return textsOf(row.data)
 }
 

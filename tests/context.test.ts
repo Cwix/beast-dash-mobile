@@ -11,7 +11,8 @@ const writes = (outcome: WriteOutcome) => {
 };
 
 let ids = 0;
-const ports = { newId: () => `id-${++ids}` };
+let time = 0;
+const ports = { newId: () => `id-${++ids}`, now: () => time };
 const press = (write: Write, command: '/compact' | '/clear', session = 'claude-one') => sendSlash(write, 'live', session, command, ports);
 
 describe('the context meter', () => {
@@ -65,6 +66,18 @@ describe('compact and clear', () => {
       expect(await press(write, '/clear')).toMatchObject({ ok: false, error: (outcome as { error: string }).error });
       expect(sent).toHaveLength(1);
     }
+  });
+
+  test('are new again when the last press was never confirmed long ago', async () => {
+    const { sent, write } = writes({ kind: 'unconfirmed', error: 'Not confirmed' });
+    await press(write, '/clear', 'claude-late');
+    time += 60_000;
+    await press(write, '/clear', 'claude-late');
+    time += 11 * 60_000;
+    await press(write, '/clear', 'claude-late');
+    const [first, soon, late] = sent.map(([, body]) => (body as { msgId: string }).msgId);
+    expect(soon).toBe(first!);
+    expect(late).not.toBe(first!);
   });
 
   test('go out under the same id until the server has answered', async () => {

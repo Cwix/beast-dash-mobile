@@ -9,7 +9,7 @@ import { Outbox } from './Messages'
 import { Press } from './parts'
 import { space } from './tokens'
 import { Tools } from './Tools'
-import { Event, User } from './Turns'
+import { Event, Fold, User } from './Turns'
 
 export type { RowActions } from './actions'
 
@@ -33,6 +33,7 @@ export function rowRenderers(actions: RowActions): ListRenderers<RowData> {
     table: framedBlock,
     image: framedBlock,
     divider: ({ item }) => held(item, 0),
+    fold: ({ item }) => framed(<Fold key={item.key} data={item.data} />, 0),
     tools: ({ item }) => framed(<Tools key={item.key} id={item.key} data={item.data} actions={actions} />, 0),
     event: ({ item }) => framed(<Event key={item.key} id={item.key} data={item.data} actions={actions} />, 6),
     ask: ({ item }) => <View layout={{ paddingHorizontal: space.md, paddingVertical: space.sm }}>{actions.renderAsk(item.data)}</View>,

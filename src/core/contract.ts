@@ -229,27 +229,23 @@ export interface ParaBlock {
   kind: 'para';
   runs: Run[];
   depth?: number;
-  dim?: true;
 }
 
 export interface HeadingBlock {
   kind: 'heading';
   level: number;
   runs: Run[];
-  dim?: true;
 }
 
 export interface ListBlock {
   kind: 'list';
   items: ListItem[];
-  dim?: true;
 }
 
 export interface QuoteBlock {
   kind: 'quote';
   blocks: Block[];
   depth?: number;
-  dim?: true;
 }
 
 export interface CodeBlock {
@@ -257,7 +253,6 @@ export interface CodeBlock {
   lang: string | null;
   text: string;
   depth?: number;
-  dim?: true;
 }
 
 export type Align = 'left' | 'center' | 'right' | null;
@@ -267,7 +262,6 @@ export interface TableBlock {
   align: Align[];
   head: Run[][];
   rows: Run[][][];
-  dim?: true;
 }
 
 export interface ImageBlock {
@@ -296,6 +290,13 @@ export interface UserRow {
   text: string;
   ts: number | null;
   queued: boolean;
+}
+
+export interface FoldRow {
+  turnId: string;
+  id: string;
+  label: string;
+  open: boolean;
 }
 
 export interface ToolsRow {
@@ -334,6 +335,7 @@ export interface RowData {
   code: CodeBlock;
   table: TableBlock;
   image: ImageBlock;
+  fold: FoldRow;
   tools: ToolsRow;
   event: EventRow;
   divider: DividerBlock;
@@ -343,7 +345,7 @@ export interface RowData {
 }
 
 export type RowKind = keyof RowData;
-export type RowOf<K extends RowKind> = { key: string; kind: K; hash: string; data: RowData[K] };
+export type RowOf<K extends RowKind> = { key: string; kind: K; hash: string; data: RowData[K]; under?: string };
 export type Row = { [K in RowKind]: RowOf<K> }[RowKind];
 export type RowsOf = (state: ChatState) => Row[];
 
@@ -707,6 +709,7 @@ export interface Turn {
   out?: string;
   newConversation?: boolean;
   answered?: boolean;
+  took?: number;
 }
 
 export type Step = TextStep | ToolStep;
@@ -716,6 +719,7 @@ export interface TextStep {
   text: string;
   failed?: boolean;
   end?: true;
+  fold?: true;
 }
 
 export interface ToolStep {

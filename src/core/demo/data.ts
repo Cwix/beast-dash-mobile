@@ -268,6 +268,11 @@ export const REPLIES: Beat[][] = [
   ],
 ];
 
+export function foldedSteps(steps: NonNullable<Turn['steps']>): NonNullable<Turn['steps']> {
+  const last = steps.findLastIndex(step => step.k === 'text');
+  return steps.map((step, i) => (step.k === 'text' && i < last ? { ...step, fold: true } : step));
+}
+
 export function historyOf(seed: SeedChat, now: number, toTurns: (beats: Beat[], id: string) => Turn['steps']): Turn[] {
   const start = now - seed.minutesAgo * MINUTE;
   return seed.asks.flatMap((text, i) => {
@@ -276,6 +281,8 @@ export function historyOf(seed: SeedChat, now: number, toTurns: (beats: Beat[], 
     const user: Turn = { id: `${seed.name}-${i}-user`, role: 'user', ts, text };
     if (!beats) return [user];
     const id = `${seed.name}-${i}-answer`;
-    return [user, { id, role: 'assistant', ts: ts + 5_000, steps: toTurns(beats, id), model: MODEL, dur: 40_000 }];
+    const steps = foldedSteps(toTurns(beats, id)!);
+    const time = steps.some(step => step.k === 'tool') ? { took: 40_000 } : { dur: 40_000 };
+    return [user, { id, role: 'assistant', ts: ts + 5_000, steps, model: MODEL, answered: true, ...time }];
   });
 }

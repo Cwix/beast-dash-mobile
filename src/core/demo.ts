@@ -17,7 +17,7 @@ import type {
   ToolStep,
   Turn,
 } from './contract';
-import { DEV_ROOT, HOME, MODEL, REPLIES, demoProjects, historyOf, seedChats } from './demo/data';
+import { DEV_ROOT, HOME, MODEL, REPLIES, demoProjects, foldedSteps, historyOf, seedChats } from './demo/data';
 import type { Beat, Call, SeedAsk, SeedChat } from './demo/data';
 import { detailOf, planId, seedPlans, summaryOf, type SeedPlan } from './demo/plans';
 import { STATS_MS, historyAt, statsAt } from './demo/stats';
@@ -279,8 +279,8 @@ export function createDemo(base: DemoBase): Demo {
     const ms = now - run.startedAt;
     const steps = run.steps.map(step => (step.k === 'tool' && !step.done ? { ...step, stale: true } : step));
     if (steps.length) {
-      const took = interrupted ? { stopped: ms } : { dur: ms };
-      room.turns.push({ id: run.id, role: 'assistant', ts: run.startedAt, steps, model: MODEL, ...took });
+      const end = interrupted ? { steps, stopped: ms } : { steps: foldedSteps(steps), dur: ms, answered: true };
+      room.turns.push({ id: run.id, role: 'assistant', ts: run.startedAt, model: MODEL, ...end });
     }
     if (interrupted) room.turns.push({ id: nextId('event'), role: 'event', ts: now, text: 'Interrupted by you', status: 'interrupted' });
     for (const request of room.pending) emit(room, { ev: 'resolved', rid: request.rid });
