@@ -8,6 +8,17 @@ export interface Release {
 
 export const RELEASES: [Release, ...Release[]] = [
   {
+    build: 26122903,
+    date: '29 December 2026',
+    items: [
+      { title: 'Messages are never sent twice', text: 'When the connection drops while you send, the message stays marked as not confirmed. Send again is safe: one that did arrive is not taken a second time.' },
+      { title: 'Permission and plan cards', text: 'They show the whole request, and Allow works only once all of it is there. You can also allow something for the whole chat.' },
+      { title: 'Find in chat', text: 'Search the open conversation from the menu of the chat and step through the matches.' },
+      { title: 'Compact and Clear', text: 'The top of a chat shows how full its context is. Compact or clear it from the menu.' },
+      { title: 'Only the answer stays', text: 'Once Claude is done, the steps and short texts fold into one line above the answer. Tap it to see them.' },
+    ],
+  },
+  {
     build: 26122902,
     date: '29 December 2026',
     items: [
