@@ -8,6 +8,13 @@ export interface Release {
 
 export const RELEASES: [Release, ...Release[]] = [
   {
+    build: 26122904,
+    date: '29 December 2026',
+    items: [
+      { title: 'Updates on Android', text: 'When Google Play has a newer version, the app tells you as it opens. Open Google Play to get it, choose Later, or skip that version.' },
+    ],
+  },
+  {
     build: 26122903,
     date: '29 December 2026',
     items: [
