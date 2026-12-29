@@ -158,6 +158,25 @@ describe('rowsOf', () => {
     const rows = rowsOf(state({ turns: [user('hi'), claude([say('- a\n\n```\nb\nc\n```\n\n| x | y |\n|---|---|\n| 1 | 2 |'), tool('t1', 'Bash', { cmd: 'ls -l' })])] }))
     expect(rows.map(copyTextOf)).toEqual(['hi', '• a', 'b\nc', 'x\ty\n1\t2', 'ls -l', ''])
   })
+
+  const dimmed = (rows: Row[]) => rows.flatMap(r => (r.kind !== 'tools' && r.kind !== 'end' && 'dim' in r.data ? [copyTextOf(r)] : []))
+  const last: Step = { k: 'text', text: 'Done.', end: true }
+
+  test('dims the texts written while working once the answer is in', () => {
+    const working = claude([say('Looking.'), tool('t1', 'Read'), say('Found it.'), last])
+    const before = rowsOf(state({ turns: [working] }))
+    expect(dimmed(before)).toEqual([])
+    const after = rowsOf(state({ turns: [{ ...working, answered: true }] }))
+    expect(dimmed(after)).toEqual(['Looking.', 'Found it.'])
+    expect(after.map(copyTextOf)).toEqual(['Looking.', 'Read', 'Found it.', 'Done.', ''])
+    expect(after[0]!.key).toBe(before[0]!.key)
+    expect(after[0]!.hash).not.toBe(before[0]!.hash)
+  })
+
+  test('dims nothing that the server does not call answered, and never a live answer', () => {
+    expect(dimmed(rowsOf(state({ turns: [claude([say('Looking.'), tool('t1', 'Read'), say('Done.')])] })))).toEqual([])
+    expect(dimmed(rowsOf(state({ live: { id: 'live', startedAt: 500_000, steps: [say('Looking.'), tool('t1', 'Read')] } as ChatState['live'] })))).toEqual([])
+  })
 })
 
 describe('tool wording', () => {

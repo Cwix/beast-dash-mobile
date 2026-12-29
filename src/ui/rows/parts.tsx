@@ -22,7 +22,7 @@ export function Press({ onTap, onHold, children, ...props }: ViewProps & { onTap
   )
 }
 
-const textLines = new Map([type.body, type.headline, type.rowTitle, type.sub].map((font) => [font.fontSize, font.lineHeight]))
+const textLines = new Map([type.body, type.headline, type.rowTitle, type.callout, type.sub].map((font) => [font.fontSize, font.lineHeight]))
 
 export type Files = {
   reaches(link: string): boolean

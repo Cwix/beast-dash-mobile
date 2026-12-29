@@ -9,9 +9,11 @@ import {
 } from 'nitro-ui-renderer'
 import type { Image as Picture } from 'nitro-ui-renderer/hybrids'
 import mark from '../assets/mark.png'
-import type { Link, Project } from '../core/contract'
+import type { Ctx, Link, Project } from '../core/contract'
+import { ctxLevel, ctxMark, ctxPct, fmtTok } from '../core/context'
 import { iconOf, NO_ICONS, type Icons } from '../core/icons'
 import { icons, type IconName } from './icons'
+import { Ring } from './Meter'
 import { Press } from './rows/parts'
 import { color, MONO_ADVANCE, motion, orgColor, radius, space, stateColor, techGlyph, textScale, TOUCH, type, weight } from './rows/tokens'
 
@@ -249,7 +251,11 @@ const NAME_LENGTH = 18
 const SHORTEST_NAME = 4
 const LIVE_EMS = 4.2
 
-export function TitleCapsule({ title, project, runs = null, link, savedAt, removed = false, onPress }: { title: string; project: Project | null | undefined; runs?: string | null; link: Link; savedAt: number | null; removed?: boolean; onPress?: () => void }) {
+const METER_FIXED = 35
+const SANS_ADVANCE = 0.5
+const LEVELS = { ok: { ring: color.green, text: color.muted }, warn: { ring: color.amber, text: color.amber }, hot: { ring: color.red, text: color.red } }
+
+export function TitleCapsule({ title, project, runs = null, ctx, link, savedAt, removed = false, onPress }: { title: string; project: Project | null | undefined; runs?: string | null; ctx?: Ctx | null; link: Link; savedAt: number | null; removed?: boolean; onPress?: () => void }) {
   const { words, spoken, blocked, dot } = removed ? { words: 'Removed', spoken: 'Removed', blocked: false, dot: color.dim } : linkLook(link, savedAt)
   const live = link === 'live' && !removed
   const scale = textScale()
@@ -258,7 +264,16 @@ export function TitleCapsule({ title, project, runs = null, link, savedAt, remov
   const room = size ? Math.floor((size.width - LIVE_EMS * em) / (em * MONO_ADVANCE)) : NAME_LENGTH
   const most = Math.min(NAME_LENGTH, room)
   const name = room < SHORTEST_NAME ? undefined : project && project.name.length > most ? `${project.name.slice(0, most - 1)}…` : project?.name
-  const label = [onPress ? 'Menu' : null, title, project?.name, runs, spoken].filter(Boolean).join(', ')
+  const used = !removed && ctx?.used ? ctx : null
+  const pct = used && ctxPct(used)
+  const level = LEVELS[ctxLevel(pct)]
+  const context = used && `context ${pct === null ? fmtTok(used.used) : `${pct}%`}`
+  const count = used ? fmtTok(used.used) : ''
+  const line = live && runs ? runs.replace(/medium$/, 'med') : words
+  const counted = !size || METER_FIXED + (line.length + count.length) * em * SANS_ADVANCE <= size.width
+  const ring = used && <Ring pct={pct ?? 0} mark={ctxMark(used)} tint={level.ring} />
+  const merged = live && !counted ? ring : null
+  const label = [onPress ? 'Menu' : null, title, project?.name, runs, context, spoken].filter(Boolean).join(', ')
   return (
     <Accessible label={label} role={onPress ? 'button' : 'text'} ripple={onPress ? color.ripple : undefined} style={{ cornerRadius: cornerOf('capsule') }} layout={{ flex: 1 }}>
       <Float shape="capsule" onPress={onPress} layout={{ gap: 10, paddingLeft: space.sm, paddingRight: space.md }}>
@@ -272,8 +287,14 @@ export function TitleCapsule({ title, project, runs = null, link, savedAt, remov
                 <Text {...type.capsuleSub} color={color.muted} numberOfLines={1} iosRenderer="core-text">·</Text>
               </>
             ) : null}
-            <LinkDot link={link} tint={dot} size={6} />
-            <Text {...type.capsuleSub} color={blocked ? color.red : color.muted} numberOfLines={1} iosRenderer="core-text" layout={{ flexShrink: 1 }}>{live && runs ? runs.replace(/medium$/, 'med') : words}</Text>
+            {merged ?? <LinkDot link={link} tint={dot} size={6} />}
+            <Text {...type.capsuleSub} color={blocked ? color.red : color.muted} numberOfLines={1} iosRenderer="core-text" layout={{ flexShrink: 1 }}>{line}</Text>
+            {used && counted && (
+              <>
+                {ring}
+                <Text {...type.capsuleSub} color={level.text} numberOfLines={1} iosRenderer="core-text">{count}</Text>
+              </>
+            )}
           </View>
         </View>
         {onPress && <Icon name="chevron-down" size={14} color={color.dim} />}

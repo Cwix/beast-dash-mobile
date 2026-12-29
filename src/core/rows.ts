@@ -54,9 +54,10 @@ function blockRow(key: string, data: Block): Row {
   return { key, kind: data.kind, hash, data } as Row
 }
 
-function stepRows(prefix: string, turnId: string, steps: Step[]): Row[] {
+function stepRows(prefix: string, turnId: string, steps: Step[], answered?: boolean): Row[] {
   const out: Row[] = []
   let text = ''
+  let dim = false
   let segment = 0
   let other = 0
   let run: ToolStep[] = []
@@ -71,7 +72,8 @@ function stepRows(prefix: string, turnId: string, steps: Step[]): Row[] {
     if (!text.trim()) return
     let at = 0
     const pictures = new Map<string, number>()
-    for (const b of blocksOf(text)) {
+    for (const block of blocksOf(text)) {
+      const b: Block = dim && block.kind !== 'image' && block.kind !== 'divider' ? { ...block, dim } : block
       if (b.kind !== 'image') {
         out.push(blockRow(`${prefix}:t${segment}:${at++}`, b))
         continue
@@ -94,6 +96,9 @@ function stepRows(prefix: string, turnId: string, steps: Step[]): Row[] {
     } else if (step.k === 'text' && !step.failed) {
       if (!step.text.trim()) continue
       flushTools()
+      const muted = !!answered && !step.end
+      if (muted !== dim) flushText()
+      dim = muted
       text = text ? `${text}\n\n${step.text}` : step.text
     } else {
       flushTools()
@@ -118,7 +123,7 @@ function turnRows(turn: Turn, prefix: string): Row[] {
     return [row(turn.id, 'event', { turnId: turn.id, text: turn.status === 'interrupted' ? 'interrupted' : text, out: '', ts, tone })]
   }
   if (turn.role !== 'assistant') return text ? [row(turn.id, 'para', { kind: 'para', runs: [{ text }] })] : []
-  const rows = stepRows(prefix, turn.id, turn.steps ?? [])
+  const rows = stepRows(prefix, turn.id, turn.steps ?? [], turn.answered)
   const took = turn.dur ? `worked ${durationText(turn.dur)}` : turn.stopped != null ? `you stopped it after ${durationText(turn.stopped)}` : null
   if (took) rows.push(row(`${prefix}:end`, 'event', { turnId: turn.id, text: took, out: '', ts, tone: 'plain' }))
   return rows

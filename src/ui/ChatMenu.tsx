@@ -3,6 +3,7 @@ import { BDChrome } from 'app-bdchrome'
 import { RichText } from 'app-bdtext'
 import { ScrollView, ScrollViewContent, Text, View } from 'nitro-ui-renderer'
 import type { Api } from '../core/api'
+import { canCompact, ctxText, NOT_IDLE, sendSlash } from '../core/context'
 import type { Link, Project, Server, Session, Turn } from '../core/contract'
 import { codexChoices, currentChoice, modelName, MODELS, switchModel, type ModelChoice } from '../core/model'
 import { dashboardUrl, killChat, lastAnswer, renameChat } from '../core/newchat'
@@ -39,6 +40,7 @@ export function ChatMenu({ server, session, projects = [], turns, link, savedAt 
   const [reporting, setReporting] = useState<string | null>(null)
   const [picking, setPicking] = useState<'model' | 'effort' | null>(null)
   const [killing, setKilling] = useState(false)
+  const [clearing, setClearing] = useState(false)
   const [codexModels, setCodexModels] = useState<ModelChoice[] | null>(null)
   const [busy, setBusy] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -84,6 +86,9 @@ export function ChatMenu({ server, session, projects = [], turns, link, savedAt 
   }
   const save = () => run(() => renameChat(write, link, session.name, label.current), onClose)
   const kill = () => run(() => killChat(write, link, session.name), onKilled)
+  const slash = (command: '/compact' | '/clear') => run(() => sendSlash(write, link, session.name, command), onClose)
+  const idle = !working && canCompact(session.claude)
+  const ctx = session.claude?.ctx
   const change = (to: { model: string } | { effort: string }) => run(() => switchModel(write, link, session.name, to), () => setPicking(null))
   const pick = (what: 'model' | 'effort') => (mode === 'chat' ? () => setPicking(what) : undefined)
 
@@ -93,6 +98,7 @@ export function ChatMenu({ server, session, projects = [], turns, link, savedAt 
     setRenaming(false)
     setPicking(null)
     setKilling(false)
+    setClearing(false)
   }
 
   return (
@@ -160,6 +166,16 @@ export function ChatMenu({ server, session, projects = [], turns, link, savedAt 
               {error !== null && <Text {...type.sub} color={color.red} layout={{ paddingHorizontal: space.sm }}>{error}</Text>}
               <PillButton title="Cancel" kind="secondary" disabled={busy} onPress={cancel} />
             </View>
+          ) : clearing ? (
+            <View layout={{ gap: space.md }}>
+              <Text {...type.callout} color={color.text} layout={{ paddingHorizontal: space.sm }}>
+                Clear the context? Claude starts again with an empty conversation in this chat. The old one stays in the history on the server.
+              </Text>
+              {!idle && <Text {...type.sub} color={color.dim} layout={{ paddingHorizontal: space.sm }}>{NOT_IDLE}</Text>}
+              {error !== null && <Text {...type.sub} color={color.red} layout={{ paddingHorizontal: space.sm }}>{error}</Text>}
+              <PillButton title="Cancel" kind="secondary" disabled={busy} onPress={cancel} />
+              <PillButton title="Clear context" kind="danger" disabled={!idle} busy={busy && 'Clearing…'} onPress={() => slash('/clear')} />
+            </View>
           ) : killing ? (
             <View layout={{ gap: space.md }}>
               <Text {...type.callout} color={color.text} layout={{ paddingHorizontal: space.sm }}>
@@ -176,6 +192,17 @@ export function ChatMenu({ server, session, projects = [], turns, link, savedAt 
                   <GroupRow label="Model" icon="chip" value={modelName(model) ?? 'Default'} chevron={mode === 'chat'} onPress={pick('model')} />
                   <GroupRow label="Effort" icon="brain" value={effort ?? 'Default'} chevron={mode === 'chat'} onPress={pick('effort')} />
                 </Group>
+              )}
+              {mode === 'chat' && (
+                <View layout={{ gap: 6 }}>
+                  {ctx?.used ? <Text {...type.sub} color={color.dim} layout={{ paddingHorizontal: space.sm }}>{`Context · ${ctxText(ctx)}`}</Text> : null}
+                  <Group>
+                    {codex ? null : <GroupRow label="Compact" icon="refresh" disabled={!idle || busy} onPress={() => slash('/compact')} />}
+                    <GroupRow label="Clear" icon="x" chevron disabled={!idle || busy} onPress={() => setClearing(true)} />
+                  </Group>
+                  {!idle && <Text {...type.sub} color={color.dim} layout={{ paddingHorizontal: space.sm }}>{NOT_IDLE}</Text>}
+                  {error !== null && <Text {...type.sub} color={color.red} layout={{ paddingHorizontal: space.sm }}>{error}</Text>}
+                </View>
               )}
               <Group>
                 {onFind && <GroupRow label="Find in chat" icon="search" onPress={onFind} />}
@@ -201,7 +228,7 @@ export function ChatMenu({ server, session, projects = [], turns, link, savedAt 
               </Group>
             </View>
           )}
-          {!picking && !killing && (
+          {!picking && !killing && !clearing && (
             <View layout={{ marginTop: space.md }}>
               <PillButton title="Close" kind="secondary" onPress={onClose} />
             </View>

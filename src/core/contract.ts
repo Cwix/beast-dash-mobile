@@ -223,23 +223,27 @@ export interface ParaBlock {
   kind: 'para';
   runs: Run[];
   depth?: number;
+  dim?: true;
 }
 
 export interface HeadingBlock {
   kind: 'heading';
   level: number;
   runs: Run[];
+  dim?: true;
 }
 
 export interface ListBlock {
   kind: 'list';
   items: ListItem[];
+  dim?: true;
 }
 
 export interface QuoteBlock {
   kind: 'quote';
   blocks: Block[];
   depth?: number;
+  dim?: true;
 }
 
 export interface CodeBlock {
@@ -247,6 +251,7 @@ export interface CodeBlock {
   lang: string | null;
   text: string;
   depth?: number;
+  dim?: true;
 }
 
 export type Align = 'left' | 'center' | 'right' | null;
@@ -256,6 +261,7 @@ export interface TableBlock {
   align: Align[];
   head: Run[][];
   rows: Run[][][];
+  dim?: true;
 }
 
 export interface ImageBlock {
@@ -692,6 +698,7 @@ export interface Turn {
   status?: string | null;
   out?: string;
   newConversation?: boolean;
+  answered?: boolean;
 }
 
 export type Step = TextStep | ToolStep;
@@ -700,6 +707,7 @@ export interface TextStep {
   k: 'text';
   text: string;
   failed?: boolean;
+  end?: true;
 }
 
 export interface ToolStep {

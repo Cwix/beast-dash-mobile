@@ -399,6 +399,7 @@ export function ChatScreen({ name, ports, server, connection, plans, chat, api, 
             title={title}
             project={projects.find((one) => one.id === session?.project)}
             runs={runsOn(session)}
+            ctx={session?.claude?.ctx}
             link={state.link}
             savedAt={state.savedAt}
             removed={removed}
