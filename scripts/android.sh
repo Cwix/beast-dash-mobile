@@ -7,33 +7,12 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
 export PATH="$HOME/.bun/bin:$ANDROID_HOME/platform-tools:$PATH"
 APP_ID=com.milanblaz.beastdash
+SERIAL=
 AVD=medium_phone
 BUILD_TOOLS="$ANDROID_HOME/build-tools/36.0.0"
 READELF="$ANDROID_HOME/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
 cd "$ROOT"
-
-running() {
-  for serial in $(adb devices | awk '$1 ~ /^emulator-/ && $2 == "device" { print $1 }'); do
-    if [ "$(adb -s "$serial" emu avd name | head -1 | tr -d '\r')" = "$AVD" ]; then
-      echo "$serial"
-      return
-    fi
-  done
-}
-
-device() {
-  SERIAL="$(running)"
-  if [ -z "$SERIAL" ]; then
-    "$HOME/bin/emu" "$AVD" >&2
-    for _ in $(seq 1 120); do
-      SERIAL="$(running)"
-      [ -z "$SERIAL" ] || break
-      sleep 2
-    done
-  fi
-  [ -n "$SERIAL" ] || { echo "The emulator $AVD did not start" >&2; exit 1; }
-  timeout 300 adb -s "$SERIAL" shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done'
-}
+. "$ROOT/scripts/common.sh"
 
 check_pages() {
   local apk="$1" libs abis lib align
@@ -78,12 +57,7 @@ case "${1:-}" in
   shot)
     [ -n "${2:-}" ] || { echo "Usage: scripts/android.sh shot <name>" >&2; exit 1; }
     device
-    OUT="$HOME/Downloads/$2-$(date +%F).png"
-    N=2
-    while [ -e "$OUT" ]; do
-      OUT="$HOME/Downloads/$2-$(date +%F)-$N.png"
-      N=$((N + 1))
-    done
+    OUT="$(free_name "$2" png)"
     adb -s "$SERIAL" exec-out screencap -p > "$OUT"
     echo "$OUT"
     ;;

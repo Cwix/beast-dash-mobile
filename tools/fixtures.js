@@ -5,7 +5,7 @@ import http from 'node:http';
 import path from 'node:path';
 import zlib from 'node:zlib';
 
-const START = Date.now(), OPEN = process.argv.includes('--open');
+const START = Date.now();
 const FIXTURES = path.join(import.meta.dirname, '..', 'fixtures');
 const PUBLIC = path.join(import.meta.dirname, '..', '..', 'beast-dashboard', 'public');
 const UNIT = { s: 1e3, m: 60e3, h: 3600e3, d: 86400e3 };
@@ -701,7 +701,7 @@ const SWITCHES = {
 };
 
 function allowed({ headers, method }, pathname) {
-  if (OPEN || pathname === '/api/pair' || (pathname === '/api/version' && method === 'GET')) return true;
+  if (pathname === '/api/pair' || (pathname === '/api/version' && method === 'GET')) return true;
   const [, token] = (headers.authorization ? /^Bearer ([A-Za-z0-9_-]{43})$/ : /(?:^|; )bd_device=([A-Za-z0-9_-]{43})(?:;|$)/).exec(headers.authorization || headers.cookie || '') || [];
   return tokens.has(token);
 }
@@ -728,7 +728,7 @@ function handle(req, res) {
 
 function read(req, res, url) {
   const { pathname, searchParams: q } = url;
-  if (pathname === '/api/pair') return json(res, 200, { mode: OPEN ? 'off' : 'on', paired: !OPEN && allowed(req) });
+  if (pathname === '/api/pair') return json(res, 200, { mode: 'on', paired: allowed(req) });
   if (pathname === '/api/events') return events(req, res);
   if (pathname.startsWith('/api/hl-live/')) return liveStream(req, res, decodeURIComponent(pathname.slice(13)));
   if (pathname.startsWith('/api/icon/')) return sendIcon(res, decodeURIComponent(pathname.slice(10)));
@@ -737,24 +737,10 @@ function read(req, res, url) {
   json(res, ...get(url));
 }
 
-function print(address) {
-  const url = new URL(address, 'http://localhost');
-  if (url.pathname === '/api/events') return { ...base, seq };
-  if (url.pathname.startsWith('/api/hl-live/')) {
-    const name = decodeURIComponent(url.pathname.slice(13)), [req] = live[name].pending;
-    return [live[name], ...answerEvents(), ...(req ? [{ ev: 'pending', req }, { ev: 'resolved', rid: req.rid }] : []), resultEvent(6000), { ev: 'state', state: 'idle', since: START }, { ev: 'inbox', inbox: [{ id: 'm-1', text: 'Go on.', at: START }] }, { ev: 'gone' }];
-  }
-  return get(url)[1];
-}
-
-if (process.argv[2] === '--print') {
-  process.stdout.write(JSON.stringify(print(process.argv[3])));
-} else {
-  const port = +(process.argv.slice(2).find(x => !x.startsWith('--')) ?? 8799);
-  const server = http.createServer(handle);
-  server.listen(port, '127.0.0.1', () => console.log(`http://127.0.0.1:${server.address().port}`));
-  setInterval(tick, 2000);
-  setInterval(() => { sample(Date.now()); for (const stream of watchers) write(stream, 'stats', lastStats); }, STATS_MS);
-  setInterval(() => { for (const stream of watchers) write(stream, 'ping', 1); }, 20000);
-  setInterval(() => { for (const stream of listeners) write(stream, 'ping', 1); }, 15000);
-}
+const port = +(process.argv.slice(2).find(x => !x.startsWith('--')) ?? 8799);
+const server = http.createServer(handle);
+server.listen(port, '127.0.0.1', () => console.log(`http://127.0.0.1:${server.address().port}`));
+setInterval(tick, 2000);
+setInterval(() => { sample(Date.now()); for (const stream of watchers) write(stream, 'stats', lastStats); }, STATS_MS);
+setInterval(() => { for (const stream of watchers) write(stream, 'ping', 1); }, 20000);
+setInterval(() => { for (const stream of listeners) write(stream, 'ping', 1); }, 15000);

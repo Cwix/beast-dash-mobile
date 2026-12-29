@@ -11,6 +11,7 @@ SIMULATOR_TYPE="${SIMULATOR_TYPE:-com.apple.CoreSimulator.SimDeviceType.iPhone-1
 PORT="${PORT:-8799}"
 FIXTURES="http://127.0.0.1:$PORT"
 [ "$PORT" != 8787 ] || { echo "8787 is the live dashboard" >&2; exit 1; }
+. "$ROOT/scripts/common.sh"
 
 usage() {
   cat >&2 <<'EOF'
@@ -33,15 +34,11 @@ shift
 
 case "$cmd" in
   fx)
-    curl -sf "$FIXTURES/_${1:?switch, for example drop or slow?ms=3000}"
-    echo
+    fx "$@"
     exit 0
     ;;
   laptop)
-    token="$(curl -sf -H 'content-type: application/json' -d '{"code":"BEAST234","label":"laptop","kind":"tool"}' "$FIXTURES/api/pair" | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')"
-    curl -sf -H "authorization: Bearer $token" -H 'content-type: application/json' \
-      -d "{\"session\":\"claude-atlas-api\",\"rid\":\"req-permission-1\",\"decision\":\"${1:?allow or deny}\"}" "$FIXTURES/api/hl-answer"
-    echo
+    laptop "$@"
     exit 0
     ;;
 esac
@@ -64,15 +61,6 @@ simulator() {
   UDID="$(simctl list devices available | sed -n "s/^ *$SIMULATOR (\([0-9A-F-]*\)).*/\1/p" | head -1)"
   [ -n "$UDID" ] || UDID="$(simctl create "$SIMULATOR" "$SIMULATOR_TYPE")"
   simctl bootstatus "$UDID" -b >&2
-}
-
-free_name() {
-  local out="$HOME/Downloads/$1-$(date +%F).$2" n=2
-  while [ -e "$out" ]; do
-    out="$HOME/Downloads/$1-$(date +%F)-$n.$2"
-    n=$((n + 1))
-  done
-  echo "$out"
 }
 
 upload() {

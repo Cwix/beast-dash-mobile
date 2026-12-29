@@ -13,6 +13,7 @@ case "${1:-}" in
     ;;
 esac
 
+. "$ROOT/scripts/common.sh"
 [ -f "$ROOT/scripts/local.conf" ] || { echo "scripts/local.conf with MAC=user@host is missing" >&2; exit 1; }
 . "$ROOT/scripts/local.conf"
 [ -n "${MAC:-}" ] || { echo "MAC is not set in scripts/local.conf" >&2; exit 1; }
@@ -122,12 +123,7 @@ case "$1" in
     ;;
   shot)
     simulator
-    OUT="$HOME/Downloads/$2-$(date +%F).png"
-    N=2
-    while [ -e "$OUT" ]; do
-      OUT="$HOME/Downloads/$2-$(date +%F)-$N.png"
-      N=$((N + 1))
-    done
+    OUT="$(free_name "$2" png)"
     remote "xcrun simctl io $UDID screenshot /tmp/$DIR-shot.png"
     scp -q "$MAC:/tmp/$DIR-shot.png" "$OUT"
     echo "$OUT"
