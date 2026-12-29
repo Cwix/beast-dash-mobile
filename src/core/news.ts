@@ -8,6 +8,13 @@ export interface Release {
 
 export const RELEASES: [Release, ...Release[]] = [
   {
+    build: 26122906,
+    date: '29 December 2026',
+    items: [
+      { title: 'A smooth context ring', text: 'The ring at the top of a chat, which shows how full its context is, is now one clean line instead of a circle of dots.' },
+    ],
+  },
+  {
     build: 26122905,
     date: '29 December 2026',
     items: [
