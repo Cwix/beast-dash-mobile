@@ -154,8 +154,8 @@ async function walk(api: Api, write: Write, idle: string) {
   for (const { id, kind } of state.secrets ?? []) await write(`secret/${id}/${kind === 'secret' ? 'answer' : 'decline'}`, kind === 'secret' ? { value: 'demo' } : {});
   await write('secret/none/answer', { value: 'demo' });
   await write('secret/none/decline', {});
-  good(await api.send(idle, 'Go on'));
-  await api.schedule(idle, ['Later']);
+  good(await api.send(idle, 'Go on', 'one'));
+  await api.schedule(idle, ['Later'], 'two');
   for (const { id } of good(await api.state()).claude!.schedule!) await api.scheduleRemove(id);
   await api.schedule(idle, ['Later']);
   for (const { id } of good(await api.state()).claude!.schedule!) await api.scheduleNow(id);
@@ -193,8 +193,8 @@ describe('the routes', () => {
       transcript: () => api.transcript('a', { n: 1, ver: 'b' }),
       past: () => api.past('a', { sid: 'b', before: 'c', ts: 1, n: 1 }),
       tool: () => Promise.all([api.tool('a', { session: 'b' }), api.tool('a', { file: 'b' })]),
-      send: () => api.send('a', 'b'),
-      schedule: () => api.schedule('a', ['b']),
+      send: () => api.send('a', 'b', 'c'),
+      schedule: () => api.schedule('a', ['b'], 'c'),
       scheduleNow: () => api.scheduleNow('a'),
       scheduleRemove: () => api.scheduleRemove('a'),
       stop: () => api.stop('a'),

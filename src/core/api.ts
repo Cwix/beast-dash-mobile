@@ -47,8 +47,8 @@ export interface Api {
   transcript(session: string, options?: { n?: number; ver?: string | null }): Promise<Reply<TranscriptPage>>;
   past(session: string, from: { sid: string; before: string; ts?: number | null; n?: number }): Promise<Reply<PastPage>>;
   tool(id: string, from: { session: string } | { file: string }): Promise<Reply<ToolDetail>>;
-  send(session: string, text: string): Promise<Reply<WriteReply>>;
-  schedule(session: string, prompts: string[]): Promise<Reply<WriteReply>>;
+  send(session: string, text: string, msgId?: string): Promise<Reply<WriteReply>>;
+  schedule(session: string, prompts: string[], msgId?: string): Promise<Reply<WriteReply>>;
   scheduleNow(id: string): Promise<Reply<WriteReply>>;
   scheduleRemove(id: string): Promise<Reply<WriteReply>>;
   stop(session: string): Promise<Reply<WriteReply>>;
@@ -138,8 +138,8 @@ export function createApi(ports: Pick<Ports, 'http' | 'after'>, server: Pick<Ser
     transcript: (session, { n, ver } = {}) => get(`transcript/${encodeURIComponent(session)}`, { n, v: ver }),
     past: (session, { sid, before, ts, n }) => get(`transcript-past/${encodeURIComponent(session)}`, { sid, before, ts, n }),
     tool: (id, from) => get('transcript-tool', { ...from, id }),
-    send: (session, text) => post('send', { session, text }),
-    schedule: (session, prompts) => post('schedule', { session, prompts, whenFree: true }),
+    send: (session, text, msgId) => post('send', { session, text, msgId }),
+    schedule: (session, prompts, msgId) => post('schedule', { session, prompts, whenFree: true, msgId }),
     scheduleNow: id => post('schedule-now', { id }),
     scheduleRemove: id => post('schedule-remove', { id }),
     stop: session => post('key', { session, key: 'esc' }),
