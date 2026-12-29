@@ -36,6 +36,7 @@ const deviceWith = (saved: Server | null): Device => {
       pickPhotos: async () => [],
       takePhoto: async () => [],
       pickFiles: async () => [],
+      keepCopied: async () => Promise.reject(new Error('Nothing copied')),
       upload: async () => ({ status: 200, body: '{}' }),
       cancelUpload: () => {},
       discard: () => {},

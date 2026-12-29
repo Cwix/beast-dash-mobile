@@ -1,5 +1,6 @@
 import { Android, iOS, type HybridObject } from 'nitro-core'
 import type { View } from 'nitro-ui-renderer/hybrids'
+import type { CopiedFile } from './CopiedFile'
 import type { HapticKind } from './HapticKind'
 
 export * from '#nitro/BDChrome'
@@ -15,4 +16,6 @@ export declare class BDChrome extends HybridObject {
   static caretToEnd(): void
   static finishComposing(input: View): void
   static setMasked(input: View, masked: boolean): void
+  static copiedFiles(): Promise<CopiedFile[]>
+  static acceptPaste(input: View, onFiles: (files: CopiedFile[]) => void): void
 }

@@ -25,7 +25,7 @@ mock.module('app-bdchrome', () => ({
   Accessible: 'Accessible', Spinner: 'Spinner',
   BDChrome: { osVersion: () => 26, fontScale: () => 1, reduceMotion: () => false, reduceTransparency: () => false, haptic, setMasked },
 }))
-mock.module('nitro-ui-renderer/hybrids', () => ({ ImageLoader: class {} }))
+mock.module('nitro-ui-renderer/hybrids', () => ({ ImageFactory: {}, ImageLoader: class {} }))
 mock.module('nitro-ui-renderer', () => ({
   AnimationCurve: {}, GestureRecognizerState: {}, Keyboard: {}, ListDataSource: class {},
   Image: 'Image', List: 'List', ScrollView: 'ScrollView', ScrollViewContent: 'ScrollViewContent', Text: 'Text', TextInput: 'TextInput', View: 'View',

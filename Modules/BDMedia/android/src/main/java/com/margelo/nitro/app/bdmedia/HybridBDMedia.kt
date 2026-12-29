@@ -2,6 +2,7 @@ package com.margelo.nitro.app.bdmedia
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.net.Uri
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
@@ -44,6 +45,15 @@ class HybridBDMedia : HybridBDMediaSpec() {
 
   override fun pickFiles(): Promise<Array<PickedFile>> = Promise.async {
     MediaFiles.keepAll(ActivityResults.launch(ActivityResultContracts.OpenMultipleDocuments(), arrayOf("*/*")))
+  }
+
+  override fun keepCopied(uri: String, name: String): Promise<PickedFile> = Promise.async {
+    val copied = MediaFiles.file(uri)
+    try {
+      MediaFiles.keep(Uri.fromFile(copied), name)
+    } finally {
+      copied.parentFile?.deleteRecursively()
+    }
   }
 
   override fun scanCode(): Promise<String?> = Promise.async { CodeScanner.scan() }
