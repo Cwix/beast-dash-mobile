@@ -8,6 +8,15 @@ export interface Release {
 
 export const RELEASES: [Release, ...Release[]] = [
   {
+    build: 26122908,
+    date: '29 December 2026',
+    items: [
+      { title: 'Paste pictures and files', text: 'Paste into a chat from the menu of the message box, or with the button behind the clip. Attached pictures show a small preview.' },
+      { title: 'Dictation', text: 'A short sound tells you when the microphone is ready, and recording stops by itself when you stop talking. Settings can also turn on sending the message right after dictation.' },
+      { title: 'Scroll to bottom', text: 'The button now works while the chat is still scrolling.' },
+    ],
+  },
+  {
     build: 26122907,
     date: '29 December 2026',
     items: [
