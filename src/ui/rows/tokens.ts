@@ -11,7 +11,6 @@ export const color = {
   surface: '#17191e',
   surface2: '#1c1d24',
   surface3: '#24262e',
-  card: '#1c1d24',
   code: '#0e0f12',
   panel: 'rgba(255,255,255,0.06)',
   panel2: 'rgba(255,255,255,0.1)',
@@ -54,7 +53,6 @@ export const color = {
   diffRemoved: '#2a1416',
   diffAdded: '#12261a',
   glow: '#131c33',
-  scrim: 'rgba(6,6,7,0.5)',
   ripple: 'rgba(255,255,255,0.12)',
   rippleOnPrimary: 'rgba(12,13,18,0.16)',
   stIdle: '#858993',
@@ -82,9 +80,7 @@ export const stateColor = {
   stopped: color.stStop,
 }
 
-export const size = { xxs: 10.5, xs: 11.5, sm: 12.5, md: 13.5, lg: 16, xl: 18 }
-
-export const radius = { sm: 7, md: 10, lg: 14, pill: 999, tag: 6, field: 12, input: 16, bubble: 18, card: 20, composer: android ? 28 : 26, sheet: 28 }
+export const radius = { md: 10, lg: 14, pill: 999, tag: 6, field: 12, input: 16, bubble: 18, card: 20, composer: android ? 28 : 26, sheet: 28 }
 
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 }
 
@@ -112,7 +108,7 @@ export const type = {
   monoXs: text(11, 14),
 }
 
-export const motion = { pressFill: 0.08, pressScale: 0.96, appear: 0.2, appearScale: 0.9, tray: 0.25, spring: 0.35, damping: 0.8 }
+export const motion = { pressFill: 0.08, pressScale: 0.96, appear: 0.2, appearScale: 0.9, spring: 0.35, damping: 0.8 }
 
 export const textScale = (): number => (android ? BDChrome.fontScale() : 1)
 

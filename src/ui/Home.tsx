@@ -106,7 +106,7 @@ export function Home({ connection, plans, kv, news, server, onOpen, onNewChat, o
           {content[one.key]()}
         </View>
       ))}
-      <TopItems screen="other">
+      <TopItems>
         {onLeaveDemo ? <DemoMark short={large} onLeave={onLeaveDemo} /> : <LiveCapsule link={link} savedAt={savedAt} mark />}
         <View layout={{ flex: 1 }} />
         <NextCapsule

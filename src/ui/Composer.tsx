@@ -9,8 +9,7 @@ import type { Plans } from '../core/plans'
 import { AttachButton, AttachmentStrip, type Pickers } from './Attachments'
 import { canSend, ComposerHeight } from './chatChrome'
 import { DictationBar, MicButton, useListening, VoicePanel } from './Dictation'
-import type { IconName } from './icons'
-import { Appear, Float, Icon, PillButton } from './kit'
+import { Appear, Float, Icon, PillButton, RoundButton } from './kit'
 import { Press } from './rows/parts'
 import { weight } from './rows/tokens'
 import { color, INPUT_MAX_HEIGHT, radius, space, TOUCH, type } from './theme'
@@ -41,18 +40,6 @@ export function Chip({ words, tall, busy, alert, asks }: { words: string; tall?:
       {asks && <Icon name="alert" size={14} color={color.amber} />}
       <Text {...(tall ? type.sub : type.caption)} fontWeight={weight('semibold')} color={alert ? color.red : asks ? color.text : color.muted} layout={{ flexShrink: 1 }}>{words}</Text>
     </View>
-  )
-}
-
-export function Round({ icon, label, tint, fill, ring, disabled, onTap, onHold }: { icon: IconName; label: string; tint: string; fill: string; ring?: string; disabled?: boolean; onTap: () => void; onHold?: () => void }) {
-  return (
-    <Accessible label={label} role="button" disabled={disabled} ripple={color.ripple} style={{ cornerRadius: TOUCH / 2 }}>
-      <Press onTap={onTap} onHold={onHold} layout={{ width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center' }}>
-        <View style={{ background: fill, borderColor: ring, cornerRadius: radius.pill }} layout={{ width: 36, height: 36, borderWidth: ring ? 1 : 0, alignItems: 'center', justifyContent: 'center' }}>
-          <Icon name={icon} size={18} color={tint} />
-        </View>
-      </Press>
-    </Accessible>
   )
 }
 
@@ -198,7 +185,7 @@ export function Composer({ session, chat, outbox, attachments, dictation, media,
                   </View>
                 </Press>
               </Accessible>
-              <Round icon="x" label="Remove the answers" tint={color.muted} fill="transparent" onTap={() => setDiscarding(true)} />
+              <RoundButton icon="x" label="Remove the answers" tint={color.muted} fill="transparent" onPress={() => setDiscarding(true)} />
             </View>
           )}
           <AttachmentStrip attachments={attachments} />
@@ -218,7 +205,7 @@ export function Composer({ session, chat, outbox, attachments, dictation, media,
               layout={{ flex: 1, height: undefined, minHeight: TOUCH, maxHeight: INPUT_MAX_HEIGHT, paddingHorizontal: demo ? space.md : 6, paddingVertical: (TOUCH - FIELD_LINE) / 2 }}
             />
             {!demo && <MicButton dictation={dictation} />}
-            {working && <Appear><Round icon="stop" label="Stop" tint={color.red} fill={color.redSoft} ring={color.redRing} onTap={stop} /></Appear>}
+            {working && <Appear><RoundButton icon="stop" label="Stop" tint={color.red} fill={color.redSoft} ring={color.redRing} onPress={stop} /></Appear>}
             {waiting ? (
               <Accessible label="Cancel" role="button" ripple={color.ripple} style={{ cornerRadius: TOUCH / 2 }}>
                 <Press onTap={attachments.cancelSend} layout={{ height: TOUCH, paddingHorizontal: space.md, alignItems: 'center', justifyContent: 'center' }}>
@@ -226,13 +213,13 @@ export function Composer({ session, chat, outbox, attachments, dictation, media,
                 </Press>
               </Accessible>
             ) : (
-              <Round
+              <RoundButton
                 icon="arrow-up"
                 label="Send"
                 tint={ready ? color.onPrimary : color.off}
                 fill={ready ? color.primary : color.panel}
                 disabled={!ready}
-                onTap={() => send('now')}
+                onPress={() => send('now')}
                 onHold={() => send('queue')}
               />
             )}

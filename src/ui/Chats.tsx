@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Accessible, Spinner } from 'app-bdchrome'
 import { RichText } from 'app-bdtext'
 import { List, ListDataSource, TapGestureRecognizer, Text, useSafeAreaInsets, View, type ListItem, type ListRenderers } from 'nitro-ui-renderer'
@@ -7,7 +7,8 @@ import type { ClaudeInfo, Connection, Link, PendingRequest, Project, Server, Ses
 import { DEMO_SERVER } from '../core/demo'
 import { dashboardUrl } from '../core/newchat'
 import { iconOf } from '../core/icons'
-import { Avatar, Banner, SectionLabel, Tag, TITLE_INSET, useRowFill } from './kit'
+import { isBlocked, linkWords } from './chatChrome'
+import { Avatar, Banner, SectionLabel, Tag, TITLE_INSET, useNow, useRowFill } from './kit'
 import { listOrder, needsYou, stateOf } from './next'
 import { openLink } from './rows/actions'
 import { techGlyph, textScale, weight } from './rows/tokens'
@@ -38,16 +39,6 @@ export function chatName(session: Session, projects: Project[]): { title: string
     : claude?.title
   const own = claude?.label || title
   return own ? { title: own, where: project } : { title: project, where: '' }
-}
-
-const linkWords: Record<Link, string> = {
-  connecting: 'Connecting…',
-  live: 'Live',
-  stale: 'Connecting… showing saved data',
-  offline: 'Offline',
-  unpaired: 'Not paired',
-  'app-too-old': 'Update the app',
-  'server-too-old': 'Update the server',
 }
 
 export type ChatData = {
@@ -151,8 +142,7 @@ export function chatItems({ sessions, projects, loaded, link, savedAt, now, open
 }
 
 export function bannerOf(link: Link, retry: () => void, browser?: () => void): { words: string; retry: () => void; browser?: () => void } | null {
-  const blocked = link === 'unpaired' || link === 'app-too-old' || link === 'server-too-old'
-  return blocked ? { words: linkWords[link], retry, browser: link === 'unpaired' ? undefined : browser } : null
+  return isBlocked(link) ? { words: linkWords[link], retry, browser: link === 'unpaired' ? undefined : browser } : null
 }
 
 export function sameItem(before: { data: object }, after: { data: object }): boolean {
@@ -258,12 +248,7 @@ export function Chats({ connection, server, onOpen }: { connection: Connection; 
   const link = useSyncExternalStore(connection.subscribe, connection.link)
   const savedAt = useSyncExternalStore(connection.subscribe, connection.savedAt)
   const [source] = useState(createSource)
-  const [now, setNow] = useState(Date.now)
-
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 5000)
-    return () => clearInterval(timer)
-  }, [])
+  const now = useNow(5000)
 
   useLayoutEffect(() => {
     source.replaceData(

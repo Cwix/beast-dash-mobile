@@ -185,7 +185,7 @@ export function Plan({ id, connection, plans, actions, onBack, onQuestions }: { 
           )}
         </ScrollViewContent>
       </ScrollView>
-      <TopItems screen="other">
+      <TopItems>
         <IconButton icon="back" label="Back" onPress={onBack} />
       </TopItems>
     </View>

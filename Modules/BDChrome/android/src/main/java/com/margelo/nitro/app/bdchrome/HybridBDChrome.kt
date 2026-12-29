@@ -36,8 +36,6 @@ class HybridBDChrome : HybridBDChromeSpec() {
 
     override fun fontScale(): Double = AndroidHost.context.resources.configuration.fontScale.toDouble()
 
-    override fun setSwipeBack(enabled: Boolean) {}
-
     override fun caretToEnd() {
       val activity = (AndroidHost.context as ContextWrapper).baseContext as? Activity ?: return
       val editor = activity.currentFocus as? EditText ?: return

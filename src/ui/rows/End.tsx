@@ -1,26 +1,16 @@
-import { useContext, useEffect, useState, useSyncExternalStore } from 'react'
+import { useContext, useState, useSyncExternalStore } from 'react'
 import { Accessible, Spinner } from 'app-bdchrome'
 import { RichText } from 'app-bdtext'
 import { useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import type { BackgroundWork, EndRow } from '../../core/contract'
 import { backgroundText, durationText } from '../../core/rows'
 import { ComposerHeight } from '../chatChrome'
-import { Icon } from '../kit'
+import { Icon, useNow } from '../kit'
 import { Press } from './parts'
 import { color, radius, space, type } from './tokens'
 
-function useNow(since: number | null): number {
-  const [now, setNow] = useState(Date.now)
-  useEffect(() => {
-    setNow(Date.now())
-    const timer = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(timer)
-  }, [since])
-  return now
-}
-
 function Working({ since }: { since: number | null }) {
-  const now = useNow(since)
+  const now = useNow(1000, true, since)
   return (
     <View layout={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: 10 }}>
       <Spinner color={color.cyan} size={14} lineWidth={2} animating />
@@ -29,14 +19,13 @@ function Working({ since }: { since: number | null }) {
         size={type.mono.fontSize}
         lineHeight={type.mono.lineHeight}
         color={color.cyan}
-        selectable={false}
       />
     </View>
   )
 }
 
 function Background({ work }: { work: BackgroundWork }) {
-  const now = useNow(work.since)
+  const now = useNow(1000, true, work.since)
   const [open, setOpen] = useState(false)
   const words = backgroundText(work)
   const expands = work.items.length > 0
@@ -51,7 +40,7 @@ function Background({ work }: { work: BackgroundWork }) {
           <View layout={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
             <Spinner color={color.muted} size={14} lineWidth={2} animating />
             <View layout={{ flexShrink: 1 }}>
-              <RichText runs={[{ text: words }]} size={type.sub.fontSize} lineHeight={type.sub.lineHeight} color={color.text} selectable={false} />
+              <RichText runs={[{ text: words }]} size={type.sub.fontSize} lineHeight={type.sub.lineHeight} color={color.text} />
             </View>
             {work.since !== null && (
               <RichText
@@ -59,13 +48,12 @@ function Background({ work }: { work: BackgroundWork }) {
                 size={type.mono.fontSize}
                 lineHeight={type.mono.lineHeight}
                 color={color.dim}
-                selectable={false}
               />
             )}
             {expands && <Icon name={open ? 'chevron-down' : 'chevron-right'} size={14} color={color.dim} />}
           </View>
           {open && work.items.map((item, i) => (
-            <RichText key={i} runs={[{ text: item }]} size={type.sub.fontSize} lineHeight={type.sub.lineHeight} color={color.muted} selectable={false} />
+            <RichText key={i} runs={[{ text: item }]} size={type.sub.fontSize} lineHeight={type.sub.lineHeight} color={color.muted} />
           ))}
         </Press>
       </Accessible>

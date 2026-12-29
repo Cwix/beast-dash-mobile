@@ -7,7 +7,6 @@ final class RichTextView: UITextView, UITextViewDelegate {
   static let written = NSAttributedString.Key("bdWrittenLink")
 
   var onLink: (any Callback<(String), Void>)?
-  var selectsText = false
 
   init() {
     let storage = NSTextStorage()
@@ -41,7 +40,7 @@ final class RichTextView: UITextView, UITextViewDelegate {
 
   override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
     guard super.point(inside: point, with: event) else { return false }
-    return selectsText || link(at: point) != nil
+    return link(at: point) != nil
   }
 
   private func link(at point: CGPoint) -> Any? {

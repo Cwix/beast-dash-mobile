@@ -39,7 +39,7 @@ export function copy(actions: Pick<RowActions, 'copy'>, text: string) {
 export function Machine({ text, suffix = '', font = type.monoSm, tint = color.dim, part }: { text: string; suffix?: string; font?: { fontSize: number; lineHeight: number }; tint?: string; part?: number }) {
   const marked = useMarks([{ text, code: true }], part)
   const runs = suffix ? [...marked, { text: suffix, code: true }] : marked
-  return <RichText runs={runs} size={font.fontSize} lineHeight={font.lineHeight} color={tint} selectable={false} isUserInteractionEnabled={false} />
+  return <RichText runs={runs} size={font.fontSize} lineHeight={font.lineHeight} color={tint} isUserInteractionEnabled={false} />
 }
 
 export function RowButton({ title, icon, tint = color.muted, onTap }: { title: string; icon?: IconName; tint?: string; onTap: () => void }) {

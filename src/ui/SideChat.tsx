@@ -17,7 +17,7 @@ import { chromeOf, ComposerHeight, createHeight, windowBottom } from './chatChro
 import { markSeen, Middle, ToEnd, useOpened, useRowRenderers, useRows } from './ChatScreen'
 import { Chip, Composer } from './Composer'
 import type { IconName } from './icons'
-import { Appear, BottomFade, Icon, IconButton, LinkState, PillButton } from './kit'
+import { Appear, BottomFade, Icon, IconButton, LinkState, PillButton, useCopied } from './kit'
 import type { RowActions } from './rows/actions'
 import { Press } from './rows/parts'
 import { Bubble } from './rows/Turns'
@@ -78,12 +78,7 @@ function Quiet({ icon, title, onPress }: { icon: IconName; title: string; onPres
 }
 
 function AnswerActions({ text, onPut, copy }: { text: string; onPut: (text: string) => void; copy: (text: string) => void }) {
-  const [copied, setCopied] = useState(false)
-  useEffect(() => {
-    if (!copied) return
-    const timer = setTimeout(() => setCopied(false), 1500)
-    return () => clearTimeout(timer)
-  }, [copied])
+  const [copied, setCopied] = useCopied()
   return (
     <View layout={{ flexDirection: 'row', gap: space.sm, paddingHorizontal: space.sm }}>
       <Quiet icon="arrow-up" title="Put into chat" onPress={() => onPut(text)} />

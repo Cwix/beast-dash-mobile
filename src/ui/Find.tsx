@@ -3,8 +3,7 @@ import { Accessible } from 'app-bdchrome'
 import { Text, useViewSize, View, type TextInputRef } from 'nitro-ui-renderer'
 import type { OlderState, Row } from '../core/contract'
 import { counterOf, FIND_TURNS, search, stepFind, type Find } from '../core/find'
-import { Round } from './Composer'
-import { Field } from './kit'
+import { Field, RoundButton } from './kit'
 import type { Finding } from './rows/found'
 import { Press } from './rows/parts'
 import { weight } from './rows/tokens'
@@ -89,7 +88,7 @@ export function FindBar({ find, onClose }: { find: ReturnType<typeof useFind>; o
         <View layout={{ flex: 1 }}>
           <Field ref={input} variant="search" icon="search" placeholder="Find in chat" onTextChanged={find.setQuery} />
         </View>
-        <Round icon="x" label="Close find" tint={color.muted} fill="transparent" onTap={onClose} />
+        <RoundButton icon="x" label="Close find" tint={color.muted} fill="transparent" onPress={onClose} />
       </View>
       <View layout={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingLeft: space.md }}>
         <Text {...type.sub} color={color.dim} numberOfLines={1} iosRenderer="core-text" layout={{ flex: 1 }}>{find.counter}</Text>
@@ -100,8 +99,8 @@ export function FindBar({ find, onClose }: { find: ReturnType<typeof useFind>; o
             </View>
           </Press>
         </Accessible>
-        <Round icon="arrow-up" label="Previous match" tint={find.empty ? color.off : color.text} fill="transparent" disabled={find.empty} onTap={() => find.step(-1)} />
-        <Round icon="arrow-down" label="Next match" tint={find.empty ? color.off : color.text} fill="transparent" disabled={find.empty} onTap={() => find.step(1)} />
+        <RoundButton icon="arrow-up" label="Previous match" tint={find.empty ? color.off : color.text} fill="transparent" disabled={find.empty} onPress={() => find.step(-1)} />
+        <RoundButton icon="arrow-down" label="Next match" tint={find.empty ? color.off : color.text} fill="transparent" disabled={find.empty} onPress={() => find.step(1)} />
       </View>
     </View>
   )

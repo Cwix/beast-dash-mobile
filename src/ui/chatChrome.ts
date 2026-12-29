@@ -21,12 +21,8 @@ export function createHeight() {
   }
 }
 
-const main = createHeight()
-
-export const composerHeight = main.get
-export const onComposerHeight = main.subscribe
-export const setComposerHeight = main.set
-export const ComposerHeight = createContext(main)
+export const mainHeight = createHeight()
+export const ComposerHeight = createContext(mainHeight)
 
 let below = 0
 export const windowBottom = (): number => below
@@ -34,11 +30,17 @@ export function setWindowBottom(height: number): void {
   below = height
 }
 
-const blocked: Partial<Record<Link, string>> = {
+export const linkWords: Record<Link, string> = {
+  connecting: 'Connecting…',
+  live: 'Live',
+  stale: 'Connecting… showing saved data',
+  offline: 'Offline',
   unpaired: 'Not paired',
   'app-too-old': 'Update the app',
   'server-too-old': 'Update the server',
 }
+
+export const isBlocked = (link: Link) => link === 'unpaired' || link === 'app-too-old' || link === 'server-too-old'
 
 export interface Chrome {
   banner: string | null
@@ -56,7 +58,7 @@ export function chromeOf({ state, removed = false, rows, following, demo, waitin
   demo: boolean
   waiting: number
 }): Chrome {
-  const banner = blocked[state.link] ?? null
+  const banner = isBlocked(state.link) ? linkWords[state.link] : null
   const bare = rows <= 1
   const failed = state.error !== null
   const middle = removed || !bare || (state.loaded && state.working) ? null : state.loaded ? 'empty' : banner !== null ? null : failed ? 'error' : 'loading'

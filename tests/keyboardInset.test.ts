@@ -10,13 +10,9 @@ mock.module('nitro-ui-renderer', () => ({
 
 const { KeyboardInset } = await import('../src/ui/KeyboardInset')
 
-const layoutOf = (props: { keyboard?: boolean; edge?: boolean }) => KeyboardInset({ children: null, ...props }).props.layout
+const layoutOf = (props: { keyboard?: boolean }) => KeyboardInset({ children: null, ...props }).props.layout
 
-test('keeps the content inside the safe area and above the keyboard', () => {
-  expect(layoutOf({})).toEqual({ flex: 1, paddingTop: 20, paddingLeft: 50, paddingRight: 40, paddingBottom: 310 })
-})
-
-test('edge leaves the top and the sides to the screen and keeps the bottom', () => {
-  expect(layoutOf({ edge: true })).toEqual({ flex: 1, paddingTop: 0, paddingLeft: 0, paddingRight: 0, paddingBottom: 310 })
-  expect(layoutOf({ edge: true, keyboard: false }).paddingBottom).toBe(10)
+test('leaves the top and the sides to the screen and keeps the bottom above the keyboard', () => {
+  expect(layoutOf({})).toEqual({ flex: 1, paddingBottom: 310 })
+  expect(layoutOf({ keyboard: false }).paddingBottom).toBe(10)
 })

@@ -1,27 +1,27 @@
 import { describe, expect, mock, test } from 'bun:test'
-import { canSend, chromeOf, composerHeight, onComposerHeight, setComposerHeight } from '../src/ui/chatChrome'
+import { canSend, chromeOf, mainHeight } from '../src/ui/chatChrome'
 
 describe('the composer height', () => {
   test('tells the listeners once per change and nothing for the same height', () => {
     const heard = mock(() => {})
-    const stop = onComposerHeight(heard)
-    setComposerHeight(80)
-    setComposerHeight(80)
-    setComposerHeight(79.6)
-    expect(composerHeight()).toBe(80)
+    const stop = mainHeight.subscribe(heard)
+    mainHeight.set(80)
+    mainHeight.set(80)
+    mainHeight.set(79.6)
+    expect(mainHeight.get()).toBe(80)
     expect(heard).toHaveBeenCalledTimes(1)
-    setComposerHeight(102)
-    expect(composerHeight()).toBe(102)
+    mainHeight.set(102)
+    expect(mainHeight.get()).toBe(102)
     expect(heard).toHaveBeenCalledTimes(2)
     stop()
-    setComposerHeight(58)
+    mainHeight.set(58)
     expect(heard).toHaveBeenCalledTimes(2)
   })
 
   test('ignores a view that has no size yet', () => {
-    setComposerHeight(58)
-    setComposerHeight(0)
-    expect(composerHeight()).toBe(58)
+    mainHeight.set(58)
+    mainHeight.set(0)
+    expect(mainHeight.get()).toBe(58)
   })
 })
 

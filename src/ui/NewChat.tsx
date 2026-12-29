@@ -148,7 +148,7 @@ export function NewChat({ connection, creator, onOpen }: { connection: Connectio
             )}
           </ScrollViewContent>
         </ScrollView>
-        <TopItems screen="other">
+        <TopItems>
           <IconButton icon="back" label="Back" onPress={() => navigation.goBack()} />
           <View layout={{ flex: 1 }} />
           <LiveCapsule link={link} savedAt={savedAt} />

@@ -445,7 +445,7 @@ function QuestionsRoute({ store, server, device, id, start, chat }: Screen & Rou
 function NewChatRoute({ store }: Screen) {
   const navigation = useNavigation<StackNavigationProp<Routes>>()
   return (
-    <KeyboardInset edge keyboard={false}>
+    <KeyboardInset keyboard={false}>
       <NewChat connection={store.connection} creator={store.newChat} onOpen={(name) => navigation.replace('Chat', { name })} />
     </KeyboardInset>
   )
@@ -682,14 +682,14 @@ function Root({ device, links, navigation, onDisconnected, onDemo, onLeaveDemo }
             </Stack.Screen>
             <Stack.Screen name="Settings">
               {() => (
-                <KeyboardInset edge keyboard={false}>
+                <KeyboardInset keyboard={false}>
                   <Settings server={server} connection={store.connection} appVersion={APP_VERSION} push={device.push} disconnect={forget} onLeaveDemo={leaveDemo} />
                 </KeyboardInset>
               )}
             </Stack.Screen>
             <Stack.Screen name="WhatsNew">
               {() => (
-                <KeyboardInset edge keyboard={false}>
+                <KeyboardInset keyboard={false}>
                   <WhatsNew news={news} />
                 </KeyboardInset>
               )}

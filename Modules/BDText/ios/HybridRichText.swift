@@ -44,10 +44,6 @@ final class HybridRichText: HybridRichTextSpec {
   var codeSize: Double? { didSet { needsTextUpdate = true } }
   var linkColor: Double? { didSet { needsTextUpdate = true } }
 
-  var selectable = false {
-    didSet { view.selectsText = selectable }
-  }
-
   var onLink: (any Callback<(String), Void>)? {
     didSet { view.onLink = onLink }
   }

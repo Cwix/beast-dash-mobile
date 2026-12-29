@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react'
+import { createContext, useCallback, useContext, useLayoutEffect, useState, useSyncExternalStore } from 'react'
 import { Accessible } from 'app-bdchrome'
 import { RichText } from 'app-bdtext'
 import { List, ListDataSource, Text, useSafeAreaInsets, View, type ListItem, type ListRenderers } from 'nitro-ui-renderer'
@@ -7,7 +7,7 @@ import { DEMO_SERVER } from '../core/demo'
 import { dashboardUrl, loginName } from '../core/newchat'
 import type { Plans as PlanStore } from '../core/plans'
 import { ageText, bannerOf, chatData, ChatRow, type ChatData } from './Chats'
-import { Banner, Group, GroupRow, SectionLabel, TITLE_INSET } from './kit'
+import { Banner, Group, GroupRow, SectionLabel, TITLE_INSET, useNow } from './kit'
 import { Columns, levelTint, Meter } from './Meter'
 import { listOrder, needsYou, stateOf } from './next'
 import { isRunning, Notice, planData, PlanRow, type NoticeData, type PlanData } from './Plans'
@@ -150,17 +150,6 @@ function useWhileShown<T>(connection: Connection, read: () => T): T {
   return useSyncExternalStore(subscribe, read)
 }
 
-function useNow(running: boolean): number {
-  const [now, setNow] = useState(Date.now)
-  useEffect(() => {
-    if (!running) return
-    setNow(Date.now())
-    const timer = setInterval(() => setNow(Date.now()), 5000)
-    return () => clearInterval(timer)
-  }, [running])
-  return now
-}
-
 function Tile({ label, pct, detail, times, values, tint, dim }: { label: string; pct: number; detail: string; times: number[]; values: number[]; tint: string; dim: boolean }) {
   const value = `${Math.round(pct)}%`
   return (
@@ -186,7 +175,7 @@ function Tiles({ connection }: Items['tiles']) {
   const history = useWhileShown(connection, connection.history)
   const link = useSyncExternalStore(connection.subscribe, connection.link)
   const dim = link !== 'live'
-  const now = useNow(dim)
+  const now = useNow(5000, dim)
   if (!stats) {
     const coming = link === 'live' || link === 'connecting'
     return <Notice words={coming ? 'Waiting for the numbers…' : 'No numbers without a connection'} busy={coming} />
@@ -338,7 +327,7 @@ export function Overview({ connection, plans, server, onOpen, onPlan, onAllChats
   const list = useSyncExternalStore(plans.subscribe, plans.list)
   const plansError = useSyncExternalStore(plans.subscribe, () => plans.error())
   const [source] = useState(createSource)
-  const now = useNow(true)
+  const now = useNow(5000)
 
   useLayoutEffect(() => {
     source.replaceData(

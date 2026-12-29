@@ -35,7 +35,7 @@ export function WhatsNew({ news }: { news: News }) {
           ))}
         </ScrollViewContent>
       </ScrollView>
-      <TopItems screen="other">
+      <TopItems>
         <IconButton icon="back" label="Back" onPress={() => navigation.goBack()} />
       </TopItems>
     </View>

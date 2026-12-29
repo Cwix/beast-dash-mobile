@@ -2,27 +2,13 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { Accessible, Spinner } from 'app-bdchrome'
 import { Text, View } from 'nitro-ui-renderer'
 import type { Attachment, Attachments, PickedFile } from '../core/attachments'
-import type { IconName } from './icons'
-import { Appear, Icon, PillButton } from './kit'
-import { Press } from './rows/parts'
+import { Appear, Icon, PillButton, RoundButton } from './kit'
 import { color, radius, space, TOUCH, type, weight } from './rows/tokens'
 
 export interface Pickers {
   pickPhotos(): Promise<PickedFile[]>
   takePhoto(): Promise<PickedFile[]>
   pickFiles(): Promise<PickedFile[]>
-}
-
-export function RoundButton({ icon, label, onPress, tint = color.text, fill, selected }: { icon: IconName; label: string; onPress: () => void; tint?: string; fill?: string; selected?: boolean }) {
-  return (
-    <Accessible label={label} role="button" selected={selected} ripple={color.ripple} style={{ cornerRadius: TOUCH / 2 }}>
-      <Press onTap={onPress} layout={{ width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center' }}>
-        <View style={{ background: fill, cornerRadius: radius.pill }} layout={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}>
-          <Icon name={icon} size={18} color={tint} />
-        </View>
-      </Press>
-    </Accessible>
-  )
 }
 
 type Tray = { media: Pickers | null; error: string | null }

@@ -4,8 +4,8 @@ import { Text, View, type ViewRef } from 'nitro-ui-renderer'
 import type { Project } from '../../src/core/contract'
 import { icons, type IconName } from '../../src/ui/icons'
 import {
-  Avatar, Banner, BottomFade, chromeMode, DemoMark, Field, Float, Group, GroupRow, Icon, IconButton, LiveCapsule, NextCapsule, PillButton, SectionLabel,
-  setGlassStep, Tag, TitleCapsule, TOP_INSET, TopItems,
+  Avatar, Banner, BottomFade, DemoMark, Field, Float, Group, GroupRow, Icon, IconButton, LiveCapsule, NextCapsule, PillButton, SectionLabel,
+  Tag, TitleCapsule, TOP_INSET, TopItems,
 } from '../../src/ui/kit'
 import { color, space, stateColor, TOUCH, type } from '../../src/ui/theme'
 
@@ -60,7 +60,7 @@ const showcase = (
         <Text {...type.field} color={color.dim}>Message</Text>
       </Float>
     </View>
-    <TopItems screen="chat">
+    <TopItems>
       <IconButton icon="back" label="Back" onPress={nothing} />
       <TitleCapsule title="Fix the form" project={project} link="live" savedAt={null} onPress={nothing} />
       <NextCapsule count={2} onPress={nothing} />
@@ -69,20 +69,6 @@ const showcase = (
 )
 
 describe('the kit', () => {
-  it('drops the glass step by step', () => {
-    setGlassStep(0)
-    const best = chromeMode('other')
-    expect(chromeMode('chat')).toBe(best)
-    setGlassStep(1)
-    expect(chromeMode('chat')).toBe(best)
-    setGlassStep(2)
-    expect(chromeMode('chat')).toBe('solid')
-    expect(chromeMode('other')).toBe(best)
-    setGlassStep(3)
-    expect(chromeMode('other')).toBe('solid')
-    setGlassStep(0)
-  })
-
   it('draws every icon at its size', async () => {
     expect(names).toHaveLength(45)
     for (const name of names) expect(await sizeOf(<Icon name={name} size={20} color={color.text} />)).toEqual({ width: 20, height: 20 })

@@ -375,7 +375,7 @@ export function ChatScreen({ name, ports, server, connection, plans, chat, api, 
   }
 
   return (
-    <KeyboardInset edge>
+    <KeyboardInset>
       <WindowBottom />
       <View layout={{ flex: 1 }}>
         <View layout={{ position: 'absolute', top: 0, right: 0, bottom: -safe.bottom, left: 0, paddingLeft: safe.left, paddingRight: safe.right }}>
@@ -393,7 +393,7 @@ export function ChatScreen({ name, ports, server, connection, plans, chat, api, 
           {!find.open && <BottomFade height={120} />}
         </View>
         <Middle show={middle} error={state.error} onRetry={connection.retry} />
-        <TopItems screen="chat">
+        <TopItems>
           {find.open ? <FindBar find={find} onClose={finds.close} /> : <>
           <IconButton icon="back" label="Back" onPress={onBack} />
           <TitleCapsule

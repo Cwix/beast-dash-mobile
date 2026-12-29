@@ -6,7 +6,7 @@ import type { Block } from '../core/contract'
 import { chunksOf, loadFile, type FileView, type Line } from '../core/files'
 import { blocksOf } from '../core/markdown'
 import { sizeOf } from './Attachments'
-import { Round } from './Composer'
+import { RoundButton, useCopied } from './kit'
 import type { RowActions } from './rows/actions'
 import { BlockView, copy, Machine, RowButton } from './rows/Blocks'
 import { FilesContext } from './rows/parts'
@@ -80,7 +80,7 @@ export function FileScreen({ path, line, home, api, loadImage, copy: write, onCl
   const files = useContext(FilesContext)
   const [view, setView] = useState<FileView | null>(null)
   const [attempt, setAttempt] = useState(0)
-  const [copied, setCopied] = useState(false)
+  const [copied, setCopied] = useCopied()
   const actions = useMemo(() => ({ copy: write, loadImage }), [write, loadImage])
 
   useEffect(() => {
@@ -94,12 +94,6 @@ export function FileScreen({ path, line, home, api, loadImage, copy: write, onCl
     }
   }, [api, path, attempt])
 
-  useEffect(() => {
-    if (!copied) return
-    const timer = setTimeout(() => setCopied(false), 1500)
-    return () => clearTimeout(timer)
-  }, [copied])
-
   const found = view && 'name' in view ? view : null
   const name = found?.name ?? path.slice(path.lastIndexOf('/') + 1)
   const short = home && path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path
@@ -112,23 +106,23 @@ export function FileScreen({ path, line, home, api, loadImage, copy: write, onCl
           <Text {...type.sub} color={color.dim} numberOfLines={2}>{found ? `${short} · ${sizeOf(found.size)}` : short}</Text>
         </View>
         {view?.state === 'text' && !view.truncated && (
-          <Round
+          <RoundButton
             icon={copied ? 'check' : 'copy'}
             label={copied ? 'Copied' : 'Copy'}
             tint={copied ? color.green : color.text}
             fill={color.surface2}
-            onTap={() => {
+            onPress={() => {
               copy(actions, view.text)
               setCopied(true)
             }}
           />
         )}
-        <Round
+        <RoundButton
           icon="x"
           label="Close"
           tint={color.text}
           fill={color.surface2}
-          onTap={() => {
+          onPress={() => {
             BDChrome.haptic('light')
             onClose()
           }}

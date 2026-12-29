@@ -79,7 +79,7 @@ function Command({ text }: { text: string }) {
   const pieces = (
     <View layout={{ padding: space.md }}>
       {piecesOf(text).map((piece, i) => (
-        <RichText key={i} runs={[{ text: piece, code: true }]} size={type.mono.fontSize} lineHeight={type.mono.lineHeight} color={color.text} selectable={false} />
+        <RichText key={i} runs={[{ text: piece, code: true }]} size={type.mono.fontSize} lineHeight={type.mono.lineHeight} color={color.text} />
       ))}
     </View>
   )
@@ -121,7 +121,7 @@ function Permission({ ask, draft, change, reply, off, refuseOff, phase }: CardPr
         <View layout={{ gap: space.xs }}>
           <Text {...type.sub} color={color.dim}>Allow for this chat covers, until the chat restarts:</Text>
           {ask.grant.map((line, i) => (
-            <RichText key={i} runs={[{ text: line, code: true }]} size={type.monoSm.fontSize} lineHeight={type.monoSm.lineHeight} color={color.muted} selectable={false} />
+            <RichText key={i} runs={[{ text: line, code: true }]} size={type.monoSm.fontSize} lineHeight={type.monoSm.lineHeight} color={color.muted} />
           ))}
         </View>
       ) : null}

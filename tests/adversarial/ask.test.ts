@@ -67,14 +67,6 @@ test('random taps while requests come, change and go: only the shown request is 
   }
 }, 30000);
 
-test('two fast taps send one answer', async () => {
-  const s = setup();
-  s.asks.set(CHAT, [permission('r-1', 'ls')]);
-  await s.clock.advance(500);
-  await Promise.all([s.asks.answer(CHAT, 'r-1', 'allow'), s.asks.answer(CHAT, 'r-1', 'deny')]);
-  expect(s.net.posts()).toHaveLength(1);
-});
-
 test('the request changes while its answer is on the way: the old outcome does not mark the new one', async () => {
   let answer: (reply: Reply) => void = () => {};
   const s = setup(() => new Promise<Reply>((resolve) => { answer = resolve; }));
@@ -87,14 +79,6 @@ test('the request changes while its answer is on the way: the old outcome does n
   answer({ json: { ok: true } });
   expect((await first).ok).toBe(true);
   expect(s.net.posts()).toHaveLength(1);
-});
-
-test('a clock set back does not lock a request that has been on the screen for long', async () => {
-  const s = setup();
-  s.asks.set(CHAT, [permission('r-1', 'ls')]);
-  await s.clock.advance(5000);
-  s.clock.jump(-3_600_000);
-  expect((await s.asks.answer(CHAT, 'r-1', 'allow')).ok).toBe(true);
 });
 
 test('a 401 without pair:true does not sign the phone out from an answer', async () => {

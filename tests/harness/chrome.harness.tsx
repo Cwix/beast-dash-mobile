@@ -18,10 +18,8 @@ describe('BDChrome', () => {
     expect(BDChrome.fontScale()).toBeLessThan(4)
   })
 
-  it('takes every haptic and the swipe back', () => {
+  it('takes every haptic', () => {
     for (const kind of ['light', 'medium', 'success', 'warning'] as const) BDChrome.haptic(kind)
-    BDChrome.setSwipeBack(false)
-    BDChrome.setSwipeBack(true)
   })
 
   it('puts the caret behind a text that was set', async () => {

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { RichText } from 'app-bdtext'
 import { describe, expect, it, render, waitFor } from 'nitro-ui-harness'
-import { Keyboard, TextInput, useKeyboardInset, View, type ListRenderers, type TextInputRef, type ViewDefinitionMap } from 'nitro-ui-renderer'
+import { Keyboard, TextInput, useKeyboardInset, useSafeAreaInsets, View, type ListRenderers, type TextInputRef, type ViewDefinitionMap } from 'nitro-ui-renderer'
 import type { Row, RowData } from '../../src/core/contract'
 import { ChatList } from '../../src/ui/ChatList'
 import { KeyboardInset } from '../../src/ui/KeyboardInset'
@@ -60,11 +60,12 @@ const chat = { rows: [] as Row[], following: true, inset: 0, keyboard: 0, update
 function Chat() {
   const [, setVersion] = useState(0)
   chat.keyboard = useKeyboardInset()
+  const safe = useSafeAreaInsets()
   chat.update = () => setVersion((version) => version + 1)
   useEffect(() => () => { Keyboard.dismiss() }, [])
   return (
     <KeyboardInset>
-      <View ref={hold('list')} layout={{ flex: 1 }}>
+      <View ref={hold('list')} layout={{ flex: 1, marginTop: safe.top }}>
         <ChatList
           rows={chat.rows}
           renderers={renderers}

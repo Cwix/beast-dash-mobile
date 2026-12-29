@@ -28,16 +28,6 @@ final class HybridBDChrome: HybridBDChromeSpec {
     return UIFont.preferredFont(forTextStyle: .body).pointSize / 17
   }
 
-  static func setSwipeBack(enabled: Bool) throws {
-    let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
-    for stack in windows.compactMap(\.rootViewController).flatMap(stacks) {
-      stack.interactivePopGestureRecognizer?.isEnabled = enabled
-      if #available(iOS 26.0, *) {
-        stack.interactiveContentPopGestureRecognizer?.isEnabled = enabled
-      }
-    }
-  }
-
   static func caretToEnd() throws {
     let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
     guard let input = focusedInput(in: windows) else { return }
@@ -62,10 +52,5 @@ final class HybridBDChrome: HybridBDChromeSpec {
       if let input = focusedInput(in: view.subviews) { return input }
     }
     return nil
-  }
-
-  private static func stacks(in controller: UIViewController) -> [UINavigationController] {
-    let own = (controller as? UINavigationController).map { [$0] } ?? []
-    return own + controller.children.flatMap(stacks)
   }
 }

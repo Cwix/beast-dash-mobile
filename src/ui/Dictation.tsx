@@ -2,8 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Wave } from 'app-bdchrome'
 import { Text, View } from 'nitro-ui-renderer'
 import { languageName, type Dictation } from '../core/dictation'
-import { RoundButton } from './Attachments'
-import { Appear, PillButton } from './kit'
+import { Appear, PillButton, RoundButton } from './kit'
 import { color, space, type, weight } from './rows/tokens'
 
 const WAVE_HEIGHT = 72

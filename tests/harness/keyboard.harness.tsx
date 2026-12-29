@@ -7,7 +7,7 @@ import type { Ports, Row, RowData } from '../../src/core/contract'
 import { createDictation, type Recorder } from '../../src/core/dictation'
 import { createOutbox } from '../../src/core/outbox'
 import type { Pickers } from '../../src/ui/Attachments'
-import { composerHeight } from '../../src/ui/chatChrome'
+import { mainHeight } from '../../src/ui/chatChrome'
 import { ChatList } from '../../src/ui/ChatList'
 import { Composer } from '../../src/ui/Composer'
 import { KeyboardInset } from '../../src/ui/KeyboardInset'
@@ -129,7 +129,7 @@ function Screen({ composer }: { composer: ReactNode }) {
   screen.bottom = safe.bottom
   screen.update = () => setVersion((version) => version + 1)
   return (
-    <KeyboardInset edge>
+    <KeyboardInset>
       <Probe />
       <View layout={{ flex: 1 }}>
         <View ref={hold('list')} layout={{ position: 'absolute', top: 0, right: 0, bottom: -safe.bottom, left: 0 }}>
@@ -212,7 +212,7 @@ describe('the chat under a floating composer', () => {
 
   it('keeps the end in place while the composer grows and shrinks', async () => {
     const { outbox } = await openScreen('harness-grow', [...paras('p', 80), end])
-    const before = composerHeight()
+    const before = mainHeight.get()
     const off: number[] = []
     for (const lines of [...Array(LINES).keys(), ...[...Array(LINES).keys()].reverse()]) {
       outbox.setDraft('harness-grow', Array(lines + 1).fill('line').join('\n'))
@@ -220,11 +220,11 @@ describe('the chat under a floating composer', () => {
         await frame()
         if (count > 0 || Platform.OS === 'ios') off.push(Math.abs(endOff()))
       }
-      if (lines === LINES - 1) expect(composerHeight()).toBeGreaterThan(before)
+      if (lines === LINES - 1) expect(mainHeight.get()).toBeGreaterThan(before)
     }
     expect(Math.max(...off)).toBeLessThanOrEqual(1)
     await wait(300)
-    expect(composerHeight()).toBe(before)
+    expect(mainHeight.get()).toBe(before)
     expect(gapOver('p79')).toBeCloseTo(16, 0)
     expect(screen.following).toBe(true)
   }, TIMEOUT)

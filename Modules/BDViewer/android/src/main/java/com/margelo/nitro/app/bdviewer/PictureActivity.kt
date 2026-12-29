@@ -277,7 +277,7 @@ class PictureActivity : Activity() {
     }
     val to = picture.shown()
     source.alpha = 0f
-    travel(picture, from.width() / to.width(), from.left, from.top, 1f, to.left, to.top, 0f to 1f, corner = true) {
+    travel(picture, from.width() / to.width(), from.left, from.top, 1f, to.left, to.top, 0f to 1f) {
       source.alpha = 1f
       moving = false
     }
@@ -304,7 +304,7 @@ class PictureActivity : Activity() {
     }
     val to = frameOf(source, picture.drawable)
     source.alpha = 0f
-    travel(picture, picture.scaleX, startLeft, startTop, to.width() / shownNow.width(), to.left, to.top, backdrop.alpha to 0f, corner = true) {
+    travel(picture, picture.scaleX, startLeft, startTop, to.width() / shownNow.width(), to.left, to.top, backdrop.alpha to 0f) {
       source.alpha = 1f
       end()
     }
@@ -312,7 +312,7 @@ class PictureActivity : Activity() {
 
   private fun travel(
     picture: PictureView, fromScale: Float, fromLeft: Float, fromTop: Float, toScale: Float, toLeft: Float, toTop: Float,
-    dark: Pair<Float, Float>, corner: Boolean, onEnd: () -> Unit,
+    dark: Pair<Float, Float>, onEnd: () -> Unit,
   ) {
     val at = picture.shown()
     val small = min(fromScale, toScale)
@@ -329,7 +329,7 @@ class PictureActivity : Activity() {
         picture.scaleY = scale
         picture.translationX = fromLeft + (toLeft - fromLeft) * step - at.left * scale
         picture.translationY = fromTop + (toTop - fromTop) * step - at.top * scale
-        if (corner) picture.corner = rounded * (if (toScale == small) step else 1 - step) / scale
+        picture.corner = rounded * (if (toScale == small) step else 1 - step) / scale
         backdrop.alpha = dark.first + (dark.second - dark.first) * step
       }
       addListener(object : AnimatorListenerAdapter() {

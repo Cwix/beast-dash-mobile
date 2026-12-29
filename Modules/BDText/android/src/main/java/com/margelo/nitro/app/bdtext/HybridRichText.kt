@@ -5,7 +5,6 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.text.SpannableStringBuilder
 import android.text.Spanned
-import android.text.method.ArrowKeyMovementMethod
 import android.text.method.LinkMovementMethod
 import android.text.style.BackgroundColorSpan
 import android.text.style.ClickableSpan
@@ -90,13 +89,6 @@ private constructor(
       textView.setLinkTextColor(nativeColors ?: defaultLinkColors)
     }
 
-  override var selectable: Boolean = false
-    set(value) {
-      field = value
-      textView.setTextIsSelectable(value)
-      needsTextUpdate = true
-    }
-
   override var onLink: Callback<(link: String) -> Unit>? = null
 
   override fun onActivityAttached(activity: FragmentActivity) {
@@ -128,7 +120,6 @@ private constructor(
     textView.setTextSize(TypedValue.COMPLEX_UNIT_SP, size.toFloat())
     textView.movementMethod = when {
       runs.any { it.link != null } -> LinkMovementMethod.getInstance()
-      selectable -> ArrowKeyMovementMethod.getInstance()
       else -> null
     }
     textView.text = content

@@ -12,14 +12,12 @@ import mark from '../assets/mark.png'
 import type { Ctx, Link, Project } from '../core/contract'
 import { ctxLevel, ctxMark, ctxPct, fmtTok } from '../core/context'
 import { iconOf, NO_ICONS, type Icons } from '../core/icons'
+import { isBlocked, linkWords } from './chatChrome'
 import { icons, type IconName } from './icons'
 import { Ring } from './Meter'
 import { Press } from './rows/parts'
 import { color, MONO_ADVANCE, motion, orgColor, radius, space, stateColor, techGlyph, textScale, TOUCH, type, weight } from './rows/tokens'
 
-export { orgColor, techGlyph } from './rows/tokens'
-
-type Screen = 'chat' | 'other'
 type Shape = 'circle' | 'capsule' | 'composer' | 'dock'
 type Layout = ViewProps['layout']
 
@@ -28,18 +26,8 @@ const android = Platform.OS === 'android'
 export const TOP_INSET = TOUCH + 14
 export const TITLE_INSET = TOP_INSET + 16
 
-const glassSupported = isLiquidGlassSupported && !BDChrome.reduceTransparency()
+const glass = isLiquidGlassSupported && !BDChrome.reduceTransparency()
 const shadows = !android || BDChrome.osVersion() >= 31
-
-let step: 0 | 1 | 2 | 3 = 0
-
-export function setGlassStep(next: 0 | 1 | 2 | 3) {
-  step = next
-}
-
-export function chromeMode(screen: Screen): 'glass' | 'solid' {
-  return glassSupported && (step < 2 || (step === 2 && screen === 'other')) ? 'glass' : 'solid'
-}
 
 const shadow = (alpha: number) => (shadows ? [{ offsetX: 0, offsetY: 8, blurRadius: 24, color: `rgba(0,0,0,${alpha})` }] : [])
 
@@ -76,6 +64,39 @@ export function Icon({ name, size, color: tint }: { name: IconName; size: number
   return <Image image={icons[android && name === 'back' ? 'arrow-left' : name]} resizeMode="contain" style={{ tintColor: tint }} layout={{ width: size, height: size }} />
 }
 
+export function RoundButton({ icon, label, onPress, onHold, tint = color.text, fill, ring, selected, disabled }: { icon: IconName; label: string; onPress: () => void; onHold?: () => void; tint?: string; fill?: string; ring?: string; selected?: boolean; disabled?: boolean }) {
+  return (
+    <Accessible label={label} role="button" selected={selected} disabled={disabled} ripple={color.ripple} style={{ cornerRadius: TOUCH / 2 }}>
+      <Press onTap={onPress} onHold={onHold} layout={{ width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center' }}>
+        <View style={{ background: fill, borderColor: ring, cornerRadius: radius.pill }} layout={{ width: 36, height: 36, borderWidth: ring ? 1 : 0, alignItems: 'center', justifyContent: 'center' }}>
+          <Icon name={icon} size={18} color={tint} />
+        </View>
+      </Press>
+    </Accessible>
+  )
+}
+
+export function useCopied() {
+  const [copied, setCopied] = useState(false)
+  useEffect(() => {
+    if (!copied) return
+    const timer = setTimeout(() => setCopied(false), 1500)
+    return () => clearTimeout(timer)
+  }, [copied])
+  return [copied, setCopied] as const
+}
+
+export function useNow(every: number, running = true, since?: number | null): number {
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    if (!running) return
+    setNow(Date.now())
+    const timer = setInterval(() => setNow(Date.now()), every)
+    return () => clearInterval(timer)
+  }, [every, running, since])
+  return now
+}
+
 export function Appear({ children }: { children: ReactNode }) {
   const ref = useRef<ViewRef>(null)
   useLayoutEffect(() => {
@@ -93,11 +114,7 @@ export function Appear({ children }: { children: ReactNode }) {
   return <View ref={ref}>{children}</View>
 }
 
-const TopScreen = createContext<Screen | null>(null)
-
 export function Float({ shape, children, layout, onPress }: { shape: Shape; children?: ReactNode; layout?: Layout; onPress?: () => void }) {
-  const screen = useContext(TopScreen)
-  const glass = screen ? chromeMode(screen) === 'glass' : step === 0 && chromeMode('chat') === 'glass'
   const gestures = usePress(onPress, !glass)
   const cornerRadius = cornerOf(shape)
   const composer = shape === 'composer'
@@ -123,10 +140,10 @@ export function Float({ shape, children, layout, onPress }: { shape: Shape; chil
   )
 }
 
-export function TopFade({ screen }: { screen: Screen }) {
+export function TopFade() {
   const { top } = useSafeAreaInsets()
   const height = top + 86
-  const alphas = chromeMode(screen) === 'glass' ? [0.97, 0.94, 0.72, 0] : [1, 1, 0.86, 0]
+  const alphas = glass ? [0.97, 0.94, 0.72, 0] : [1, 1, 0.86, 0]
   return (
     <View
       isUserInteractionEnabled={false}
@@ -147,26 +164,26 @@ export function BottomFade({ height = 150, tone }: { height?: 120 | 150; tone?: 
   )
 }
 
-export function TopItems({ screen, children }: { screen: Screen; children: ReactNode }) {
+export function TopItems({ children }: { children: ReactNode }) {
   const safe = useSafeAreaInsets()
   const row: Layout = { position: 'absolute', top: safe.top + space.xs, left: safe.left + space.md, right: safe.right + space.md, flexDirection: 'row', alignItems: 'center', gap: space.sm }
   return (
-    <TopScreen.Provider value={screen}>
-      <TopFade screen={screen} />
-      {chromeMode(screen) === 'glass' ? (
+    <>
+      <TopFade />
+      {glass ? (
         <LiquidGlassContainerView spacing={space.xs} layout={row}>{children}</LiquidGlassContainerView>
       ) : (
         <View layout={row}>{children}</View>
       )}
-    </TopScreen.Provider>
+    </>
   )
 }
 
-export function IconButton({ icon, label, onPress, disabled }: { icon: IconName; label: string; onPress: () => void; disabled?: boolean }) {
+export function IconButton({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
   return (
-    <Accessible label={label} role="button" disabled={disabled} ripple={color.ripple} style={{ cornerRadius: cornerOf('circle') }}>
-      <Float shape="circle" onPress={disabled ? undefined : onPress}>
-        <Icon name={icon} size={20} color={disabled ? color.off : color.text} />
+    <Accessible label={label} role="button" ripple={color.ripple} style={{ cornerRadius: cornerOf('circle') }}>
+      <Float shape="circle" onPress={onPress}>
+        <Icon name={icon} size={20} color={color.text} />
       </Float>
     </Accessible>
   )
@@ -208,19 +225,9 @@ export function Avatar({ project, size, state, live }: { project: Project | null
   )
 }
 
-const linkWords: Record<Link, string> = {
-  connecting: 'Connecting…',
-  live: 'Live',
-  stale: 'Connecting… showing saved data',
-  offline: 'Offline',
-  unpaired: 'Not paired',
-  'app-too-old': 'Update the app',
-  'server-too-old': 'Update the server',
-}
-
 function linkLook(link: Link, savedAt: number | null) {
   const saved = link !== 'live' && savedAt ? `saved ${new Date(savedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''
-  const blocked = link === 'unpaired' || link === 'app-too-old' || link === 'server-too-old'
+  const blocked = isBlocked(link)
   const connecting = link === 'connecting' || link === 'stale'
   return {
     words: blocked ? linkWords[link] : [connecting ? linkWords.connecting : linkWords[link], saved].filter(Boolean).join(connecting ? ' ' : ' · '),
@@ -395,7 +402,7 @@ export function Tag({ word, color: fill }: { word: string; color: string }) {
 
 const fields = { card: { height: 48, corner: radius.field, padding: 14 }, connect: { height: 56, corner: radius.input, padding: space.lg }, search: { height: 48, corner: radius.input, padding: 14 } }
 
-export function Field({ variant = 'card', icon, placeholder, defaultValue, multiline, masked, disabled, error, onTextChanged, onFocusChange, ref }: {
+export function Field({ variant = 'card', icon, placeholder, defaultValue, multiline, masked, disabled, error, onTextChanged, ref }: {
   variant?: 'card' | 'connect' | 'search'
   icon?: IconName
   placeholder: string
@@ -405,7 +412,6 @@ export function Field({ variant = 'card', icon, placeholder, defaultValue, multi
   disabled?: boolean
   error?: string | null
   onTextChanged: (text: string) => void
-  onFocusChange?: (focused: boolean) => void
   ref?: Ref<TextInputRef>
 }) {
   const { height, corner, padding } = fields[variant]
@@ -426,7 +432,6 @@ export function Field({ variant = 'card', icon, placeholder, defaultValue, multi
     const timer = setInterval(check, 150)
     return () => clearInterval(timer)
   }, [keyboard])
-  useEffect(() => onFocusChange?.(focused), [focused])
   const bad = error !== undefined && error !== null
   return (
     <View layout={{ gap: space.xs }}>
@@ -487,7 +492,7 @@ export function useRowFill() {
   return { fill: down ? color.fill : undefined, holds: android ? [] : [hold] }
 }
 
-export function GroupRow({ label, icon, leading, value, chevron, selected, disabled, danger, mono, last, onPress }: {
+export function GroupRow({ label, icon, leading, value, chevron, selected, disabled, danger, mono, onPress }: {
   label: string
   icon?: IconName
   leading?: ReactNode
@@ -497,7 +502,6 @@ export function GroupRow({ label, icon, leading, value, chevron, selected, disab
   disabled?: boolean
   danger?: boolean
   mono?: boolean
-  last?: boolean
   onPress?: () => void
 }) {
   const lastInGroup = useContext(LastRow)
@@ -525,7 +529,7 @@ export function GroupRow({ label, icon, leading, value, chevron, selected, disab
           {value ? <Text {...type.sub} color={color.dim} numberOfLines={1} iosRenderer="core-text">{value}</Text> : null}
           {chevron && <Icon name="chevron-right" size={16} color={color.dim} />}
           {selected && <Icon name="check" size={18} color={color.accent} />}
-          {!(last ?? lastInGroup) && <View style={{ background: color.line }} layout={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 1 }} />}
+          {!lastInGroup && <View style={{ background: color.line }} layout={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 1 }} />}
         </View>
       </View>
     </Accessible>

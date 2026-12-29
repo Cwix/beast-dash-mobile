@@ -10,7 +10,7 @@ import { dashboardUrl, killChat, lastAnswer, renameChat } from '../core/newchat'
 import type { Write, WriteResult } from '../core/outbox'
 import type { Report } from '../core/report'
 import { chatName } from './Chats'
-import { Avatar, Field, Group, GroupRow, LinkState, PillButton } from './kit'
+import { Avatar, Field, Group, GroupRow, LinkState, PillButton, useCopied } from './kit'
 import { ReportAnswer } from './ReportAnswer'
 import { openLink } from './rows/actions'
 import { color, space, type } from './theme'
@@ -46,7 +46,7 @@ export function ChatMenu({ server, session, projects = [], turns, link, savedAt 
   const [clearing, setClearing] = useState(false)
   const [codexModels, setCodexModels] = useState<ModelChoice[] | null>(null)
   const [busy, setBusy] = useState(false)
-  const [copied, setCopied] = useState(false)
+  const [copied, setCopied] = useCopied()
   const [error, setError] = useState<string | null>(null)
   const answer = lastAnswer(turns)
   const { model, effort, account, mode } = session.claude ?? {}
@@ -55,12 +55,6 @@ export function ChatMenu({ server, session, projects = [], turns, link, savedAt 
   const project = projects.find((p) => p.id === session.project)
   const { title } = chatName(session, projects)
   const dot = <Text {...type.caption} color={color.muted} numberOfLines={1} iosRenderer="core-text">·</Text>
-
-  useEffect(() => {
-    if (!copied) return
-    const timer = setTimeout(() => setCopied(false), 1500)
-    return () => clearTimeout(timer)
-  }, [copied])
 
   useEffect(() => {
     if (!codex || !account || !picking || codexModels) return

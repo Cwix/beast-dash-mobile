@@ -10,7 +10,6 @@ export interface RichTextProps extends Omit<SharedViewProps, 'children'> {
   codeColor?: ColorValue
   codeSize?: number
   linkColor?: ColorValue
-  selectable?: boolean
   onLink?: (link: string) => void
 }
 
@@ -29,6 +28,5 @@ export const RichText = registerView('RichText', () => new NativeRichText(), {
   codeColor: (view, codeColor) => { view.codeColor = codeColor === undefined ? undefined : processColor(codeColor) },
   codeSize: (view, codeSize) => { view.codeSize = codeSize },
   linkColor: (view, linkColor) => { view.linkColor = linkColor === undefined ? undefined : processColor(linkColor) },
-  selectable: (view, selectable) => { view.selectable = selectable ?? false },
   onLink: (view, onLink) => { view.onLink = onLink },
 })

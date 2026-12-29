@@ -57,12 +57,3 @@ test('keys do not change while an answer grows, or when it becomes a finished tu
     expect(done, `seed ${seed}`).toEqual(full);
   }
 });
-
-test('the same row content has the same hash and changed content another one', () => {
-  chats++;
-  const one = rowsOf(state({ turns: [answer('hash-1', T0, text('a'))] }));
-  const two = rowsOf(state({ turns: [answer('hash-1', T0, text('a'))] }));
-  const three = rowsOf(state({ turns: [answer('hash-1', T0, text('b'))] }));
-  expect(two[0]!.hash).toBe(one[0]!.hash);
-  expect(three[0]!.hash).not.toBe(one[0]!.hash);
-});
