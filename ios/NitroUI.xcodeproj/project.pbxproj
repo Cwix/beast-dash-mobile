@@ -74,6 +74,7 @@
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				AccessibleView.swift,
+				RingView.swift,
 				SpinnerView.swift,
 				WaveView.swift,
 			);

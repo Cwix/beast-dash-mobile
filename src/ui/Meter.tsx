@@ -1,4 +1,4 @@
-import { Accessible } from 'app-bdchrome'
+import { Accessible, Ring as NativeRing } from 'app-bdchrome'
 import { Text, View } from 'nitro-ui-renderer'
 import { color, radius, space, type } from './theme'
 
@@ -11,26 +11,9 @@ export const levelTint = (value: number, warn: number, hot: number): string => (
 const within = (pct: number) => Math.min(100, Math.max(0, pct))
 
 const RING = 14
-const DOT = 2.5
-const DOTS = 24
 
 export function Ring({ pct, mark, tint }: { pct: number; mark: number | null; tint: string }) {
-  const filled = Math.ceil((within(pct) / 100) * DOTS)
-  const marked = mark === null ? null : Math.round((within(mark) / 100) * DOTS) % DOTS
-  return (
-    <View isUserInteractionEnabled={false} layout={{ width: RING, height: RING }}>
-      {Array.from({ length: DOTS }, (_, i) => {
-        const turn = (i / DOTS) * 2 * Math.PI
-        return (
-          <View
-            key={i}
-            style={{ background: i === marked ? color.text : i < filled ? tint : color.line2, cornerRadius: radius.pill }}
-            layout={{ position: 'absolute', width: DOT, height: DOT, left: ((RING - DOT) / 2) * (1 + Math.sin(turn)), top: ((RING - DOT) / 2) * (1 - Math.cos(turn)) }}
-          />
-        )
-      })}
-    </View>
-  )
+  return <NativeRing color={tint} trackColor={color.line2} markColor={color.text} pct={within(pct)} mark={mark === null ? undefined : within(mark)} layout={{ width: RING, height: RING }} />
 }
 
 export function Bar({ pct, tint }: { pct: number; tint: string }) {

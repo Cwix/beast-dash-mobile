@@ -1,4 +1,4 @@
-import { Accessible, BDChrome, Spinner, Wave, type AccessibleProps } from 'app-bdchrome'
+import { Accessible, BDChrome, Ring, Spinner, Wave, type AccessibleProps } from 'app-bdchrome'
 import { describe, expect, it, render, waitFor } from 'nitro-ui-harness'
 import { LiquidGlassView } from 'nitro-ui-glass'
 import { TapGestureRecognizer, TextInput, View, type TextInputRef, type ViewSpec } from 'nitro-ui-renderer'
@@ -101,6 +101,25 @@ describe('Spinner', () => {
     await rerender(spinner(14, true))
     await rerender(spinner(14, false))
     await rerender(spinner(14, true))
+    await unmount()
+  })
+})
+
+describe('Ring', () => {
+  let ring: ViewSpec | null = null
+
+  const context = (pct: number, mark: number | undefined, color = '#55dba0') => (
+    <View layout={{ flex: 1, alignItems: 'flex-start' }}>
+      <Ring color={color} trackColor="#ffffff1c" markColor="#ffffff" pct={pct} mark={mark} layout={{ width: 14, height: 14 }} ref={(view) => { ring = view }} />
+    </View>
+  )
+
+  it('takes every fill, loses its mark and goes away', async () => {
+    const { rerender, unmount } = await render(context(0, 80))
+    expect(size(ring)).toEqual({ width: 14, height: 14 })
+    await rerender(context(44, undefined, '#ff0000'))
+    await rerender(context(100, 100))
+    expect(size(ring)).toEqual({ width: 14, height: 14 })
     await unmount()
   })
 })

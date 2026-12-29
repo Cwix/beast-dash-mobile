@@ -97,6 +97,27 @@ final class BDChromeTests: XCTestCase {
         XCTAssertEqual(arc.minY, 1, accuracy: 0.01)
     }
 
+    func testRingFillsFromTheTopAndDropsItsMark() throws {
+        let view = RingView(frame: CGRect(x: 0, y: 0, width: 14, height: 14))
+        view.layoutIfNeeded()
+        XCTAssertNil(view.arc.path)
+        XCTAssertNil(view.dot.path)
+        view.pct = 25
+        view.mark = 50
+        view.layoutIfNeeded()
+        let arc = try XCTUnwrap(view.arc.path).boundingBoxOfPath
+        XCTAssertEqual(arc.minX, 7, accuracy: 0.01)
+        XCTAssertEqual(arc.minY, 1.5, accuracy: 0.01)
+        XCTAssertEqual(arc.maxX, 12.5, accuracy: 0.01)
+        XCTAssertEqual(arc.maxY, 7, accuracy: 0.01)
+        let dot = try XCTUnwrap(view.dot.path).boundingBoxOfPath
+        XCTAssertEqual(dot.midX, 7, accuracy: 0.01)
+        XCTAssertEqual(dot.maxY, 14, accuracy: 0.01)
+        view.mark = nil
+        view.layoutIfNeeded()
+        XCTAssertNil(view.dot.path)
+    }
+
     func testWaveMovesOnlyInAWindow() {
         let view = WaveView(frame: CGRect(x: 0, y: 0, width: 200, height: 60))
         XCTAssertNil(view.link)
