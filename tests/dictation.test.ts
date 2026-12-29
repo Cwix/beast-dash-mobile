@@ -205,6 +205,30 @@ describe('dictation', () => {
     expect(t.files.size).toBe(0)
   })
 
+  test('a redo replaces the dictated words, not a longer word typed after them', async () => {
+    for (const [said, typed] of [['test', ' testing'], ['caf', ' café'], ['test', ' éttest'], ['Is it (a+b)?', ' yes']] as const) {
+      const t = setup()
+      t.box.text = 'first'
+      await record(t)
+      await t.uploads[0]!.reply(200, { text: said, hint: 'sr' })
+      t.box.text += typed
+      void t.dictation.redo()
+      await flush()
+      await t.uploads[1]!.reply(200, { text: 'better' })
+      expect(t.box.text).toBe(`first better${typed}`)
+    }
+  })
+
+  test('a redo leaves a longer word that took the place of the dictated one', async () => {
+    const t = await hinted()
+    t.box.text = 'first dobar dante'
+    void t.dictation.redo()
+    await flush()
+    await t.uploads[1]!.reply(200, { text: 'better' })
+    expect(t.box.text).toBe('first dobar dante')
+    expect(t.dictation.state().error).toBe('The text was already changed, so it was left as it is')
+  })
+
   test('a failed redo keeps the first text', async () => {
     const t = await hinted()
     void t.dictation.redo()

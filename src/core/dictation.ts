@@ -13,6 +13,15 @@ const LANGUAGES: Record<string, string> = {
   nl: 'Dutch', pl: 'Polish', pt: 'Portuguese', ru: 'Russian', sl: 'Slovenian', sr: 'Serbian', tr: 'Turkish', uk: 'Ukrainian',
 }
 
+const LETTER = '[\\p{L}\\p{M}\\p{N}_]'
+
+function placeOf(draft: string, text: string): number {
+  const before = new RegExp(`^${LETTER}`, 'u').test(text) ? `(?<!${LETTER})` : ''
+  const after = new RegExp(`${LETTER}$`, 'u').test(text) ? `(?!${LETTER})` : ''
+  const words = new RegExp(`${before}${text.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&')}${after}`, 'gu')
+  return [...draft.matchAll(words)].at(-1)?.index ?? -1
+}
+
 export const languageName = (code: string) => {
   try {
     return new Intl.DisplayNames(['en'], { type: 'language' }).of(code) ?? code
@@ -244,7 +253,7 @@ export function createDictation(session: string, deps: DictationDeps): Dictation
       if (mine !== run) return
       const next = reply.status === 200 ? replyOf(reply.body).text : null
       const draft = deps.read()
-      const at = draft.lastIndexOf(text)
+      const at = placeOf(draft, text)
       if (typeof next !== 'string' || !next) idle(REDO_FAILED)
       else if (at < 0) idle(REDO_CHANGED)
       else {

@@ -339,9 +339,6 @@ export function ChatScreen({ name, ports, server, connection, plans, chat, api, 
   useEffect(() => () => { Keyboard.dismiss() }, [chat])
   const finding = useSyncExternalStore(finds.subscribe, finds.of) === name
   useEffect(() => () => finds.close(), [finds, name])
-  useEffect(() => {
-    onBackTo?.(finding ? finds.close : undefined)
-  }, [finding])
 
   const session = sessions.find((s) => s.name === name)
   const projects = dash?.projects ?? []
@@ -353,7 +350,11 @@ export function ChatScreen({ name, ports, server, connection, plans, chat, api, 
   const next = nextWaiting(sessions, projects, name)
   const { banner, middle, chip, right, toEnd } = chromeOf({ state, removed, rows: rows.length, following, demo: !!onLeaveDemo, waiting: next.count })
 
-  const find = useFind({ open: finding && !removed, rows, older: state.older, turns: state.turns.length, onOlder: () => void chat.older(), onJump: () => setFollowing(false) })
+  const findOpen = finding && !removed
+  useEffect(() => {
+    onBackTo?.(findOpen ? finds.close : undefined)
+  }, [findOpen])
+  const find = useFind({ open: findOpen, rows, older: state.older, turns: state.turns.length, onOlder: () => void chat.older(), onJump: () => setFollowing(false) })
   const header = find.open ? find.height : TOUCH
 
   useEffect(() => onTitle(title), [title])

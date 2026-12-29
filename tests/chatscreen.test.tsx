@@ -4,6 +4,7 @@ import { createRequire } from 'node:module'
 import type { ComponentProps, ReactNode } from 'react'
 import { createAttachments, type Attachment } from '../src/core/attachments'
 import type { ChatState, OutboxItem, Server } from '../src/core/contract'
+import { createFinds } from '../src/core/find'
 
 type Node = { type: string; props: Record<string, any>; children: Node[] }
 
@@ -21,7 +22,7 @@ const haptic = mock((_: string) => {})
 const dismiss = mock(() => {})
 const blur = mock(() => true)
 let capsuleWidth = 390
-const field = { text: '', composing: false, blur, setText(text: string) { if (!field.composing) field.text = text } }
+const field = { text: '', composing: false, blur, focus() {}, setText(text: string) { if (!field.composing) field.text = text } }
 
 mock.module('nitro-ui-core', () => ({ Platform: { OS: 'ios' } }))
 mock.module('nitro-ui-glass', () => ({ isLiquidGlassSupported: false, LiquidGlassContainerView: 'View', LiquidGlassView: 'View' }))
@@ -141,6 +142,8 @@ function phone({ state: first, waiting = 0, demo = false, draft = '', attached =
   const dash = removed ? { projects: [] } : null
   const sessions = [...(removed ? [] : [{ name: S }]), ...Array.from({ length: waiting }, (_, i) => ({ name: `other-${i}`, claude: { state: 'permission' } }))]
   const planned = [{ id: 'other/plan', sessions: ['other'], archived: null, waiting: [{ id: 'q1' }] }, { id: 'shop/cart', sessions: [S], topic: 'cart', archived: null, waiting: questions.map(id => ({ id })) }]
+  const finds = createFinds()
+  let back: (() => void) | undefined
   let staged = answers
   const plans = {
     subscribe, list: () => planned, answered: (id: string) => (id === 'shop/cart' ? staged : 0), discard: () => { staged = 0; changed() },
@@ -157,12 +160,15 @@ function phone({ state: first, waiting = 0, demo = false, draft = '', attached =
       send: async (read: () => string, deliver: (message: string) => Promise<unknown>) => { await deliver(read().trim()); return { sent: true } },
     },
     dictation: { subscribe, state: () => quiet, interrupt: async () => {}, start: async () => {}, stop: async () => {} },
+    finds, onBackTo: (next: (() => void) | undefined) => { back = next },
     onTitle: nothing, onBack: calls.back, onMenu: calls.menu, onNext: calls.next, onQuestions: calls.questions, plans, onLeaveDemo: demo ? calls.leave : undefined,
   } as unknown as ComponentProps<typeof ChatScreen>
 
   const { show, nodes, flush, named, gestures, says, tap } = mount(<ChatScreen {...props} />)
   return {
     calls,
+    finds,
+    back: () => back,
     draft: () => text,
     names: () => nodes().filter(node => node.type === 'Accessible').map(node => node.props.label as string),
     off: (label: string) => named(label)!.props.disabled as boolean,
@@ -232,6 +238,17 @@ describe('a chat that was removed', () => {
     jest.advanceTimersByTime(9000)
     p.flush()
     expect(p.says(gone)).toBe(false)
+  })
+
+  test('gives the back button back when find was open', () => {
+    const p = phone({ removed: true, state: { link: 'stale' } })
+    p.finds.open(S)
+    p.flush()
+    expect(p.back()).toBe(p.finds.close)
+    jest.advanceTimersByTime(10_100)
+    p.flush()
+    expect(p.says(gone)).toBe(true)
+    expect(p.back()).toBeUndefined()
   })
 
   test('keeps the message that was not sent within reach', () => {
