@@ -8,6 +8,13 @@ export interface Release {
 
 export const RELEASES: [Release, ...Release[]] = [
   {
+    build: 26122905,
+    date: '29 December 2026',
+    items: [
+      { title: 'A darker look', text: 'The app now matches the web: a nearly black background, dark grey messages instead of blue ones, and softer borders.' },
+    ],
+  },
+  {
     build: 26122904,
     date: '29 December 2026',
     items: [
