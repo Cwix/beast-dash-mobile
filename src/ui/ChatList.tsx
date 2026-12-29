@@ -26,7 +26,7 @@ const IDLE_MS = 120
 const ESTIMATED_ROW_HEIGHT = 80
 
 const kinds = Object.keys({
-  user: 0, para: 0, heading: 0, list: 0, quote: 0, code: 0, table: 0, image: 0,
+  user: 0, para: 0, heading: 0, list: 0, quote: 0, code: 0, table: 0, image: 0, show: 0,
   fold: 0, tools: 0, event: 0, divider: 0, ask: 0, outbox: 0, end: 0,
 } satisfies Record<RowKind, number>) as RowKind[]
 

@@ -26,6 +26,7 @@ import { createPlans } from '../core/plans'
 import type { PushController, PushStatus } from '../core/push'
 import { sendReport, type Report } from '../core/report'
 import { createSaves } from '../core/saves'
+import { showLoader } from '../core/shows'
 import { createSides } from '../core/side'
 import { iconRenderer } from '../platform/icons'
 import { useLinks as usePhoneLinks } from '../platform/link'
@@ -383,6 +384,7 @@ function mediaOf(store: Store, viewer: Viewer | undefined, open: (file: FileTarg
       return image
     },
     seconds: (path) => lengths.get(path),
+    page: showLoader(store.ports, store.api),
     saves: createSaves({
       save: async (path, onProgress) => {
         if (!viewer) throw new Error('No viewer')

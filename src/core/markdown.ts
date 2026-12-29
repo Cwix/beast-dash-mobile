@@ -1,6 +1,7 @@
 import { getDefaults, Lexer, Tokenizer, type Token, type Tokens } from 'marked'
 import type { Block, Run } from './contract'
 import { isPicture, isVideo } from './pictures'
+import SHARED_CHAT from './shared-chat.cjs'
 
 const LIST_DEPTH = 8
 const PARA_CHARS = 4000
@@ -53,7 +54,7 @@ function linked(run: Run): Run[] {
 }
 
 type Style = Omit<Run, 'text'>
-type Piece = Run | { image: { src: string; alt: string; link?: string } }
+type Piece = Run | { image: { src: string; alt: string; link?: string } } | { show: { id: string; heights: number[]; title: string } }
 
 function inline(tokens: Token[], style: Style, out: Piece[]): void {
   const push = (text: string, extra: Style = style) => {
@@ -73,7 +74,9 @@ function inline(tokens: Token[], style: Style, out: Piece[]): void {
       inline(t.tokens ?? [], linkable(href) ? { ...style, link: href } : style, out)
     } else if (t.type === 'image') {
       const { href, text } = t as Tokens.Image
-      if (isMediaPath(href)) out.push({ image: { src: href, alt: text, ...(style.link ? { link: style.link } : {}) } })
+      const show = SHARED_CHAT.showOf(href)
+      if (show) out.push({ show: { ...show, title: decode(text) } })
+      else if (isMediaPath(href)) out.push({ image: { src: href, alt: text, ...(style.link ? { link: style.link } : {}) } })
       else push(text || href, linkable(href) ? { ...style, link: href } : style)
     } else if (t.type === 'html') push((t as Tokens.HTML).raw)
     else if (t.type === 'escape') push(decode((t as Tokens.Escape).text))
@@ -129,6 +132,9 @@ function flow(tokens: Token[], make: (runs: Run[]) => Block, out: Block[]): void
     if ('image' in piece) {
       flush()
       out.push({ kind: 'image', ...piece.image })
+    } else if ('show' in piece) {
+      flush()
+      out.push({ kind: 'show', ...piece.show })
     } else for (const run of linked(piece)) runs.push(run)
   }
   flush()
@@ -137,7 +143,7 @@ function flow(tokens: Token[], make: (runs: Run[]) => Block, out: Block[]): void
 const cell = (tokens: Token[]): Run[] => {
   const pieces: Piece[] = []
   inline(tokens, {}, pieces)
-  return pieces.flatMap(p => ('image' in p ? [{ text: p.image.alt || p.image.src }] : linked(p)))
+  return pieces.flatMap(p => ('image' in p ? [{ text: p.image.alt || p.image.src }] : 'show' in p ? [{ text: p.show.title }] : linked(p)))
 }
 
 const nested = (depth: number): { depth?: number } => (depth ? { depth } : {})

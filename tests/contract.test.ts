@@ -327,6 +327,7 @@ describe('the routes', () => {
       tree: () => api.tree('a', 'b'),
       fileUrl: () => ports.http({ method: 'GET', url: api.fileUrl('a', 'b') }),
       imageUrl: () => ports.http({ method: 'GET', url: api.imageUrl('a') }),
+      showUrl: () => ports.http({ method: 'GET', url: api.showUrl('a') }),
       iconUrl: () => ports.http({ method: 'GET', url: api.iconUrl('/api/icon/a?v=1') }),
       headers: () => api.headers(),
     };

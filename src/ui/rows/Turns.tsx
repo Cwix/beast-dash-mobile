@@ -14,7 +14,7 @@ const clock = (ts: number | null): string => (ts ? new Date(ts).toLocaleTimeStri
 
 export function Bubble({ id, text, actions, fill = color.user, edge = color.userEdge, faded }: { id: string; text: string; actions: RowActions; fill?: string; edge?: string; faded?: boolean }) {
   const blocks = blocksOf(text)
-  const width = blocks.some((b) => b.kind === 'image') ? { width: '84%' } as const : { maxWidth: '84%' } as const
+  const width = blocks.some((b) => b.kind === 'image' || b.kind === 'show') ? { width: '84%' } as const : { maxWidth: '84%' } as const
   return (
     <Press onHold={() => copy(actions, text)} layout={{ alignSelf: 'flex-end', ...width, paddingHorizontal: 14, paddingVertical: 10, borderWidth: 1 }} style={{ background: fill, borderColor: edge, cornerRadius: radius.bubble }}>
       <View layout={{ gap: space.xs }} style={{ opacity: faded ? 0.75 : 1 }}>

@@ -24,6 +24,7 @@ const openAt = async (path: string, save: (path: string) => Promise<boolean> = a
     play: (file) => opened.push(`video ${file}`),
     poster: () => Promise.reject(new Error('none')),
     seconds: () => undefined,
+    page: () => Promise.reject(new Error('none')),
     saves: createSaves({ save, after: ports.after }),
   }
   const screen = createScreen()

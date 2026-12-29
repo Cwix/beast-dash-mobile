@@ -12,6 +12,7 @@ import { Icon } from '../kit'
 import type { RowActions } from './actions'
 import { useCurrentHit, useMarks } from './found'
 import { FilesContext, Mono, Panel, Press, Rich, Sideways, useLink } from './parts'
+import { Show } from './Show'
 import { color, MONO_ADVANCE, radius, space, textScale, TOUCH, type } from './tokens'
 import { useOpen } from './useOpen'
 
@@ -294,5 +295,6 @@ export function BlockView({ id, block, actions, tint, fontSize, part, whole }: {
   if (block.kind === 'code') return <Code id={id} block={block} actions={actions} part={part} whole={whole} />
   if (block.kind === 'table') return <Table id={id} block={block} actions={actions} part={part} whole={whole} />
   if (block.kind === 'image') return <Picture block={block} actions={actions} />
+  if (block.kind === 'show') return <Show block={block} />
   return <View layout={{ height: 1, marginVertical: space.md }} style={{ background: color.line }} />
 }

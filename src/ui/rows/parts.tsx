@@ -32,6 +32,7 @@ export type Files = {
   play(path: string): void
   poster(path: string): Promise<ArrayBuffer>
   seconds(path: string): number | undefined
+  page(id: string): Promise<string>
   saves: Saves
 }
 
@@ -42,6 +43,7 @@ export const FilesContext = createContext<Files>({
   play: () => {},
   poster: () => Promise.reject(new Error('No video here')),
   seconds: () => undefined,
+  page: () => Promise.reject(new Error('No chart here')),
   saves: createSaves({ save: () => Promise.reject(new Error('No file here')), after: () => () => {} }),
 })
 

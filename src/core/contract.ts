@@ -278,6 +278,13 @@ export interface ImageBlock {
   link?: string;
 }
 
+export interface ShowBlock {
+  kind: 'show';
+  id: string;
+  heights: number[];
+  title: string;
+}
+
 export interface DividerBlock {
   kind: 'divider';
 }
@@ -290,6 +297,7 @@ export type Block =
   | CodeBlock
   | TableBlock
   | ImageBlock
+  | ShowBlock
   | DividerBlock;
 
 export interface UserRow {
@@ -343,6 +351,7 @@ export interface RowData {
   code: CodeBlock;
   table: TableBlock;
   image: ImageBlock;
+  show: ShowBlock;
   fold: FoldRow;
   tools: ToolsRow;
   event: EventRow;

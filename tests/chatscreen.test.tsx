@@ -31,7 +31,7 @@ mock.module('nitro-ui-glass', () => ({ isLiquidGlassSupported: false, LiquidGlas
 mock.module('nitro-links', () => ({ Linking: {} }))
 mock.module('app-bdtext', () => ({ RichText: 'RichText' }))
 mock.module('app-bdchrome', () => ({
-  Accessible: 'Accessible', Spinner: 'Spinner', Wave: 'Wave',
+  Accessible: 'Accessible', ShowPage: 'ShowPage', Spinner: 'Spinner', Wave: 'Wave',
   BDChrome: { osVersion: () => 26, fontScale: () => 1, reduceMotion: () => false, reduceTransparency: () => false, haptic, caretToEnd: () => {}, acceptPaste, finishComposing: () => { field.composing = false } },
 }))
 mock.module('nitro-ui-renderer/hybrids', () => ({ ImageFactory: {}, ImageLoader: class {} }))

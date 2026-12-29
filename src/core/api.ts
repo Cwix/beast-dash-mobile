@@ -48,6 +48,7 @@ export interface Api {
   tree(id: string, path: string): Promise<Reply<Tree>>;
   fileUrl(id: string, path: string): string;
   imageUrl(path: string): string;
+  showUrl(id: string): string;
   iconUrl(icon: string): string;
   headers(): Record<string, string>;
 }
@@ -118,6 +119,7 @@ export function createApi(ports: Pick<Ports, 'http' | 'after'>, server: Pick<Ser
     tree: (id, path) => get(`tree/${encodeURIComponent(id)}`, { path }),
     fileUrl: (id, path) => address(`download/${encodeURIComponent(id)}`, { path, inline: 1 }),
     imageUrl: path => address('locate-file', { p: path, image: 1 }),
+    showUrl: id => address(`show/${encodeURIComponent(id)}`),
     iconUrl: icon => `${root}${icon}`,
     headers,
   };

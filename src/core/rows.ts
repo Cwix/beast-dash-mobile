@@ -76,15 +76,16 @@ function stepRows(prefix: string, turnId: string, steps: Step[], fold?: string):
   const flushText = () => {
     if (!text.trim()) return
     let at = 0
-    const pictures = new Map<string, number>()
+    const media = new Map<string, number>()
     for (const block of blocksOf(text)) {
-      if (block.kind !== 'image') {
+      if (block.kind !== 'image' && block.kind !== 'show') {
         put(blockRow(`${prefix}:t${segment}:${at++}`, block), under)
         continue
       }
-      const before = pictures.get(block.src) ?? 0
-      pictures.set(block.src, before + 1)
-      out.push(blockRow(`${prefix}:t${segment}:img:${block.src}${before ? `:${before}` : ''}`, block))
+      const name = block.kind === 'image' ? `img:${block.src}` : `show:${block.id}`
+      const before = media.get(name) ?? 0
+      media.set(name, before + 1)
+      out.push(blockRow(`${prefix}:t${segment}:${name}${before ? `:${before}` : ''}`, block))
     }
     text = ''
     segment++
@@ -232,6 +233,7 @@ function blockText(b: Block): string {
   if (b.kind === 'code') return b.text
   if (b.kind === 'table') return [b.head, ...b.rows].map(r => r.map(runsText).join('\t')).join('\n')
   if (b.kind === 'image') return b.src
+  if (b.kind === 'show') return b.title
   return ''
 }
 

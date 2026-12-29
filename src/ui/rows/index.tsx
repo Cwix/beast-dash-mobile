@@ -32,6 +32,7 @@ export function rowRenderers(actions: RowActions): ListRenderers<RowData> {
     code: framedBlock,
     table: framedBlock,
     image: framedBlock,
+    show: ({ item }) => framed(<BlockView key={item.key} id={item.key} block={item.data} actions={actions} />, 6),
     divider: ({ item }) => held(item, 0),
     fold: ({ item }) => framed(<Fold key={item.key} data={item.data} />, 0),
     tools: ({ item }) => framed(<Tools key={item.key} id={item.key} data={item.data} actions={actions} />, 0),
