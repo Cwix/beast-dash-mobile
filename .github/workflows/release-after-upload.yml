@@ -24,7 +24,7 @@ jobs:
     steps:
       - name: Give Apple and the chat time
         if: github.event_name == 'push'
-        run: sleep 45m
+        run: sleep 15m
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.tag || github.ref_name }}
