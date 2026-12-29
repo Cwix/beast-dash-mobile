@@ -3,8 +3,8 @@ import { BDChrome } from 'app-bdchrome'
 import { RichText } from 'app-bdtext'
 import { ScrollView, ScrollViewContent, Text, View } from 'nitro-ui-renderer'
 import type { Api } from '../core/api'
-import { canCompact, ctxText, NOT_IDLE, sendSlash } from '../core/context'
-import type { Link, Project, Server, Session, Turn } from '../core/contract'
+import { ctxText, sendSlash, slashOff } from '../core/context'
+import type { ChatState, Link, Ports, Project, Server, Session, Turn } from '../core/contract'
 import { codexChoices, currentChoice, modelName, MODELS, switchModel, type ModelChoice } from '../core/model'
 import { dashboardUrl, killChat, lastAnswer, renameChat } from '../core/newchat'
 import type { Write, WriteResult } from '../core/outbox'
@@ -15,7 +15,7 @@ import { ReportAnswer } from './ReportAnswer'
 import { openLink } from './rows/actions'
 import { color, space, type } from './theme'
 
-export function ChatMenu({ server, session, projects = [], turns, link, savedAt = null, write, copy, report, demo, codex = false, api, working = false, onClose, onKilled, onSide, onFind }: {
+export function ChatMenu({ server, session, projects = [], turns, link, savedAt = null, write, copy, report, demo, codex = false, api, ports, working, outbox, queued, onClose, onKilled, onSide, onFind }: {
   server: Server
   session: Session
   projects?: Project[]
@@ -28,7 +28,10 @@ export function ChatMenu({ server, session, projects = [], turns, link, savedAt 
   demo: boolean
   codex?: boolean
   api: () => Pick<Api, 'codexModels'>
-  working?: boolean
+  ports: Pick<Ports, 'newId'>
+  working: ChatState['working']
+  outbox: ChatState['outbox']
+  queued: ChatState['queued']
   onClose: () => void
   onKilled: () => void
   onSide?: () => void
@@ -86,8 +89,8 @@ export function ChatMenu({ server, session, projects = [], turns, link, savedAt 
   }
   const save = () => run(() => renameChat(write, link, session.name, label.current), onClose)
   const kill = () => run(() => killChat(write, link, session.name), onKilled)
-  const slash = (command: '/compact' | '/clear') => run(() => sendSlash(write, link, session.name, command), onClose)
-  const idle = !working && canCompact(session.claude)
+  const slash = (command: '/compact' | '/clear') => run(() => sendSlash(write, link, session.name, command, ports), onClose)
+  const off = slashOff(session.claude, { working, outbox, queued })
   const ctx = session.claude?.ctx
   const change = (to: { model: string } | { effort: string }) => run(() => switchModel(write, link, session.name, to), () => setPicking(null))
   const pick = (what: 'model' | 'effort') => (mode === 'chat' ? () => setPicking(what) : undefined)
@@ -171,10 +174,10 @@ export function ChatMenu({ server, session, projects = [], turns, link, savedAt 
               <Text {...type.callout} color={color.text} layout={{ paddingHorizontal: space.sm }}>
                 Clear the context? Claude starts again with an empty conversation in this chat. The old one stays in the history on the server.
               </Text>
-              {!idle && <Text {...type.sub} color={color.dim} layout={{ paddingHorizontal: space.sm }}>{NOT_IDLE}</Text>}
+              {off !== null && <Text {...type.sub} color={color.dim} layout={{ paddingHorizontal: space.sm }}>{off}</Text>}
               {error !== null && <Text {...type.sub} color={color.red} layout={{ paddingHorizontal: space.sm }}>{error}</Text>}
               <PillButton title="Cancel" kind="secondary" disabled={busy} onPress={cancel} />
-              <PillButton title="Clear context" kind="danger" disabled={!idle} busy={busy && 'Clearing…'} onPress={() => slash('/clear')} />
+              <PillButton title="Clear context" kind="danger" disabled={off !== null} busy={busy && 'Clearing…'} onPress={() => slash('/clear')} />
             </View>
           ) : killing ? (
             <View layout={{ gap: space.md }}>
@@ -197,10 +200,10 @@ export function ChatMenu({ server, session, projects = [], turns, link, savedAt 
                 <View layout={{ gap: 6 }}>
                   {ctx?.used ? <Text {...type.sub} color={color.dim} layout={{ paddingHorizontal: space.sm }}>{`Context · ${ctxText(ctx)}`}</Text> : null}
                   <Group>
-                    {codex ? null : <GroupRow label="Compact" icon="refresh" disabled={!idle || busy} onPress={() => slash('/compact')} />}
-                    <GroupRow label="Clear" icon="x" chevron disabled={!idle || busy} onPress={() => setClearing(true)} />
+                    {codex ? null : <GroupRow label="Compact" icon="refresh" disabled={off !== null || busy} onPress={() => slash('/compact')} />}
+                    <GroupRow label="Clear" icon="x" chevron disabled={off !== null || busy} onPress={() => setClearing(true)} />
                   </Group>
-                  {!idle && <Text {...type.sub} color={color.dim} layout={{ paddingHorizontal: space.sm }}>{NOT_IDLE}</Text>}
+                  {off !== null && <Text {...type.sub} color={color.dim} layout={{ paddingHorizontal: space.sm }}>{off}</Text>}
                   {error !== null && <Text {...type.sub} color={color.red} layout={{ paddingHorizontal: space.sm }}>{error}</Text>}
                 </View>
               )}

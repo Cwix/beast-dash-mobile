@@ -1,8 +1,9 @@
-import type { ClaudeInfo, Ctx, Link } from './contract';
+import type { ChatState, ClaudeInfo, Ctx, Link, Ports } from './contract';
 import { menuWrite } from './newchat';
 import type { Write, WriteResult } from './outbox';
 
-export const NOT_IDLE = 'Wait until Claude is idle';
+const NOT_IDLE = 'Wait until Claude is idle';
+const ON_THE_WAY = 'Wait until your last message has gone out';
 
 export const fmtTok = (n: number): string => (n >= 1e6 ? (Math.round(n / 1e5) / 10).toString().replace(/\.0$/, '') + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'k' : String(n));
 
@@ -21,13 +22,26 @@ const restingState = (claude: ClaudeInfo): boolean => ['idle', 'needs-you'].incl
 
 export const canCompact = (claude: ClaudeInfo | null | undefined): boolean => !!claude && claude.mode === 'chat' && restingState(claude);
 
-const sending = new Map<string, Promise<WriteResult>>();
+export const slashOff = (claude: ClaudeInfo | null | undefined, { working, outbox, queued }: Pick<ChatState, 'working' | 'outbox' | 'queued'>): string | null => {
+  if (working || !canCompact(claude)) return NOT_IDLE;
+  return queued.length || outbox.some(({ state }) => state === 'sending' || state === 'unconfirmed') ? ON_THE_WAY : null;
+};
 
-export function sendSlash(write: Write, link: Link, session: string, command: '/compact' | '/clear'): Promise<WriteResult> {
+const sending = new Map<string, Promise<WriteResult>>();
+const unsure = new Map<string, string>();
+
+export function sendSlash(write: Write, link: Link, session: string, command: '/compact' | '/clear', { newId }: Pick<Ports, 'newId'>): Promise<WriteResult> {
   const key = `${session} ${command}`;
   const sent = sending.get(key);
   if (sent) return sent;
-  const next = menuWrite(write, link, 'send', { session, text: command }).finally(() => sending.delete(key));
+  const msgId = unsure.get(key) ?? newId();
+  const next = menuWrite(write, link, 'send', { session, text: command, msgId })
+    .then(result => {
+      if (result.ok || result.reason === 'refused') unsure.delete(key);
+      else if (result.reason === 'unconfirmed') unsure.set(key, msgId);
+      return result;
+    })
+    .finally(() => sending.delete(key));
   sending.set(key, next);
   return next;
 }

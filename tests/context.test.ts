@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import { canCompact, ctxLevel, ctxMark, ctxPct, ctxText, fmtTok, sendSlash } from '../src/core/context';
+import { canCompact, ctxLevel, ctxMark, ctxPct, ctxText, fmtTok, sendSlash, slashOff } from '../src/core/context';
 import type { ClaudeInfo } from '../src/core/contract';
-import type { WriteOutcome } from '../src/core/outbox';
+import type { Write, WriteOutcome } from '../src/core/outbox';
 
 const claude = (more: Partial<ClaudeInfo>): ClaudeInfo => ({ state: 'idle', mode: 'chat', ...more });
 
@@ -9,6 +9,10 @@ const writes = (outcome: WriteOutcome) => {
   const sent: [string, object][] = [];
   return { sent, write: async (path: string, body: object) => (sent.push([path, body]), outcome) };
 };
+
+let ids = 0;
+const ports = { newId: () => `id-${++ids}` };
+const press = (write: Write, command: '/compact' | '/clear', session = 'claude-one') => sendSlash(write, 'live', session, command, ports);
 
 describe('the context meter', () => {
   test('counts tokens as on the web', () => {
@@ -46,25 +50,56 @@ describe('compact and clear', () => {
 
   test('send the command once for a double tap, and again after it is answered', async () => {
     const { sent, write } = writes({ kind: 'ok', reply: { ok: true } });
-    const [first, second] = [sendSlash(write, 'live', 'claude-one', '/compact'), sendSlash(write, 'live', 'claude-one', '/compact')];
+    const [first, second] = [press(write, '/compact'), press(write, '/compact')];
     expect(second).toBe(first);
     expect(await first).toEqual({ ok: true });
-    await sendSlash(write, 'live', 'claude-one', '/clear');
-    await sendSlash(write, 'live', 'claude-one', '/compact');
-    expect(sent).toEqual(['/compact', '/clear', '/compact'].map(text => ['send', { session: 'claude-one', text }]));
+    await press(write, '/clear');
+    await press(write, '/compact');
+    expect(sent).toEqual(['/compact', '/clear', '/compact'].map(text => ['send', { session: 'claude-one', text, msgId: expect.any(String) }]));
+    expect(new Set(sent.map(([, body]) => (body as { msgId: string }).msgId)).size).toBe(3);
   });
 
   test('report a failure or a timeout and never send again by themselves', async () => {
-    for (const outcome of [{ kind: 'refused', error: 'not a chat session' }, { kind: 'unconfirmed', error: 'Not confirmed' }] as WriteOutcome[]) {
+    for (const outcome of [{ kind: 'unconfirmed', error: 'Not confirmed' }, { kind: 'refused', error: 'not a chat session' }] as WriteOutcome[]) {
       const { sent, write } = writes(outcome);
-      expect(await sendSlash(write, 'live', 'claude-one', '/clear')).toMatchObject({ ok: false, error: (outcome as { error: string }).error });
+      expect(await press(write, '/clear')).toMatchObject({ ok: false, error: (outcome as { error: string }).error });
       expect(sent).toHaveLength(1);
     }
   });
 
+  test('go out under the same id until the server has answered', async () => {
+    const outcomes = ['unconfirmed', 'unconfirmed', 'ok', 'unconfirmed', 'refused', 'ok'].map(kind => ({ kind, error: '', reply: { ok: true } }) as unknown as WriteOutcome);
+    const sent: string[] = [];
+    const write: Write = async (_, body) => (sent.push(body.msgId as string), outcomes.shift()!);
+    await press(write, '/clear', 'claude-two');
+    await sendSlash(write, 'offline', 'claude-two', '/clear', ports);
+    for (let i = 0; i < 5; i++) await press(write, '/clear', 'claude-two');
+    const [a, b, c, d, e, f] = sent;
+    expect([b, c, e]).toEqual([a, a, d]);
+    expect(new Set([a, d, f]).size).toBe(3);
+  });
+
+  test('keep an id of their own for each chat and command', async () => {
+    const { sent, write } = writes({ kind: 'unconfirmed', error: '' });
+    await press(write, '/clear', 'claude-three');
+    await press(write, '/compact', 'claude-three');
+    await press(write, '/clear', 'claude-four');
+    expect(new Set(sent.map(([, body]) => (body as { msgId: string }).msgId)).size).toBe(3);
+  });
+
+  test('are off, with the reason, while Claude works or a message is on its way', () => {
+    const off = (more: object, info = claude({})) => slashOff(info, { working: false, outbox: [], queued: [], ...more });
+    const item = (state: string) => ({ outbox: [{ state }] });
+    expect(off({})).toBeNull();
+    expect(off(item('failed'))).toBeNull();
+    expect(off({ working: true })).toBe('Wait until Claude is idle');
+    expect(off({}, claude({ state: 'working' }))).toBe('Wait until Claude is idle');
+    for (const more of [item('sending'), item('unconfirmed'), { queued: [{ id: 'j1' }] }]) expect(off(more)).toBe('Wait until your last message has gone out');
+  });
+
   test('send nothing while the app is offline', async () => {
     const { sent, write } = writes({ kind: 'ok', reply: { ok: true } });
-    expect((await sendSlash(write, 'offline', 'claude-one', '/compact')).ok).toBe(false);
+    expect((await sendSlash(write, 'offline', 'claude-one', '/compact', ports)).ok).toBe(false);
     expect(sent).toHaveLength(0);
   });
 });

@@ -304,7 +304,7 @@ function MenuRoute({ store, server, device, onLeaveDemo, name }: Screen & { name
   const link = useSyncExternalStore(store.connection.subscribe, store.connection.link)
   const savedAt = useSyncExternalStore(store.connection.subscribe, store.connection.savedAt)
   const { chat } = store.chatOf(name, server)
-  const { turns, working } = useSyncExternalStore(chat.subscribe, chat.state)
+  const { turns, working, outbox, queued } = useSyncExternalStore(chat.subscribe, chat.state)
   const inset = useKeyboardInset()
   const session = sessions.find((s) => s.name === name) ?? { name }
   return (
@@ -322,7 +322,10 @@ function MenuRoute({ store, server, device, onLeaveDemo, name }: Screen & { name
         demo={!!onLeaveDemo}
         codex={isCodex(state, session)}
         api={store.api}
+        ports={store.ports}
         working={working}
+        outbox={outbox}
+        queued={queued}
         onClose={navigation.goBack}
         onKilled={() => {
           if (navigation.isFocused()) navigation.pop(2)

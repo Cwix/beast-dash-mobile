@@ -1,6 +1,6 @@
 import { describe, expect, fn, it, render, waitFor } from 'nitro-ui-harness'
 import { View } from 'nitro-ui-renderer'
-import type { Row, Server, Session, Turn } from '../../src/core/contract'
+import type { OutboxItem, Row, Server, Session, Turn } from '../../src/core/contract'
 import { rowsOf } from '../../src/core/rows'
 import { ChatList } from '../../src/ui/ChatList'
 import { ChatMenu } from '../../src/ui/ChatMenu'
@@ -35,8 +35,8 @@ const turn: Turn = {
 
 const rows: Row[] = rowsOf({ name: 'claude-demo', link: 'live', connected: true, loaded: true, savedAt: null, error: null, sessionId: null, cwd: null, turns: [turn], older: 'none', live: null, working: false, since: null, asks: [], queued: [], outbox: [] })
 
-const menu = (state: 'idle' | 'working', write = fn(() => Promise.resolve({ kind: 'ok' as const, reply: { ok: true } })), codex = false) => (
-  <ChatMenu server={server} session={session(state)} turns={[turn]} link="live" write={write} copy={() => {}} report={async () => {}} demo codex={codex} api={() => ({ codexModels: () => Promise.reject(new Error('no models')) })} working={state === 'working'} onClose={() => {}} onKilled={() => {}} />
+const menu = (state: 'idle' | 'working', write = fn(() => Promise.resolve({ kind: 'ok' as const, reply: { ok: true } })), codex = false, outbox: OutboxItem[] = []) => (
+  <ChatMenu server={server} session={session(state)} turns={[turn]} link="live" write={write} copy={() => {}} report={async () => {}} demo codex={codex} api={() => ({ codexModels: () => Promise.reject(new Error('no models')) })} ports={{ newId: () => 'id-1' }} working={state === 'working'} outbox={outbox} queued={[]} onClose={() => {}} onKilled={() => {}} />
 )
 
 describe('context', () => {
@@ -58,7 +58,7 @@ describe('context', () => {
     expect(write).not.toHaveBeenCalled()
     await screen.tap('Clear context')
     await waitFor(() => expect(write).toHaveBeenCalledTimes(1))
-    expect(write).toHaveBeenCalledWith('send', { session: 'claude-demo', text: '/clear' })
+    expect(write).toHaveBeenCalledWith('send', { session: 'claude-demo', text: '/clear', msgId: 'id-1' })
   })
 
   it('keeps Compact and Clear off while a reply is being written and says why', async () => {
@@ -66,6 +66,14 @@ describe('context', () => {
     await render(<Tree ref={screen.ref}>{menu('working')}</Tree>)
     expect(screen.text()).toContain('Wait until Claude is idle')
     await expect(screen.tap('Compact', 500)).rejects.toThrow()
+  })
+
+  it('keeps Compact and Clear off while a message is on its way and says why', async () => {
+    const screen = createScreen()
+    await render(<Tree ref={screen.ref}>{menu('idle', undefined, false, [{ id: '1', session: 'claude-demo', text: 'Go on', mode: 'now', state: 'unconfirmed', at: 1000, error: 'Not confirmed' }])}</Tree>)
+    expect(screen.text()).toContain('Wait until your last message has gone out')
+    await expect(screen.tap('Compact', 500)).rejects.toThrow()
+    await expect(screen.tap('Clear', 500)).rejects.toThrow()
   })
 
   it('offers no Compact for a Codex chat', async () => {
