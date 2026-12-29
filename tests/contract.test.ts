@@ -16,7 +16,6 @@ interface Route {
   errors?: Record<string, string>;
 }
 interface List {
-  commit: string;
   routes: Record<string, Route>;
   errors: Record<string, string>;
   shapes: Record<string, string | Record<string, string>>;

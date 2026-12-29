@@ -108,14 +108,14 @@ const question = (rid: string, count = 1): PendingRequest => ({
 function phone(...requests: PendingRequest[]) {
   const writes: Record<string, unknown>[] = []
   const answers: (WriteOutcome | Promise<WriteOutcome>)[] = []
-  const net = { link: 'live' as Link }
+  const net = { link: 'live' as Link, refusing: null as Link | null }
   const core = createAsks({
     ports: { now: Date.now },
     write: async (_, body) => {
       writes.push(body)
       return answers.shift() ?? OK
     },
-    link: () => net.link,
+    link: (_, refusing) => (refusing ? net.refusing : null) ?? net.link,
   })
   const view = screen()
   const asks = {
@@ -124,7 +124,7 @@ function phone(...requests: PendingRequest[]) {
     answer: (rid: string, ...rest: [any, any?, any?, any?]) => core.answer(S, rid, ...rest),
     openInBrowser: nothing,
   }
-  const draw = (ask: PendingAsk, enabled = net.link === 'live') => view.show(<Ask data={{ ask, enabled }} asks={asks} actions={{} as RowActions} />)
+  const draw = (ask: PendingAsk, enabled = net.link === 'live', refusable = enabled) => view.show(<Ask data={{ ask, enabled, refusable }} asks={asks} actions={{} as RowActions} />)
   const put = (...pending: PendingRequest[]) => {
     const cards = asksOf(S, pending)
     core.set(S, cards)
@@ -268,6 +268,101 @@ describe('a card that may not send has no live buttons', () => {
     }
     expect(p.writes).toEqual([])
   })
+})
+
+describe('a request that is not shown whole is only refused', () => {
+  const grant: PendingRequest['grant'] = [{ type: 'addDirectories', directories: ['/tmp/x'] }]
+  const LOADING = 'The full command is still loading, so it cannot be allowed yet. If it does not appear, open the chat again, or press Deny and ask for it again.'
+
+  test('while its input is loading, also before the stream of the chat is up', async () => {
+    const p = phone()
+    const { input: _, ...short } = { ...permission('l1'), what: 'List files', grant }
+    p.net.link = 'connecting'
+    p.net.refusing = 'live'
+    const ask = p.put(short)
+    p.draw(ask, false, true)
+    await gap()
+    expect(p.says(LOADING)).toBe(true)
+    expect(p.says('In short: List files')).toBe(true)
+    expect(p.says('Still connecting, try again in a moment')).toBe(false)
+    expect([...p.tapsOf('Allow'), ...p.tapsOf('Allow for this chat')]).toEqual([])
+    p.tap('Deny')
+    await wait(20)
+    expect(p.writes).toEqual([{ session: S, rid: 'l1', decision: 'deny', message: 'The user denied this.' }])
+  })
+
+  test('until the input comes, and the note typed before stays', async () => {
+    const p = phone()
+    const { input, ...short } = permission('l2')
+    p.put(short)
+    p.type('Message with Deny (optional)', 'the other folder')
+    await gap()
+    p.put({ ...short, input })
+    expect(p.says(LOADING)).toBe(false)
+    expect(p.lines()).toContain('ls -la')
+    expect(p.tapsOf('Allow')).toEqual([])
+    await gap()
+    expect(p.tapsOf('Allow')).toHaveLength(1)
+    p.tap('Deny')
+    await wait(20)
+    expect(p.writes).toEqual([{ session: S, rid: 'l2', decision: 'deny', message: 'the other folder' }])
+  })
+
+  test('when the input came but does not show the change', async () => {
+    const p = phone({ ...permission('l3'), tool: 'Edit', input: { changes: [{ path: '/a' }] }, grant })
+    await gap()
+    expect(p.says('The full change cannot be shown here, so it cannot be allowed. Press Deny and ask for it in another way.')).toBe(true)
+    expect([...p.tapsOf('Allow'), ...p.tapsOf('Allow for this chat')]).toEqual([])
+    expect(p.tapsOf('Deny')).toHaveLength(1)
+  })
+
+  test('a plan waits for its text, and one without text says so and can be approved', async () => {
+    const p = phone()
+    const plan: PendingRequest = { rid: 'l4', kind: 'question', tool: 'ExitPlanMode', at: Date.now() }
+    p.put(plan)
+    await gap()
+    expect(p.says('The full plan is still loading, so it cannot be allowed yet. If it does not appear, open the chat again, or press Keep planning and ask for it again.')).toBe(true)
+    expect(p.tapsOf('Approve and start')).toEqual([])
+    expect(p.tapsOf('Keep planning')).toHaveLength(1)
+    p.put({ ...plan, input: {} })
+    await gap()
+    expect(p.says('Claude did not write a plan. It starts without one if you approve.')).toBe(true)
+    p.tap('Approve and start')
+    await wait(20)
+    expect(p.writes).toEqual([{ session: S, rid: 'l4', decision: 'allow' }])
+  })
+})
+
+test('a card says in words what is asked and why', () => {
+  const p = phone({ ...permission('t1'), tool: 'Network', input: { host: 'example.com' }, reason: 'To fetch the list' })
+  expect(p.says('Claude wants to use the network')).toBe(true)
+  expect(p.says('To fetch the list')).toBe(true)
+  expect(p.lines()).toContain('Connect to example.com')
+  p.put({ ...permission('t2'), tool: 'Edit', input: { changes: [{ path: '/a', kind: { type: 'delete' }, diff: '' }] } })
+  expect(p.says('Claude wants to delete a file')).toBe(true)
+  p.put({ ...permission('t3'), input: { command: 'ls', description: 'List\u202e files' } })
+  expect(p.says('Claude says: List\\u202e files')).toBe(true)
+})
+
+test('a press on a card that was replaced sends nothing, also when the id is used again', async () => {
+  const p = phone(permission('t4'))
+  await gap()
+  const [old] = p.tapsOf('Deny')
+  p.put({ ...permission('t4', 'rm -rf build'), at: Date.now() + 1 })
+  await gap()
+  old!.onTap!()
+  await wait(20)
+  expect(p.writes).toEqual([])
+})
+
+test('hidden characters of a question are written out and the answer keeps its own text', async () => {
+  const label = 'Red\u202e'
+  const p = phone({ ...question('t5'), questions: [{ question: 'Which\u200b?', header: 'He\u200bad', options: [{ label, description: 'Wa\u200brm' }] }] })
+  await gap()
+  for (const text of ['Which\\u200b?', 'He\\u200bad', 'Red\\u202e', 'Wa\\u200brm']) expect(p.says(text)).toBe(true)
+  p.tap('Red\\u202e, Wa\\u200brm')
+  await wait(20)
+  expect(p.writes).toEqual([{ session: S, rid: 't5', decision: 'allow', answers: { 'Which\u200b?': label } }])
 })
 
 describe('questions', () => {

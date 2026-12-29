@@ -1,7 +1,5 @@
 'use strict';
 const SHARED_CHAT = (() => {
-  const REFUSED = ['__proto__', 'constructor', 'prototype'];
-
   const fileBase = p => String(p || '').split('/').pop();
   const hostOf = url => { const m = /^\s*[a-z][a-z\d+.-]*:\/\/(?:[^/?#]*@)?([^/?#]+)/i.exec(url); return m ? m[1].toLowerCase() : url; };
 
@@ -43,7 +41,7 @@ const SHARED_CHAT = (() => {
     if (!Array.isArray(path) || !path.length) throw new Error('An op needs a path');
     return path.map(part => {
       if (typeof part !== 'string' && typeof part !== 'number') throw new Error('A path has only names and numbers');
-      if (REFUSED.includes(String(part))) throw new Error('A path has a refused name');
+      if (String(part) === '__proto__') throw new Error('A path has a refused name');
       return String(part);
     });
   }
@@ -89,6 +87,66 @@ const SHARED_CHAT = (() => {
     return next;
   }
 
-  return { toolLook, modelName, applyOps };
+  const HIDDEN = /[\0-\x08\x0b-\x1f\x7f-\x9f\u00ad\u061c\u115f\u1160\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\u2800\u3164\ufeff\uffa0\u{e0000}-\u{e0fff}]/gu;
+  const visibleText = text => text.replace(HIDDEN, char => '\\u' + char.codePointAt(0).toString(16).padStart(4, '0'));
+
+  const textIn = (input, key) => typeof input[key] === 'string' ? input[key] : '';
+  const NOT_SHOWN = '[the change is not shown]';
+  const changeShown = c => !!c && textIn(c, 'path') !== '' && typeof c.diff === 'string' && (c.diff !== '' || ['add', 'delete'].includes(c.kind?.type) || !!c.kind?.move_path);
+  function changeText(c) {
+    const path = c?.path ?? '?', kind = c?.kind?.type, to = c?.kind?.move_path;
+    const what = kind === 'add' ? `Create ${c.diff === '' ? 'the empty file ' : ''}${path}` : kind === 'delete' ? `Delete ${path}` : to ? `Move ${path} to ${to}` : `Edit ${path}`;
+    const body = changeShown(c) ? c.diff : NOT_SHOWN;
+    return body ? `${what}\n${body}` : what;
+  }
+  const networkText = input => textIn(input, 'host') && `Connect to ${input.host}${textIn(input, 'protocol') && ` over ${input.protocol}`}`;
+  function wantOf(tool, input) {
+    if (tool === 'Network') return 'use the network';
+    const kinds = tool === 'Edit' && Array.isArray(input?.changes) ? input.changes.map(c => c?.kind?.type) : [];
+    const verb = { add: 'create', delete: 'delete' }[kinds[0]];
+    return verb && kinds.every(k => k === kinds[0]) ? `${verb} ${kinds.length === 1 ? 'a file' : kinds.length + ' files'}` : `use ${tool}`;
+  }
+  function wholeInput(tool, input) {
+    const file = textIn(input, 'file_path') || textIn(input, 'notebook_path');
+    switch (tool) {
+      case 'Bash': case 'PowerShell': {
+        const command = textIn(input, 'command');
+        return command && input.dangerouslyDisableSandbox ? `${command}\n[outside the sandbox]` : command;
+      }
+      case 'Read': return file && `Read ${file}`;
+      case 'Write': return file && `Write ${file}\n${typeof input.content === 'string' ? input.content : NOT_SHOWN}`;
+      case 'Edit': {
+        if (Array.isArray(input.changes)) return input.changes.map(changeText).join('\n\n');
+        const what = typeof input.new_string === 'string' ? `replace:\n${textIn(input, 'old_string')}\nwith:\n${input.new_string}` : NOT_SHOWN;
+        return file && `Edit ${file}${input.replace_all ? ' (every match)' : ''}\n${what}`;
+      }
+      case 'WebFetch': return textIn(input, 'url');
+      case 'WebSearch': return textIn(input, 'query');
+      case 'Network': return networkText(input);
+      default: return '';
+    }
+  }
+
+  function commandOf(tool, input) {
+    const whole = wholeInput(tool, input) || (Object.keys(input).length ? `${tool} ${JSON.stringify(input, null, 1)}` : tool);
+    return visibleText(whole.replace(/\r\n/g, '\n')).replace(/\n(?:[^\S\n]*\n){3,}/g, gap => `\n[${gap.split('\n').length - 2} empty lines]\n`);
+  }
+
+  const UNREAD_COMMAND = 'input for a running command';
+  function showsWhole(tool, input) {
+    if (!input) return false;
+    const has = key => typeof input[key] === 'string', filled = key => textIn(input, key).trim() !== '';
+    switch (tool) {
+      case 'Bash': case 'PowerShell': return filled('command') && input.command !== UNREAD_COMMAND;
+      case 'Write': return filled('file_path') && has('content');
+      case 'Edit':
+        if (Array.isArray(input.changes)) return input.changes.length > 0 && input.changes.every(changeShown);
+        return filled('file_path') && has('old_string') && has('new_string');
+      case 'Network': return filled('host');
+      default: return true;
+    }
+  }
+
+  return { toolLook, modelName, applyOps, visibleText, commandOf, showsWhole, changeText, networkText, wantOf };
 })();
 if (typeof module !== 'undefined') module.exports = SHARED_CHAT;

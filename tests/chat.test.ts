@@ -662,6 +662,20 @@ describe('the rest of the state', () => {
     expect(w.chat.state().asks).toHaveLength(1);
   });
 
+  test('a large input that the state leaves out comes with the live stream', async () => {
+    const w = world();
+    const command = 'echo '.repeat(20_000);
+    const req = { rid: 'r1', kind: 'permission' as const, tool: 'Bash', what: 'Print a lot', at: START };
+    w.session.claude!.ask = req;
+    w.write([]);
+    w.chat.open();
+    await w.advance(50);
+    expect(w.chat.state()).toMatchObject({ link: 'connecting', connected: true, asks: [{ rid: 'r1', what: 'Print a lot', waits: expect.stringContaining('still loading') }] });
+    w.send(snapshot({ pending: [{ ...req, input: { command } }] }));
+    await w.advance(50);
+    expect(w.chat.state()).toMatchObject({ link: 'live', asks: [{ rid: 'r1', what: command, waits: null }] });
+  });
+
   test('nothing is called working while the connection is not live', async () => {
     const w = await opened();
     w.send(begin(w.now()), delta('a'));

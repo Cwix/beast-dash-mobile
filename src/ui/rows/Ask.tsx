@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Accessible, BDChrome } from 'app-bdchrome'
 import { RichText } from 'app-bdtext'
 import { ScrollView, ScrollViewContent, Text, View, type TextInputRef } from 'nitro-ui-renderer'
-import { answersInstantly, answersOf, answersReady, ASK_GAP_MS, piecesOf, togglePick, type AskDraft, type Pick } from '../../core/ask'
+import { answersInstantly, answersOf, answersReady, ASK_GAP_MS, piecesOf, shownText, togglePick, type AskDraft, type Pick } from '../../core/ask'
 import type { AnswerResult, Answers, AskRow, Decision, PendingAsk, PermissionAsk, PlanAsk, Question, QuestionAsk, SecretAsk } from '../../core/contract'
 import { blocksOf } from '../../core/markdown'
 import { ageText } from '../Chats'
@@ -23,7 +23,7 @@ export type AskActions = {
 
 type Reply = (decision: Decision, answers?: Answers, message?: string, scope?: 'session') => void
 type Phase = 'open' | Decision | 'session' | 'answered' | 'closed'
-type CardProps = { draft: AskDraft; change: (draft: AskDraft) => void; reply: Reply; off: boolean; phase: Phase }
+type CardProps = { draft: AskDraft; change: (draft: AskDraft) => void; reply: Reply; off: boolean; refuseOff: boolean; phase: Phase }
 
 const LONG_LINES = 11
 const LONG_TEXT = 400
@@ -100,12 +100,22 @@ function Command({ text }: { text: string }) {
   )
 }
 
-function Permission({ ask, draft, change, reply, off, phase }: CardProps & { ask: PermissionAsk }) {
-  const command = useMemo(() => <Command text={ask.what} />, [ask.what])
+function Waits({ why, what }: { why: string; what: string }) {
+  return (
+    <View layout={{ gap: space.xs }}>
+      <Text {...type.callout} color={color.text}>{why}</Text>
+      {what ? <Text {...type.sub} color={color.dim}>{`In short: ${what}`}</Text> : null}
+    </View>
+  )
+}
+
+function Permission({ ask, draft, change, reply, off, refuseOff, phase }: CardProps & { ask: PermissionAsk }) {
+  const command = useMemo(() => (ask.waits ? <Waits why={ask.waits} what={ask.what} /> : <Command text={ask.what} />), [ask.waits, ask.what])
   return (
     <>
       <View layout={{ gap: space.xs }}>
-        <Text {...type.title} color={color.text}>{`Allow ${ask.tool}?`}</Text>
+        <Text {...type.title} color={color.text}>{ask.title}</Text>
+        {ask.says ? <Text {...type.callout} color={color.muted}>{ask.says}</Text> : null}
         {ask.reason ? <Text {...type.callout} color={color.muted}>{ask.reason}</Text> : null}
       </View>
       {command}
@@ -119,14 +129,14 @@ function Permission({ ask, draft, change, reply, off, phase }: CardProps & { ask
       ) : null}
       <Field multiline placeholder="Message with Deny (optional)" defaultValue={draft.note} onTextChanged={note => change({ ...draft, note })} />
       {ask.grant && phase !== 'answered' ? (
-        <PillButton title="Allow for this chat" kind="secondary" busy={phase === 'session' && SENDING} disabled={off} onPress={() => reply('allow', undefined, undefined, 'session')} />
+        <PillButton title="Allow for this chat" kind="secondary" busy={phase === 'session' && SENDING} disabled={off || !!ask.waits} onPress={() => reply('allow', undefined, undefined, 'session')} />
       ) : null}
       <Buttons phase={phase}>
         <View layout={{ flex: 1 }}>
-          <PillButton title="Allow" kind="primary" busy={phase === 'allow' && SENDING} disabled={off} onPress={() => reply('allow')} />
+          <PillButton title="Allow" kind="primary" busy={phase === 'allow' && SENDING} disabled={off || !!ask.waits} onPress={() => reply('allow')} />
         </View>
         <View layout={{ flex: 1 }}>
-          <PillButton title="Deny" kind="secondary" busy={phase === 'deny' && SENDING} disabled={off} onPress={() => reply('deny', undefined, draft.note)} />
+          <PillButton title="Deny" kind="secondary" busy={phase === 'deny' && SENDING} disabled={refuseOff} onPress={() => reply('deny', undefined, draft.note)} />
         </View>
       </Buttons>
     </>
@@ -171,16 +181,17 @@ function PlanText({ ask, actions }: { ask: PlanAsk; actions: RowActions }) {
   const [all, toggle] = useOpen(ask.rid)
   const lines = ask.plan.split('\n')
   const cut = !all && lines.length > PLAN_LINES
+  if (ask.waits) return <Waits why={ask.waits} what="" />
   return (
     <View layout={{ gap: space.sm }}>
-      {ask.plan ? null : <Text {...type.callout} color={color.dim}>The plan shows here once the chat is live</Text>}
+      {ask.plan ? null : <Text {...type.callout} color={color.text}>{ask.instead}</Text>}
       {blocksOf(cut ? lines.slice(0, PLAN_LINES).join('\n') : ask.plan).map((block, i) => <BlockView key={i} id={`${ask.rid}:${i}`} block={block} actions={actions} />)}
       {cut ? <PillButton title="Show all" kind="ghost" size={44} onPress={toggle} /> : null}
     </View>
   )
 }
 
-function Plan({ ask, draft, change, reply, off, phase, actions }: CardProps & { ask: PlanAsk; actions: RowActions }) {
+function Plan({ ask, draft, change, reply, off, refuseOff, phase, actions }: CardProps & { ask: PlanAsk; actions: RowActions }) {
   const plan = useMemo(() => <PlanText ask={ask} actions={actions} />, [ask, actions])
   return (
     <>
@@ -188,10 +199,10 @@ function Plan({ ask, draft, change, reply, off, phase, actions }: CardProps & { 
       <Field multiline placeholder="What to change (optional)" defaultValue={draft.note} onTextChanged={note => change({ ...draft, note })} />
       <Buttons phase={phase}>
         <View layout={{ flex: 5 }}>
-          <PillButton title="Approve and start" kind="primary" size={44} busy={phase === 'allow' && SENDING} disabled={off} onPress={() => reply('allow')} />
+          <PillButton title="Approve and start" kind="primary" size={44} busy={phase === 'allow' && SENDING} disabled={off || !!ask.waits} onPress={() => reply('allow')} />
         </View>
         <View layout={{ flex: 4 }}>
-          <PillButton title="Keep planning" kind="secondary" size={44} busy={phase === 'deny' && SENDING} disabled={off} onPress={() => reply('deny', undefined, draft.note)} />
+          <PillButton title="Keep planning" kind="secondary" size={44} busy={phase === 'deny' && SENDING} disabled={refuseOff} onPress={() => reply('deny', undefined, draft.note)} />
         </View>
       </Buttons>
     </>
@@ -223,12 +234,12 @@ function Options({ question, place, pick, off, onPick, onOther }: { question: Qu
     <View layout={{ gap: space.sm }}>
       <View layout={{ gap: space.xs }}>
         {place ? <SectionLabel title={place} inset={0} /> : null}
-        {question.header ? <Text {...type.sub} color={color.dim}>{question.header}</Text> : null}
-        <Text {...type.headline} color={color.text}>{question.question}</Text>
+        {question.header ? <Text {...type.sub} color={color.dim}>{shownText(question.header)}</Text> : null}
+        <Text {...type.headline} color={color.text}>{shownText(question.question)}</Text>
         {question.multiSelect ? <Text {...type.sub} color={color.dim}>Choose one or more</Text> : null}
       </View>
       {question.options.map(({ label, description }) => (
-        <Option key={label} label={label} description={description} chosen={pick?.picked.includes(label) ?? false} off={off} onPick={() => onPick(label)} />
+        <Option key={label} label={shownText(label)} description={description && shownText(description)} chosen={pick?.picked.includes(label) ?? false} off={off} onPick={() => onPick(label)} />
       ))}
       <Field multiline placeholder="Your own answer" defaultValue={pick?.other ?? ''} onTextChanged={onOther} />
     </View>
@@ -284,7 +295,7 @@ function Questions({ ask, draft, change, reply, off, phase }: CardProps & { ask:
   )
 }
 
-function Card({ data: { ask, enabled }, asks, actions }: { data: AskRow; asks: AskActions; actions: RowActions }) {
+function Card({ data: { ask, enabled, refusable }, asks, actions }: { data: AskRow; asks: AskActions; actions: RowActions }) {
   const [draft, setDraft] = useState(() => asks.draft(ask.rid))
   const [phase, setPhase] = useState<Phase>('open')
   const [error, setError] = useState('')
@@ -295,7 +306,11 @@ function Card({ data: { ask, enabled }, asks, actions }: { data: AskRow; asks: A
 
   useEffect(() => {
     const timer = setTimeout(() => setFresh(false), ASK_GAP_MS)
-    return () => clearTimeout(timer)
+    locked.current = false
+    return () => {
+      clearTimeout(timer)
+      locked.current = true
+    }
   }, [])
 
   useEffect(() => {
@@ -324,8 +339,10 @@ function Card({ data: { ask, enabled }, asks, actions }: { data: AskRow; asks: A
     setPhase(locked.current ? 'closed' : 'open')
     setError(result.error)
   }
-  const card = { draft, change, reply, off: !enabled || fresh || phase !== 'open', phase }
-  const waiting = answerable && !enabled && phase === 'open'
+  const closed = fresh || phase !== 'open'
+  const card = { draft, change, reply, off: !enabled || closed, refuseOff: !refusable || closed, phase }
+  const refuseOnly = refusable && (ask.kind === 'permission' || ask.kind === 'plan') && !!(ask.waits || error)
+  const waiting = answerable && !enabled && phase === 'open' && !refuseOnly
   const note = waiting ? 'Still connecting, try again in a moment' : error
 
   return (

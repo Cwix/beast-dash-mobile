@@ -34,6 +34,12 @@ declare const SHARED_CHAT: {
   toolLook<T extends SHARED_CHAT.ToolCall>(t: T): SHARED_CHAT.ToolLook<T>;
   modelName(id: unknown): string | null;
   applyOps<T extends object>(state: T, ops: unknown): T;
+  visibleText(text: string): string;
+  commandOf(tool: string, input: Record<string, unknown>): string;
+  showsWhole(tool: string, input: Record<string, unknown> | null | undefined): boolean;
+  changeText(change: unknown): string;
+  networkText(input: Record<string, unknown>): string;
+  wantOf(tool: string, input: Record<string, unknown> | null | undefined): string;
 };
 
 export = SHARED_CHAT;

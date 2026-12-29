@@ -245,11 +245,17 @@ describe('patch', () => {
     expect(value).toEqual({ a: 1 });
   });
 
-  test.each(['__proto__', 'constructor', 'prototype'])('refuses %s anywhere in a path', key => {
-    for (const path of [[key], ['runtime', key, 'x'], ['runtime', key]]) {
+  test('refuses __proto__ anywhere in a path', () => {
+    for (const path of [['__proto__'], ['runtime', '__proto__', 'x'], ['runtime', '__proto__']]) {
       expect(() => applyOps(sample(), [[path, { polluted: true }]])).toThrow(PatchError);
       expect(() => applyOps(sample(), [[path]])).toThrow(PatchError);
     }
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+  });
+
+  test.each(['constructor', 'prototype'])('takes %s as a name of the state and never follows the built-in one', key => {
+    expect(applyOps(sample(), [[['runtime', key], { a: 1 }], [['runtime', key, 'a'], 2]]).runtime).toMatchObject({ [key]: { a: 2 } });
+    expect(() => applyOps(sample(), [[['runtime', key, 'polluted'], true]])).toThrow(PatchError);
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
   });
 

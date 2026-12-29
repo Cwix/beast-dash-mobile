@@ -5,7 +5,7 @@ import { createWrite } from '../../src/core/outbox';
 import { SERVER, TOKEN, rng, seeds, settle, watchLogs, world, type Reply } from './kit';
 
 const CHAT = 'claude-one';
-const permission = (rid: string, what: string): PendingAsk => ({ kind: 'permission', rid, at: 1, what, tool: 'Bash', input: { command: what }, reason: null });
+const permission = (rid: string, what: string): PendingAsk => ({ kind: 'permission', rid, at: 1, what, tool: 'Bash', title: 'Claude wants to use Bash', input: { command: what }, says: null, reason: null, waits: null });
 
 const setup = (handler: () => Reply | Promise<Reply> = () => ({ json: { ok: true } })) => {
   const w = world(handler);

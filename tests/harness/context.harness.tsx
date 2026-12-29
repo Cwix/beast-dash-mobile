@@ -33,7 +33,7 @@ const turn: Turn = {
   ],
 }
 
-const rows: Row[] = rowsOf({ name: 'claude-demo', link: 'live', loaded: true, savedAt: null, error: null, sessionId: null, cwd: null, turns: [turn], older: 'none', live: null, working: false, since: null, asks: [], queued: [], outbox: [] })
+const rows: Row[] = rowsOf({ name: 'claude-demo', link: 'live', connected: true, loaded: true, savedAt: null, error: null, sessionId: null, cwd: null, turns: [turn], older: 'none', live: null, working: false, since: null, asks: [], queued: [], outbox: [] })
 
 const menu = (state: 'idle' | 'working', write = fn(() => Promise.resolve({ kind: 'ok' as const, reply: { ok: true } })), codex = false) => (
   <ChatMenu server={server} session={session(state)} turns={[turn]} link="live" write={write} copy={() => {}} report={async () => {}} demo codex={codex} api={() => ({ codexModels: () => Promise.reject(new Error('no models')) })} working={state === 'working'} onClose={() => {}} onKilled={() => {}} />

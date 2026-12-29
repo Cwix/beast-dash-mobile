@@ -106,10 +106,10 @@ describe('the demo without a server', () => {
   it('takes the permission that a chat asks for', async () => {
     const { screen, requests, open } = await start()
     await open('Add due dates to tasks', 'claude-todo-api')
-    await waitFor(() => expect(screen.text()).toContain('Allow Bash?'), SLOW)
+    await waitFor(() => expect(screen.text()).toContain('Claude wants to use Bash'), SLOW)
     await screen.tap('Allow', 10000)
     await waitFor(() => expect(screen.text()).toContain('all 31 tests pass'), SLOW)
-    expect(screen.text()).not.toContain('Allow Bash?')
+    expect(screen.text()).not.toContain('Claude wants to use Bash')
     expect(screen.text()).not.toContain('I did not run it')
     expect(requests).toEqual([])
   }, 90000)

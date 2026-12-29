@@ -8,6 +8,7 @@ let turns = 0
 const state = (more: Partial<ChatState> = {}): ChatState => ({
   name: `chat-${++chats}`,
   link: 'live',
+  connected: true,
   loaded: true,
   savedAt: null,
   error: null,
@@ -150,7 +151,8 @@ describe('rowsOf', () => {
     })
     const rows = rowsOf(s)
     expect(kinds(rows)).toEqual(['user', 'outbox', 'para', 'ask', 'outbox', 'outbox', 'end'])
-    expect(rows[3]).toMatchObject({ key: 'ask:r1', data: { enabled: false } })
+    expect(rows[3]).toMatchObject({ key: 'ask:r1', data: { enabled: false, refusable: true } })
+    expect(rowsOf({ ...s, link: 'offline', connected: false })[3]).toMatchObject({ data: { enabled: false, refusable: false } })
     expect(rowsOf({ ...s, link: 'live' })[3]!.hash).not.toBe(rows[3]!.hash)
   })
 

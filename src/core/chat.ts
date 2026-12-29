@@ -239,6 +239,7 @@ export function createChat(name: string, parts: ChatParts): Chat {
     return {
       name,
       link,
+      connected: connection.link() === 'live',
       loaded: page !== null,
       savedAt,
       error: live.error ?? readError,

@@ -12,6 +12,7 @@ import type {
   SecretCard,
 } from './contract';
 import type { Write } from './outbox';
+import SHARED_CHAT from './shared-chat.cjs';
 
 export interface Pick {
   picked: string[];
@@ -26,7 +27,7 @@ export interface AskDraft {
 export interface AsksOptions {
   ports: { now: Ports['now'] };
   write: Write;
-  link(session: string): Link;
+  link(session: string, refusing?: boolean): Link;
   onUnpaired?(): void;
 }
 
@@ -57,52 +58,19 @@ const DENIED: Record<'permission' | 'question' | 'plan', string> = {
   plan: 'The user wants to keep planning.',
 };
 const GONE = 'no such request';
-const HIDDEN =
-  /[\0-\x08\x0b-\x1f\x7f-\x9f\u00ad\u061c\u115f\u1160\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\u2800\u3164\ufeff\uffa0\u{e0000}-\u{e0fff}]/gu;
 
 const textIn = (input: Record<string, unknown>, key: string) => {
   const value = input[key];
   return typeof value === 'string' ? value : '';
 };
 
-const NOT_SHOWN = '[the change is not shown]';
+export const { commandOf } = SHARED_CHAT;
+export const shownText = (text: string) => SHARED_CHAT.visibleText(text.replace(/\r\n/g, '\n'));
 
-function wholeInput(tool: string, input: Record<string, unknown>): string {
-  const file = textIn(input, 'file_path') || textIn(input, 'notebook_path');
-  switch (tool) {
-    case 'Bash':
-    case 'PowerShell': {
-      const command = textIn(input, 'command');
-      return command && input.dangerouslyDisableSandbox ? `${command}\n[outside the sandbox]` : command;
-    }
-    case 'Read':
-      return file && `Read ${file}`;
-    case 'Write':
-      return file && `Write ${file}\n${typeof input.content === 'string' ? input.content : NOT_SHOWN}`;
-    case 'Edit': {
-      if (Array.isArray(input.changes)) {
-        return input.changes
-          .map((change: { path?: unknown; diff?: unknown } | null) => `Edit ${change?.path ?? '?'}\n${change?.diff ?? NOT_SHOWN}`)
-          .join('\n\n');
-      }
-      const what = typeof input.new_string === 'string' ? `replace:\n${textIn(input, 'old_string')}\nwith:\n${input.new_string}` : NOT_SHOWN;
-      return file && `Edit ${file}${input.replace_all ? ' (every match)' : ''}\n${what}`;
-    }
-    case 'WebFetch':
-      return textIn(input, 'url');
-    case 'WebSearch':
-      return textIn(input, 'query');
-    default:
-      return '';
-  }
-}
-
-const visible = (text: string) => text.replace(HIDDEN, char => `\\u${(char.codePointAt(0) ?? 0).toString(16).padStart(4, '0')}`);
-
-export function commandOf(tool: string, input: Record<string, unknown>): string {
-  const whole = wholeInput(tool, input) || (Object.keys(input).length ? `${tool} ${JSON.stringify(input, null, 1)}` : tool);
-  return visible(whole.replace(/\r\n/g, '\n')).replace(/\n(?:[^\S\n]*\n){3,}/g, gap => `\n[${gap.split('\n').length - 2} empty lines]\n`);
-}
+const waitsFor = (what: string, refusal: string, arrived: boolean) =>
+  arrived
+    ? `The full ${what} cannot be shown here, so it cannot be allowed. Press ${refusal} and ask for it in another way.`
+    : `The full ${what} is still loading, so it cannot be allowed yet. If it does not appear, open the chat again, or press ${refusal} and ask for it again.`;
 
 const grantLines = (grant: Grant[]) =>
   grant.flatMap(update =>
@@ -113,7 +81,7 @@ const grantLines = (grant: Grant[]) =>
 export const piecesOf = (text: string): string[] =>
   (text.match(/[^]{1,2000}(?:\n|$)|[^]{2000}/gu) ?? []).map(piece => piece.replace(/\n$/, ''));
 
-export function askOf(request: PendingRequest): PendingAsk {
+export function askOf(request: PendingRequest, agent = 'Claude'): PendingAsk {
   const { rid, at } = request;
   const input = request.input ?? {};
   const tool = request.tool || 'a tool';
@@ -122,11 +90,32 @@ export function askOf(request: PendingRequest): PendingAsk {
     return { kind: 'question', rid, at, what: request.what ?? '', questions, ...(request.async ? { async: true } : {}) };
   }
   if (request.kind === 'question' && tool === 'ExitPlanMode') {
-    return { kind: 'plan', rid, at, what: request.what ?? '', plan: textIn(input, 'plan').trim() };
+    const file = textIn(input, 'planFilePath');
+    return {
+      kind: 'plan',
+      rid,
+      at,
+      what: request.what ?? '',
+      plan: shownText(textIn(input, 'plan').trim()),
+      instead: file ? `The plan is in ${shownText(file)}` : `${agent} did not write a plan. It starts without one if you approve.`,
+      waits: SHARED_CHAT.showsWhole(tool, request.input) ? null : waitsFor('plan', 'Keep planning', !!request.input),
+    };
   }
-  const reason = [textIn(input, 'description'), request.reason ?? ''].filter(Boolean).join('\n');
-  const what = request.input ? commandOf(tool, input) : request.what || tool;
-  return { kind: 'permission', rid, at, what, tool, input, reason: reason || null, ...(request.grant ? { grant: grantLines(request.grant).map(visible) } : {}) };
+  const whole = SHARED_CHAT.showsWhole(tool, request.input);
+  const says = tool === 'Bash' ? shownText(textIn(input, 'description')) : '';
+  return {
+    kind: 'permission',
+    rid,
+    at,
+    what: whole ? commandOf(tool, input) : shownText(request.what ?? ''),
+    tool,
+    title: `${agent} wants to ${shownText(SHARED_CHAT.wantOf(tool, request.input))}`,
+    input,
+    says: says ? `${agent} says: ${says}` : null,
+    reason: request.reason ? shownText(request.reason) : null,
+    waits: whole ? null : waitsFor(tool === 'Edit' || tool === 'Write' ? 'change' : 'command', 'Deny', !!request.input),
+    ...(request.grant ? { grant: grantLines(request.grant).map(SHARED_CHAT.visibleText) } : {}),
+  };
 }
 
 function whereOf(card: SecretCard): string | null {
@@ -140,9 +129,10 @@ export function asksOf(
   pending: PendingRequest[],
   secrets: SecretCard[] = [],
   problems: ProblemCard[] = [],
+  agent?: string,
 ): PendingAsk[] {
   return [
-    ...pending.map(askOf),
+    ...pending.map(request => askOf(request, agent)),
     ...secrets
       .filter(card => card.session === session)
       .map((card): PendingAsk => ({
@@ -187,11 +177,15 @@ function problemWith(ask: PendingAsk, decision: Decision, answers: Answers | und
   if (ask.kind === 'problem') return 'Open it in the browser';
   if (ask.kind === 'secret') return decision === 'allow' && !message ? 'Type a value first' : null;
   if (message.length > ANSWER_MAX) return `The message is too long (${ANSWER_MAX} characters max)`;
+  if (ask.kind !== 'question' && decision === 'allow' && ask.waits) return ask.waits;
   if (ask.kind !== 'question' || decision === 'deny') return null;
   if (!answersReady(ask.questions, answers ?? {})) return 'Answer every question first';
   if (Object.values(answers ?? {}).some(answer => answer.length > ANSWER_MAX)) return `An answer is too long (${ANSWER_MAX} characters max)`;
   return null;
 }
+
+const waitsIn = (ask: PendingAsk) => 'waits' in ask && !!ask.waits;
+const loadedOf = (before: PendingAsk, now: PendingAsk) => before.kind === now.kind && before.at === now.at && (waitsIn(before) || waitsIn(now));
 
 export function createAsks({ ports, write, link, onUnpaired }: AsksOptions): Asks {
   const cards = new Map<string, Map<string, Card>>();
@@ -205,12 +199,15 @@ export function createAsks({ ports, write, link, onUnpaired }: AsksOptions): Ask
   return {
     set(session, asks) {
       const before = cards.get(session);
+      const order = [...(before?.keys() ?? [])];
       const after = new Map<string, Card>();
-      for (const ask of asks) {
+      for (const [i, ask] of asks.entries()) {
         const known = before?.get(ask.rid);
         const sig = JSON.stringify(ask);
-        const same = known?.sig === sig ? known : null;
-        after.set(ask.rid, same ?? { ask, sig, shownAt: ports.now(), phase: 'open', draft: { picks: [], note: '' } });
+        const kept = known && (known.sig === sig || loadedOf(known.ask, ask)) ? known : null;
+        const card: Card = kept ?? { ask, sig, shownAt: ports.now(), phase: 'open', draft: { picks: [], note: '' } };
+        if (card.sig !== sig || order[i] !== ask.rid) Object.assign(card, { ask, sig, shownAt: ports.now() });
+        after.set(ask.rid, card);
       }
       cards.set(session, after);
     },
@@ -225,7 +222,7 @@ export function createAsks({ ports, write, link, onUnpaired }: AsksOptions): Ask
       if (!card) return { ok: false, reason: 'gone', error: 'This request is not open any more' };
       if (card.phase !== 'open') return { ok: false, reason: 'already-answered', error: ALREADY };
       const { ask } = card;
-      const now = link(session);
+      const now = link(session, decision === 'deny' && (ask.kind === 'permission' || ask.kind === 'plan'));
       if (now === 'unpaired') return { ok: false, reason: 'unpaired', error: 'This phone is not paired any more' };
       if (now !== 'live') return { ok: false, reason: 'not-live', error: 'Still connecting, try again in a moment' };
       const shownFor = ports.now() - card.shownAt;

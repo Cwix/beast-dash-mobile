@@ -108,7 +108,7 @@ export function createStore({ ports: base, media, icons: renderer }: Device) {
   const asks = createAsks({
     ports: scoped,
     write,
-    link: (session) => chats.get(session)?.chat.state().link ?? connection.link(),
+    link: (session, refusing) => (refusing ? undefined : chats.get(session)?.chat.state().link) ?? connection.link(),
     onUnpaired: connection.retry,
   })
   const cache = createCache(kv)
@@ -183,7 +183,8 @@ export function createStore({ ports: base, media, icons: renderer }: Device) {
         outbox,
         ask: {
           asks: (pending, secrets, problems) => {
-            const list = asksOf(name, pending, secrets, problems)
+            const session = connection.sessions().find((one) => one.name === name)
+            const list = asksOf(name, pending, secrets, problems, session && isCodex(connection.state(), session) ? 'Codex' : 'Claude')
             asks.set(name, list)
             return list
           },

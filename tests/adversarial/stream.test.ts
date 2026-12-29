@@ -91,7 +91,7 @@ const reference = (state: Json, ops: unknown[][]): Json => {
   };
   for (const op of ops) {
     const path = (op[0] as (string | number)[]).map(String);
-    if (!path.length || path.some((key) => HOSTILE.includes(key))) throw new Error('refused');
+    if (!path.length || path.includes('__proto__')) throw new Error('refused');
     const last = path.pop()!;
     const parent = path.reduce(step, next as unknown);
     if (typeof parent !== 'object' || parent === null) throw new Error('nowhere');

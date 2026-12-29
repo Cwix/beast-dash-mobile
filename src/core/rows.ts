@@ -163,7 +163,7 @@ export function rowsOf(state: ChatState): Row[] {
   }
   for (const item of state.outbox) if (item.mode === 'now') out.push(row(`o:${item.id}`, 'outbox', { from: 'outbox', item }))
   if (live) out.push(...stepRows(answering.get(state.name)!.prefix, live.id, live.steps))
-  for (const ask of state.asks) out.push(row(`ask:${ask.rid}`, 'ask', { ask, enabled: state.link === 'live' }))
+  for (const ask of state.asks) out.push(row(`ask:${ask.rid}`, 'ask', { ask, enabled: state.link === 'live', refusable: state.connected }))
   for (const item of state.outbox) if (item.mode === 'queue') out.push(row(`o:${item.id}`, 'outbox', { from: 'outbox', item }))
   for (const item of state.queued) out.push(row(`q:${item.id}`, 'outbox', { from: 'queued', item }))
   out.push(row('end', 'end', { working: state.working, since: state.since }))

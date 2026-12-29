@@ -123,6 +123,7 @@ export type OlderState = 'none' | 'more' | 'loading' | 'failed';
 export interface ChatState {
   name: string;
   link: Link;
+  connected: boolean;
   loaded: boolean;
   savedAt: number | null;
   error: string | null;
@@ -172,8 +173,11 @@ interface AskBase {
 export interface PermissionAsk extends AskBase {
   kind: 'permission';
   tool: string;
+  title: string;
   input: Record<string, unknown>;
+  says: string | null;
   reason: string | null;
+  waits: string | null;
   grant?: string[];
 }
 
@@ -186,6 +190,8 @@ export interface QuestionAsk extends AskBase {
 export interface PlanAsk extends AskBase {
   kind: 'plan';
   plan: string;
+  instead: string;
+  waits: string | null;
 }
 
 export interface SecretAsk extends AskBase {
@@ -309,6 +315,7 @@ export interface EventRow {
 export interface AskRow {
   ask: PendingAsk;
   enabled: boolean;
+  refusable: boolean;
 }
 
 export type OutboxRow = { from: 'outbox'; item: OutboxItem } | { from: 'queued'; item: QueuedMessage };

@@ -23,7 +23,7 @@ function phone(...pending: PendingRequest[]) {
   const writes: { path: string; body: Record<string, unknown> }[] = []
   const answers: (WriteOutcome | Promise<WriteOutcome>)[] = []
   const clock = { now: T0 }
-  const net = { link: 'live' as Link }
+  const net = { link: 'live' as Link, refusing: null as Link | null }
   const count = { unpaired: 0 }
   const asks = createAsks({
     ports: { now: () => clock.now },
@@ -33,7 +33,7 @@ function phone(...pending: PendingRequest[]) {
       if (!next) throw new Error('no answer prepared')
       return next
     },
-    link: () => net.link,
+    link: (_, refusing) => (refusing ? net.refusing : null) ?? net.link,
     onUnpaired: () => void count.unpaired++,
   })
   asks.set(S, asksOf(S, pending))
@@ -99,6 +99,72 @@ describe('an answer belongs to the request the person saw', () => {
     p.net.link = 'live'
     expect(p.asks.enabled(S, 'r1')).toBe(true)
   })
+})
+
+describe('a request that is not shown whole', () => {
+  const { input: _, ...short } = permission()
+
+  it('is only refused, also with the scope of the chat', async () => {
+    const p = phone(short, { ...plan, input: undefined }, { ...permission('r2'), input: {} })
+    p.answers.push(OK, OK, OK)
+    for (const rid of ['r1', 'p1', 'r2']) {
+      expect(await p.asks.answer(S, rid, 'allow')).toMatchObject({ ok: false, reason: 'refused' })
+      expect(await p.asks.answer(S, rid, 'allow', undefined, undefined, 'session')).toMatchObject({ ok: false, reason: 'refused' })
+      expect(p.writes).toEqual([])
+      expect(await p.asks.answer(S, rid, 'deny')).toEqual({ ok: true })
+      expect(p.writes.splice(0)).toMatchObject([{ body: { rid, decision: 'deny' } }])
+    }
+  })
+
+  it('can be refused while only the stream of the chat is down', async () => {
+    const p = phone(short, question([colour]))
+    p.net.link = 'connecting'
+    p.net.refusing = 'live'
+    expect(await p.asks.answer(S, 'r1', 'allow')).toMatchObject({ ok: false, reason: 'not-live' })
+    expect(await p.asks.answer(S, 'q1', 'deny')).toMatchObject({ ok: false, reason: 'not-live' })
+    p.answers.push(OK)
+    expect(await p.asks.answer(S, 'r1', 'deny')).toEqual({ ok: true })
+  })
+
+  it('keeps the note when its input comes, and waits a moment before it can be allowed', async () => {
+    const p = phone(short)
+    p.asks.setDraft(S, 'r1', { picks: [], note: 'no' })
+    p.asks.set(S, asksOf(S, [permission()]))
+    expect(p.asks.draft(S, 'r1').note).toBe('no')
+    expect(await p.asks.answer(S, 'r1', 'allow')).toMatchObject({ ok: false, reason: 'refused' })
+    p.clock.now += ASK_GAP_MS
+    p.answers.push(OK)
+    expect(await p.asks.answer(S, 'r1', 'allow')).toEqual({ ok: true })
+  })
+
+  it('gives nothing to a later request with the same id', () => {
+    const p = phone(short)
+    p.asks.setDraft(S, 'r1', { picks: [], note: 'no' })
+    p.asks.set(S, asksOf(S, [{ ...permission(), at: T0 + 1 }]))
+    expect(p.asks.draft(S, 'r1').note).toBe('')
+  })
+
+  it('is refused once when its input comes while the answer is on the way', async () => {
+    const p = phone(short)
+    const reply = Promise.withResolvers<WriteOutcome>()
+    p.answers.push(reply.promise)
+    const first = p.asks.answer(S, 'r1', 'deny')
+    p.asks.set(S, asksOf(S, [permission()]))
+    p.clock.now += ASK_GAP_MS
+    expect(await p.asks.answer(S, 'r1', 'allow')).toMatchObject({ ok: false, reason: 'already-answered' })
+    reply.resolve(OK)
+    expect(await first).toEqual({ ok: true })
+    expect(p.writes).toHaveLength(1)
+  })
+})
+
+it('a second tap does not answer the request that moved into the place of the first', async () => {
+  const p = phone(permission('r1'), permission('r2', 'rm -rf build'))
+  p.asks.set(S, asksOf(S, [permission('r2', 'rm -rf build')]))
+  expect(await p.asks.answer(S, 'r2', 'allow')).toMatchObject({ ok: false, reason: 'refused' })
+  p.clock.now += ASK_GAP_MS
+  p.answers.push(OK)
+  expect(await p.asks.answer(S, 'r2', 'allow')).toEqual({ ok: true })
 })
 
 describe('the answer of the server', () => {
@@ -219,9 +285,9 @@ describe('what is sent', () => {
 })
 
 describe('the cards', () => {
-  it('shows the whole command and keeps its description as the reason', () => {
+  it('shows the whole command and says its description in the name of the agent', () => {
     const command = `echo ${'a'.repeat(9000)}\nrm -rf build`
-    expect(askOf(permission('r1', command))).toMatchObject({ kind: 'permission', what: command, reason: 'List files' })
+    expect(askOf(permission('r1', command))).toMatchObject({ kind: 'permission', what: command, says: 'Claude says: List files', reason: null, waits: null })
     expect(piecesOf(command).join('').replace(/\n/g, '')).toBe(command.replace(/\n/g, ''))
   })
 
@@ -248,6 +314,28 @@ describe('the cards', () => {
     expect(askOf(short)).toMatchObject({ what: 'List files', input: {} })
     expect(askOf(permission())).toMatchObject({ what: 'ls -la' })
     expect(askOf({ ...plan, input: undefined })).toMatchObject({ kind: 'plan', plan: '' })
+  })
+
+  it('says in words what a request wants, for the agent of the chat', () => {
+    const asked = (tool: string, input: PendingRequest['input'], more = {}) => askOf({ rid: 'r1', kind: 'permission', tool, input, at: T0, ...more }, 'Codex')
+    expect(asked('Network', { host: 'example.com', protocol: 'https' }, { reason: 'To fetch\u202e' })).toMatchObject({
+      title: 'Codex wants to use the network', what: 'Connect to example.com over https', reason: 'To fetch\\u202e', waits: null,
+    })
+    expect(asked('Edit', { changes: [{ path: '/a', kind: { type: 'delete' }, diff: '' }] })).toMatchObject({ title: 'Codex wants to delete a file', what: 'Delete /a', waits: null })
+    expect(asked('Bash', { command: 'ls', description: 'List' })).toMatchObject({ title: 'Codex wants to use Bash', says: 'Codex says: List' })
+  })
+
+  it('says why a request that is not shown whole cannot be allowed', () => {
+    const { input: _, ...short } = permission()
+    expect(askOf(short)).toMatchObject({ what: 'List files', waits: expect.stringContaining('The full command is still loading') })
+    expect(askOf({ ...short, input: {} })).toMatchObject({ waits: expect.stringContaining('The full command cannot be shown here') })
+    expect(askOf({ ...short, tool: 'Edit', input: { changes: [{ path: '/a' }] } })).toMatchObject({ waits: expect.stringContaining('The full change cannot be shown here') })
+    expect(askOf({ ...plan, input: undefined })).toMatchObject({ waits: expect.stringContaining('press Keep planning') })
+  })
+
+  it('says that a plan has no text, or names its file', () => {
+    expect(askOf({ ...plan, input: {} })).toMatchObject({ plan: '', waits: null, instead: 'Claude did not write a plan. It starts without one if you approve.' })
+    expect(askOf({ ...plan, input: { planFilePath: '/p/plan.md' } })).toMatchObject({ plan: '', waits: null, instead: 'The plan is in /p/plan.md' })
   })
 
   it('reads a plan and a question with missing fields', () => {

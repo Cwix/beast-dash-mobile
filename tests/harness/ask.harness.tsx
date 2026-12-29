@@ -5,6 +5,7 @@ import { ASK_GAP_MS, asksOf } from '../../src/core/ask'
 import type { PendingAsk, PendingRequest } from '../../src/core/contract'
 import { Ask, type AskActions } from '../../src/ui/rows/Ask'
 import type { RowActions } from '../../src/ui/rows/actions'
+import { createScreen, Tree } from './screen'
 
 const S = 'claude-demo'
 const AT = 1_700_000_000_000
@@ -33,6 +34,12 @@ const pending: PendingRequest[] = [
   },
   { rid: 'p1', kind: 'question', tool: 'ExitPlanMode', input: { plan: '# Plan\n\n1. One\n2. Two' }, at: AT + 4 },
   { rid: 'p2', kind: 'question', tool: 'ExitPlanMode', input: { plan: Array.from({ length: 40 }, (_, i) => `- Step ${i}`).join('\n') }, at: AT + 4 },
+  { rid: 'load', kind: 'permission', tool: 'Bash', what: 'Print a lot', at: AT + 4 },
+  { rid: 'part', kind: 'permission', tool: 'Edit', what: '/home/me/shop/index.ts', input: { changes: [{ path: '/home/me/shop/index.ts' }] }, at: AT + 4 },
+  { rid: 'net', kind: 'permission', tool: 'Network', input: { host: 'registry.example.com', protocol: 'https' }, reason: 'To install the packages', at: AT + 4 },
+  { rid: 'gone', kind: 'permission', tool: 'Edit', input: { changes: [{ path: '/home/me/shop/old.ts', kind: { type: 'delete' }, diff: '' }] }, at: AT + 4 },
+  { rid: 'bare', kind: 'question', tool: 'ExitPlanMode', input: {}, at: AT + 4 },
+  { rid: 'wait', kind: 'question', tool: 'ExitPlanMode', at: AT + 4 },
 ]
 const cards = asksOf(
   S, pending,
@@ -53,8 +60,8 @@ describe('Ask', () => {
   for (const ask of cards) {
     it(`draws the card ${ask.rid} on and off and answers nothing by itself`, async () => {
       const { answer, asks } = fakes()
-      const view = await render(<Ask data={{ ask, enabled: true }} asks={asks} actions={actions} />)
-      await view.rerender(<Ask data={{ ask, enabled: false }} asks={asks} actions={actions} />)
+      const view = await render(<Ask data={{ ask, enabled: true, refusable: true }} asks={asks} actions={actions} />)
+      await view.rerender(<Ask data={{ ask, enabled: false, refusable: false }} asks={asks} actions={actions} />)
       expect(answer).not.toHaveBeenCalled()
     })
   }
@@ -65,7 +72,7 @@ describe('Ask', () => {
     for (const ask of cards) {
       const { unmount } = await render(
         <View layout={{ flex: 1 }}>
-          <View ref={ref}><Ask data={{ ask, enabled: true }} asks={asks} actions={actions} /></View>
+          <View ref={ref}><Ask data={{ ask, enabled: true, refusable: true }} asks={asks} actions={actions} /></View>
         </View>,
       )
       const before = ref.current!.getFrame().height
@@ -76,10 +83,42 @@ describe('Ask', () => {
     expect(answer).not.toHaveBeenCalled()
   }, 15000)
 
+  for (const [rid, says, allow, refuse] of [
+    ['load', 'The full command is still loading', 'Allow', 'Deny'],
+    ['part', 'The full change cannot be shown here', 'Allow', 'Deny'],
+    ['wait', 'The full plan is still loading', 'Approve and start', 'Keep planning'],
+  ] as const) {
+    it(`only refuses the card ${rid}`, async () => {
+      const { answer, asks } = fakes()
+      const screen = createScreen()
+      await render(<Tree ref={screen.ref}><Ask data={{ ask: cards.find(card => card.rid === rid)!, enabled: true, refusable: true }} asks={asks} actions={actions} /></Tree>)
+      expect(screen.text()).toContain(says)
+      await expect(screen.tap(allow, ASK_GAP_MS + 500)).rejects.toThrow()
+      await screen.tap(refuse)
+      expect(answer).toHaveBeenCalledTimes(1)
+      expect(answer).toHaveBeenCalledWith(rid, 'deny', undefined, '', undefined)
+    })
+  }
+
+  for (const [rid, says, allow] of [
+    ['net', ['Claude wants to use the network', 'Connect to registry.example.com over https', 'To install the packages'], 'Allow'],
+    ['gone', ['Claude wants to delete a file', 'Delete /home/me/shop/old.ts'], 'Allow'],
+    ['bare', ['Claude did not write a plan. It starts without one if you approve.'], 'Approve and start'],
+  ] as const) {
+    it(`says in words what the card ${rid} allows`, async () => {
+      const { answer, asks } = fakes()
+      const screen = createScreen()
+      await render(<Tree ref={screen.ref}><Ask data={{ ask: cards.find(card => card.rid === rid)!, enabled: true, refusable: true }} asks={asks} actions={actions} /></Tree>)
+      for (const text of says) expect(screen.text()).toContain(text)
+      await screen.tap(allow)
+      expect(answer).toHaveBeenCalledWith(rid, 'allow', undefined, undefined, undefined)
+    })
+  }
+
   it('reads the draft of the new request when the card changes in place', async () => {
     const { answer, asks } = fakes()
     const draft = fn((_: string) => ({ picks: [], note: 'typed' }))
-    const card = (ask: PendingAsk) => <Ask data={{ ask, enabled: true }} asks={{ ...asks, draft }} actions={actions} />
+    const card = (ask: PendingAsk) => <Ask data={{ ask, enabled: true, refusable: true }} asks={{ ...asks, draft }} actions={actions} />
     const view = await render(card(cards[0]!))
     await view.rerender(card(cards[1]!))
     expect(draft).toHaveBeenCalledWith('r1')
