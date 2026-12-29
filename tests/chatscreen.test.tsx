@@ -606,7 +606,7 @@ test('recording takes the place of the text field and closes the keyboard', asyn
 
 test('a pasted picture is attached with its thumbnail, and a paste that fails says so', async () => {
   const quiet = { phase: 'idle', startedAt: null, note: null, error: null, canRetry: false }
-  const dictation = { subscribe: () => nothing, state: () => quiet, interrupt: async () => {}, start: async () => {}, stop: async () => {} }
+  const dictation = { subscribe: () => nothing, onDelivered: () => nothing, state: () => quiet, interrupt: async () => {}, start: async () => {}, stop: async () => {} }
   const outbox = { draft: () => '', setDraft: nothing, subscribe: () => nothing }
   const attachments = createAttachments(S, {
     media: { upload: () => new Promise(nothing), cancelUpload: nothing, discard: nothing },
