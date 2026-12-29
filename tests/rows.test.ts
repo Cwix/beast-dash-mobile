@@ -18,6 +18,7 @@ const state = (more: Partial<ChatState> = {}): ChatState => ({
   live: null,
   working: false,
   since: null,
+  background: null,
   asks: [],
   queued: [],
   outbox: [],
@@ -33,7 +34,7 @@ const kinds = (rows: Row[]) => rows.map(r => r.kind)
 
 describe('rowsOf', () => {
   test('gives only the end row for an empty chat', () => {
-    expect(rowsOf(state())).toEqual([{ key: 'end', kind: 'end', hash: expect.any(String), data: { working: false, since: null } }])
+    expect(rowsOf(state())).toEqual([{ key: 'end', kind: 'end', hash: expect.any(String), data: { working: false, since: null, background: null } }])
   })
 
   test('lists the pictures of a chat in order, each once and without videos', () => {

@@ -23,7 +23,7 @@ const paras = (prefix: string, count: number) =>
   }))
 
 const card: Row = { key: 'card', kind: 'divider', hash: '1', data: { kind: 'divider' } }
-const end: Row = { key: 'end', kind: 'end', hash: '1', data: { working: false, since: null } }
+const end: Row = { key: 'end', kind: 'end', hash: '1', data: { working: false, since: null, background: null } }
 
 const views = new Map<string, ViewRef>()
 

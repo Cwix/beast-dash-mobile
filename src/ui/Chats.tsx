@@ -3,12 +3,12 @@ import { Accessible, Spinner } from 'app-bdchrome'
 import { RichText } from 'app-bdtext'
 import { List, ListDataSource, TapGestureRecognizer, Text, useSafeAreaInsets, View, type ListItem, type ListRenderers } from 'nitro-ui-renderer'
 import { commandOf } from '../core/ask'
-import type { Connection, Link, PendingRequest, Project, Server, Session } from '../core/contract'
+import type { ClaudeInfo, Connection, Link, PendingRequest, Project, Server, Session } from '../core/contract'
 import { DEMO_SERVER } from '../core/demo'
 import { dashboardUrl } from '../core/newchat'
 import { iconOf } from '../core/icons'
 import { Avatar, Banner, SectionLabel, Tag, TITLE_INSET, useRowFill } from './kit'
-import { listOrder, needsYou, stateOf, type ChatInfo } from './next'
+import { listOrder, needsYou, stateOf } from './next'
 import { openLink } from './rows/actions'
 import { techGlyph, textScale, weight } from './rows/tokens'
 import { color, radius, space, type } from './theme'
@@ -88,7 +88,7 @@ const promptText = (prompt: string) => {
   return prompt.replace(/<\/?pasted_content[^>]*>/g, '').trim()
 }
 
-const previewOf = (claude: ChatInfo) =>
+const previewOf = (claude: ClaudeInfo) =>
   ((claude.ask && askText(claude.ask)) || claude.limitText || (claude.lastPrompt ? `You: ${promptText(claude.lastPrompt)}` : claude.lastMessage) || '')
     .slice(0, PREVIEW_LENGTH)
     .replace(/\s+/g, ' ')
@@ -102,7 +102,7 @@ export function chatData(session: Session, projects: Project[], { link, savedAt,
   last: boolean
 }): ChatData {
   const live = link === 'live'
-  const claude = session.claude as ChatInfo
+  const claude = session.claude!
   const project = projects.find((p) => p.id === session.project) ?? null
   return {
     ...chatName(session, projects),

@@ -133,9 +133,17 @@ export interface ChatState {
   live: LiveAnswer | null;
   working: boolean;
   since: number | null;
+  background: BackgroundWork | null;
   asks: PendingAsk[];
   queued: QueuedMessage[];
   outbox: OutboxItem[];
+}
+
+export interface BackgroundWork {
+  agents: number;
+  commands: number;
+  since: number | null;
+  items: string[];
 }
 
 export interface LiveAnswer {
@@ -309,6 +317,7 @@ export type OutboxRow = { from: 'outbox'; item: OutboxItem } | { from: 'queued';
 export interface EndRow {
   working: boolean;
   since: number | null;
+  background: BackgroundWork | null;
 }
 
 export interface RowData {
@@ -495,8 +504,17 @@ export type ClaudeState =
   | 'ended'
   | 'unknown';
 
+export interface ChatStatus {
+  key?: string;
+  since?: number | null;
+  agents?: number;
+  commands?: number;
+  queued?: number;
+}
+
 export interface ClaudeInfo {
   state: ClaudeState;
+  status?: ChatStatus | null;
   since?: number | null;
   needsYou?: boolean;
   unseen?: boolean | null;

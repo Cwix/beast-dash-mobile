@@ -8,7 +8,7 @@ let chats = 0;
 
 const state = (change: Partial<ChatState>): ChatState => ({
   name: `claude-rows-${chats}`, link: 'live', loaded: true, savedAt: null, error: null, sessionId: 's-1', cwd: null, turns: [], older: 'none', live: null,
-  working: false, since: null, asks: [], queued: [], outbox: [], ...change,
+  working: false, since: null, background: null, asks: [], queued: [], outbox: [], ...change,
 });
 const twice = (rows: Row[]) => rows.map((row) => row.key).filter((key, i, all) => all.indexOf(key) !== i);
 const text = (value: string): Step => ({ k: 'text', text: value });

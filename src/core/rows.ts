@@ -1,4 +1,4 @@
-import type { Block, ChatState, Row, RowData, RowKind, RowOf, Step, ToolStep, Turn } from './contract'
+import type { BackgroundWork, Block, ChatState, Row, RowData, RowKind, RowOf, Step, ToolStep, Turn } from './contract'
 import { blocksOf } from './markdown'
 import { isVideo } from './pictures'
 
@@ -12,6 +12,12 @@ const fileBase = (p: string | null | undefined): string => String(p || '').split
 export const durationText = (ms: number): string => {
   const s = Math.round(ms / 1000)
   return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s` : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`
+}
+
+export function backgroundText({ agents, commands }: BackgroundWork): string {
+  const running = commands > 1 ? `${commands} commands running` : commands ? 'Command running' : ''
+  if (agents) return [`${agents} agent${agents === 1 ? '' : 's'} working`, running].filter(Boolean).join(' · ')
+  return running || 'Waiting'
 }
 
 export function toolLook(t: ToolStep): ToolLook {
@@ -183,7 +189,7 @@ export function rowsOf(state: ChatState): Row[] {
   for (const ask of state.asks) out.push(row(`ask:${ask.rid}`, 'ask', { ask, enabled: state.link === 'live' }))
   for (const item of state.outbox) if (item.mode === 'queue') out.push(row(`o:${item.id}`, 'outbox', { from: 'outbox', item }))
   for (const item of state.queued) out.push(row(`q:${item.id}`, 'outbox', { from: 'queued', item }))
-  out.push(row('end', 'end', { working: state.working, since: state.since }))
+  out.push(row('end', 'end', { working: state.working, since: state.since, background: state.background }))
   return out
 }
 
@@ -205,6 +211,7 @@ export const removedRowsOf = (state: ChatState): Row[] =>
     live: state.live && { ...state.live, steps: halted(state.live.steps) },
     asks: [],
     working: false,
+    background: null,
   })
 
 const runsText = (runs: { text: string }[]): string => runs.map(r => r.text).join('')

@@ -4,7 +4,7 @@ import { asksOf } from '../src/core/ask';
 import { FRAME, SETTLE_AFTER, WATCH_EVERY, createChat, streamOver, type ChatEvidence, type ChatOutbox, type StreamOptions } from '../src/core/chat';
 import type { ChatState, DashState, Link, LiveEvent, PastPage, PendingAsk, Phase, Ports, ScheduleJob, Server, Session, SnapshotEvent, Step, ToolStep, TranscriptPage, Turn } from '../src/core/contract';
 import { createOutbox } from '../src/core/outbox';
-import { rowsOf } from '../src/core/rows';
+import { backgroundText, rowsOf } from '../src/core/rows';
 
 const START = 1_700_000_000_000;
 const SETTLED = SETTLE_AFTER.reduce((sum, ms) => sum + ms, 0) + 1_000;
@@ -176,6 +176,41 @@ async function opened(w = world(), turns: Turn[] = []) {
   w.at.length = 0;
   return w;
 }
+
+describe('work in the background', () => {
+  const claudeOf = (more: object) => ({ state: 'background', mode: 'chat', since: START, status: { key: 'command', since: START, agents: 0, commands: 2, queued: 0 }, waitingOn: { agents: [], shells: [{ id: 'b1', description: 'Run the tests' }, { id: 'b2' }] }, ...more }) as Session['claude'];
+
+  test('shows in the chat after the turn and goes away with it', async () => {
+    const w = await opened();
+    expect(w.chat.state().background).toBe(null);
+    w.session.claude = claudeOf({});
+    w.setState(null);
+    await w.advance(100);
+    expect(w.chat.state()).toMatchObject({ working: false, background: { agents: 0, commands: 2, since: START, items: ['Run the tests'] } });
+    expect(rowsOf(w.chat.state()).at(-1)!.data).toMatchObject({ background: { commands: 2 } });
+    w.send(begin(w.now()));
+    await w.advance(100);
+    expect(w.chat.state()).toMatchObject({ working: true, background: null });
+    w.send(...end(w, w.now()));
+    w.session.claude = claudeOf({ state: 'needs-you', status: { key: 'done' }, waitingOn: null });
+    w.setState(null);
+    await w.advance(100);
+    await w.advance(100);
+    expect(w.chat.state()).toMatchObject({ working: false, background: null });
+  });
+
+  test('is not shown while the connection is not live', async () => {
+    const w = await opened();
+    w.session.claude = claudeOf({});
+    w.setLink('offline');
+    expect(w.chat.state().background).toBe(null);
+  });
+
+  test('is named like on the web', () => {
+    const named = (agents: number, commands: number) => backgroundText({ agents, commands, since: null, items: [] });
+    expect([named(0, 1), named(0, 2), named(1, 0), named(2, 1), named(0, 0)]).toEqual(['Command running', '2 commands running', '1 agent working', '2 agents working · Command running', 'Waiting']);
+  });
+});
 
 describe('one turn', () => {
   test('no row key changes, repeats or vanishes from the first delta to the finished turn', async () => {

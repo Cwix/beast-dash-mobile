@@ -128,7 +128,7 @@ function phone({ state: first, waiting = 0, demo = false, draft = '', attached =
     return () => void listeners.delete(fn)
   }
   let state = {
-    name: S, link: 'live', loaded: true, savedAt: null, error: null, sessionId: null, cwd: null, older: 'none', live: null, working: false, since: null, asks: [], queued: [], outbox: [],
+    name: S, link: 'live', loaded: true, savedAt: null, error: null, sessionId: null, cwd: null, older: 'none', live: null, working: false, since: null, background: null, asks: [], queued: [], outbox: [],
     turns: [{ id: 't1', role: 'user', text: 'Hello', ts: 1 }],
     ...first,
   } as unknown as ChatState
