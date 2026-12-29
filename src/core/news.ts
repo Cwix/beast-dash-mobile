@@ -8,6 +8,14 @@ export interface Release {
 
 export const RELEASES: [Release, ...Release[]] = [
   {
+    build: 26122902,
+    date: '29 December 2026',
+    items: [
+      { title: 'Work in the background', text: 'An open chat now shows when commands or agents still run after the answer, how many and for how long. Tap it to see what they are.' },
+      { title: 'Notification while the app starts', text: 'On iPhone a notification tapped just as the app was starting could leave you on the chat list. Now its chat opens.' },
+    ],
+  },
+  {
     build: 26122901,
     date: '29 December 2026',
     items: [
