@@ -11,6 +11,7 @@ import type { RowActions } from './rows/actions'
 import { BlockView, copy, Machine, RowButton } from './rows/Blocks'
 import { FilesContext } from './rows/parts'
 import { color, MONO_ADVANCE, textScale } from './rows/tokens'
+import { SaveButton } from './SaveButton'
 import { space, type } from './theme'
 
 type Rows = { lines: { lines: Line[]; gutter: number }; block: { id: string; block: Block; actions: Actions } }
@@ -117,6 +118,7 @@ export function FileScreen({ path, line, home, api, loadImage, copy: write, onCl
             }}
           />
         )}
+        {found && <SaveButton path={path} name={found.name} fill={color.surface2} />}
         <RoundButton
           icon="x"
           label="Close"

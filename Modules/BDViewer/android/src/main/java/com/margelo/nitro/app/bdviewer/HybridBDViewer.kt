@@ -1,8 +1,13 @@
 package com.margelo.nitro.app.bdviewer
 
 import android.content.Intent
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.widget.Toast
+import com.margelo.nitro.core.Callback
+import com.margelo.nitro.core.Promise
+import com.margelo.nitro.core.callAndForget
 import com.margelo.nitro.renderer.AndroidHost
 import com.margelo.nitro.renderer.NativeView
 import java.lang.ref.WeakReference
@@ -33,6 +38,25 @@ class HybridBDViewer : HybridBDViewerSpec() {
         endAll()
         VideoActivity.source = VideoSource(url, headers, name)
         activity.startActivity(Intent(activity, VideoActivity::class.java))
+      }
+    }
+
+    override fun saveFile(
+      url: String,
+      headers: Map<String, String>,
+      name: String,
+      onProgress: Callback<(part: Double) -> Unit>,
+    ): Promise<Boolean> = Promise.parallel {
+      val context = AndroidHost.context.applicationContext
+      val download = FileDownload(url, headers, name) { onProgress.callAndForget(it) }
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        download.keep(context)
+        main.post { Toast.makeText(context, "Saved to Downloads", Toast.LENGTH_SHORT).show() }
+        true
+      } else {
+        val chooser = download.share(context)
+        main.post { runCatching { AndroidHost.activity }.getOrNull()?.startActivity(chooser) }
+        false
       }
     }
 

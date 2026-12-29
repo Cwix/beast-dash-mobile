@@ -169,6 +169,7 @@ describe('every route', () => {
       JSON.parse(await (await demo.ports.http({ method: 'POST', url: `${DEMO_SERVER.url}/api/${path}`, body: new ArrayBuffer(size) })).text());
     expect(await upload(`paste-image?ext=jpg&session=${LONG}`, 12)).toEqual({ ok: true, path: '/home/demo/Downloads/paste.jpg', size: 12 });
     expect(await api.locate('/home/demo/Downloads/paste.jpg')).toMatchObject({ ok: false, failure: 'refused', error: 'The demo has no files to show' });
+    expect(dataOf(await api.tree('_downloads', '')).entries).toEqual([]);
     expect(await post(demo, 'transcribe/warm', {})).toMatchObject({ kind: 'ok', reply: { ok: true, loaded: true } });
     expect((await upload('transcribe?lang=en', 4000)).text).toBeTruthy();
 

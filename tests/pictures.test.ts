@@ -3,7 +3,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { join } from 'node:path'
 import { createApi, type Api } from '../src/core/api'
 import type { Connection, DashState, Ports } from '../src/core/contract'
-import { MissingPicture, pictureLoader, pictureSize, videoSource } from '../src/core/pictures'
+import { fileSource, MissingPicture, pictureLoader, pictureSize } from '../src/core/pictures'
 
 const ports = {
   now: () => Date.now(),
@@ -82,10 +82,10 @@ describe('pictures of a chat', () => {
 
   test('gives the address of a video, and says when it is gone', async () => {
     const { connection } = link(HOME)
-    const { url, headers, name } = await videoSource(api, connection, '~/Downloads/spring-teaser.mp4')
+    const { url, headers, name } = await fileSource(api, connection, '~/Downloads/spring-teaser.mp4')
     expect(name).toBe('spring-teaser.mp4')
     expect((await fetch(url, { headers })).status).toBe(200)
-    expect(await videoSource(api, connection, '/tmp/gone.mp4').catch((error) => error)).toBeInstanceOf(MissingPicture)
+    expect(await fileSource(api, connection, '/tmp/gone.mp4').catch((error) => error)).toBeInstanceOf(MissingPicture)
   })
 
   test('a path from ~ waits for the first state', async () => {

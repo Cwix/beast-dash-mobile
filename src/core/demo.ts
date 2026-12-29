@@ -606,6 +606,7 @@ export function createDemo(base: DemoBase): Demo {
       const plan = plans.find(one => planId(one) === id);
       return plan ? [200, detailOf(plan)] : [404, { error: 'no such plan' }];
     },
+    tree: () => [200, { path: '', entries: [] }],
     'locate-file': () => [404, { error: 'The demo has no files to show' }],
   };
 

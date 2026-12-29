@@ -3,7 +3,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { join } from 'node:path'
 import { createApi, type Api } from '../src/core/api'
 import type { DashState, Ports } from '../src/core/contract'
-import { chunksOf, filePath, loadFile, rootsKey } from '../src/core/files'
+import { chunksOf, filePath, loadFile, newestFirst, rootsKey } from '../src/core/files'
 
 const ports = {
   async http({ url, ...init }) {
@@ -121,4 +121,11 @@ describe('lines of a long file', () => {
     expect(chunks.flat().filter((l) => l.number !== null)).toHaveLength(1)
     expect(chunks[0]![0]!.text.endsWith('🙂')).toBe(true)
   })
+})
+
+test('puts the newest first, equal times by name, and leaves the reply alone', () => {
+  const entry = (name: string, mtime: number) => ({ name, type: 'file' as const, path: name, mtime })
+  const entries = [entry('old.pdf', 1), entry('b.png', 2), entry('a.png', 2), entry('new.zip', 3)]
+  expect(newestFirst(entries).map((e) => e.name)).toEqual(['new.zip', 'a.png', 'b.png', 'old.pdf'])
+  expect(entries[0]!.name).toBe('old.pdf')
 })

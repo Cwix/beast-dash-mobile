@@ -15,6 +15,7 @@ import type {
   SideReply,
   ToolDetail,
   TranscriptPage,
+  Tree,
   VersionInfo,
   WriteReply,
 } from './contract';
@@ -44,6 +45,7 @@ export interface Api {
   claudeSeen(session: string): Promise<Reply<{ ok: boolean; seenAt?: number }>>;
   locate(path: string): Promise<Reply<FileLocation>>;
   read(id: string, path: string): Promise<Reply<FileContent>>;
+  tree(id: string, path: string): Promise<Reply<Tree>>;
   fileUrl(id: string, path: string): string;
   imageUrl(path: string): string;
   iconUrl(icon: string): string;
@@ -113,6 +115,7 @@ export function createApi(ports: Pick<Ports, 'http' | 'after'>, server: Pick<Ser
     claudeSeen: session => post('claude-seen', { session }),
     locate: path => get('locate-file', { p: path }),
     read: (id, path) => get(`read/${encodeURIComponent(id)}`, { path }, READ_MS),
+    tree: (id, path) => get(`tree/${encodeURIComponent(id)}`, { path }),
     fileUrl: (id, path) => address(`download/${encodeURIComponent(id)}`, { path, inline: 1 }),
     imageUrl: path => address('locate-file', { p: path, image: 1 }),
     iconUrl: icon => `${root}${icon}`,

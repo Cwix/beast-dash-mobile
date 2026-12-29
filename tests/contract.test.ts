@@ -191,6 +191,7 @@ async function walk(ports: Pick<Ports, 'http' | 'after'>, server: Pick<Server, '
   good(await api.chatNew({ cwd: state.projects[0]!.path, text: 'Hello' }));
   good(await api.sideOpen(idle));
   expect(await call('state')).toBe(found);
+  good(await api.tree('_downloads', ''));
   const file = await api.locate('/home/demo/Downloads/cover-notes.md');
   if (file.ok) good(await api.read(file.data.id, file.data.rel));
   const paired = good(await api.pair('BEAST234', 'Phone'));
@@ -323,6 +324,7 @@ describe('the routes', () => {
       claudeSeen: () => api.claudeSeen('a'),
       locate: () => api.locate('a'),
       read: () => api.read('a', 'b'),
+      tree: () => api.tree('a', 'b'),
       fileUrl: () => ports.http({ method: 'GET', url: api.fileUrl('a', 'b') }),
       imageUrl: () => ports.http({ method: 'GET', url: api.imageUrl('a') }),
       iconUrl: () => ports.http({ method: 'GET', url: api.iconUrl('/api/icon/a?v=1') }),

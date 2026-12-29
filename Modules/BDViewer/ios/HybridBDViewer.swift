@@ -36,12 +36,47 @@ final class HybridBDViewer: HybridBDViewerSpec {
     }
   }
 
+  static func saveFile(
+    url: String, headers: Dictionary<String, String>, name: String, onProgress: any Callback<(Double), Void>
+  ) throws -> any Promise<Bool> {
+    guard let target = URL(string: url) else { throw RuntimeError("The address is not valid") }
+    var request = URLRequest(url: target)
+    request.httpShouldHandleCookies = false
+    for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
+    let download = FileDownload(request: request, name: name, onProgress: onProgress)
+    return .async {
+      let file = try await download.file()
+      DispatchQueue.main.async { share(file) }
+      return false
+    }
+  }
+
   static func close() throws {
     DispatchQueue.main.async {
+      shareSheet?.dismiss(animated: false)
       PictureViewer.current?.end()
       VideoViewer.current?.end()
     }
   }
+}
+
+private weak var shareSheet: UIActivityViewController?
+
+private func share(_ file: URL) {
+  let folder = file.deletingLastPathComponent()
+  guard let presenter = topController() else {
+    try? FileManager.default.removeItem(at: folder)
+    return
+  }
+  let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+  sheet.popoverPresentationController?.sourceView = presenter.view
+  sheet.popoverPresentationController?.sourceRect = CGRect(x: presenter.view.bounds.midX, y: presenter.view.bounds.midY, width: 0, height: 0)
+  sheet.popoverPresentationController?.permittedArrowDirections = []
+  sheet.completionWithItemsHandler = { activity, done, _, _ in
+    if done || activity == nil { try? FileManager.default.removeItem(at: folder) }
+  }
+  shareSheet = sheet
+  presenter.present(sheet, animated: true)
 }
 
 final class WeakView {

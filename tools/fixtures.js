@@ -560,6 +560,7 @@ function get(url) {
   if (route === 'paste-image') return [405, { error: 'POST only' }];
   if (route === 'locate-file') return locate(q.get('p') || '');
   if (route === 'read') return content(q.get('path') || '');
+  if (route === 'tree') return tree(q.get('path') || '');
   if (route === 'state') return [200, { ...state, stats: lastStats, statsHistory }];
   if (route === 'plans') return [200, { plans: plans.map(summaryOf).sort((a, b) => b.mtime - a.mtime), requests: [] }];
   if (route === 'plan') { const plan = planOf(decodeURIComponent(url.pathname.slice(10))); return plan ? [200, detailOf(plan)] : [404, { error: 'no such plan' }]; }
@@ -578,6 +579,13 @@ function locate(p) {
   if (!p.startsWith('/home/demo/Downloads/')) return [404, { error: 'not in a project, Downloads or uploads' }];
   if (!found) return [404, { error: 'this file no longer exists' }];
   return [200, { id: '_downloads', rel: name, name, size: fs.statSync(found).size, mtime: START }];
+}
+
+function tree(rel) {
+  const files = ['images', 'files'].flatMap(dir => fs.readdirSync(path.join(FIXTURES, dir)).map(name => ({ dir, name })));
+  const entries = files.map(({ dir, name }, i) => ({ name, type: 'file', path: rel ? `${rel}/${name}` : name, size: fs.statSync(path.join(FIXTURES, dir, name)).size, mtime: START - i * 3600000, status: null }));
+  if (!rel) entries.unshift({ name: 'spring-campaign', type: 'dir', path: 'spring-campaign', changed: 0, skip: false, mtime: START - 1800000 });
+  return [200, { path: rel, entries, git: false, sub: '' }];
 }
 
 function content(rel) {

@@ -10,7 +10,7 @@ import type { PushScreen } from '../src/platform/push'
 import type { Device, Routes } from '../src/ui/App'
 
 type Node = { type: string; props: Record<string, any>; children: Node[] }
-type Scene = { initialURLs: string[]; addOnOpenURLListener(fn: (url: string) => void): { remove(): void } }
+type Scene = { windows: { screen: { size: { width: number; height: number } } }[]; initialURLs: string[]; addOnOpenURLListener(fn: (url: string) => void): { remove(): void } }
 
 const packageOf = (name: string) => createRequire(realpathSync(new URL(`../node_modules/${name}/package.json`, import.meta.url).pathname))
 const { createNavigatorFactory, useNavigationBuilder, useNavigation, BaseNavigationContainer } = packageOf('nitro-ui-navigation')('@react-navigation/core')
@@ -101,6 +101,7 @@ async function start(saved: Server | null, initialURLs: string[] = [], { apiMin 
   const answer = { pair: async (): Promise<[number, object]> => [200, { ok: true, id: 'new', token: 'new' }] }
   const listeners = new Set<(url: string) => void>()
   scene = {
+    windows: [{ screen: { size: { width: 390, height: 844 } } }],
     initialURLs,
     addOnOpenURLListener(fn) {
       listeners.add(fn)

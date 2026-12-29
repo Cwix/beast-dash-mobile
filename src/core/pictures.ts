@@ -30,7 +30,7 @@ const fullPath = async (connection: Connection, path: string): Promise<string> =
 export const pictureUrl = async (api: Pick<Api, 'imageUrl'>, connection: Connection, path: string): Promise<string> =>
   api.imageUrl(await fullPath(connection, path))
 
-export async function videoSource(api: Pick<Api, 'locate' | 'fileUrl' | 'headers'>, connection: Connection, path: string) {
+export async function fileSource(api: Pick<Api, 'locate' | 'fileUrl' | 'headers'>, connection: Connection, path: string) {
   const found = await api.locate(await fullPath(connection, path))
   if (found.ok) return { url: api.fileUrl(found.data.id, found.data.rel), headers: api.headers(), name: found.data.name }
   throw found.status === 404 ? new MissingPicture(found.error) : new Error(found.error)

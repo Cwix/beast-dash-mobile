@@ -957,6 +957,19 @@ export interface FileLocation {
   mtime: number;
 }
 
+export interface TreeEntry {
+  name: string;
+  type: 'dir' | 'file';
+  path: string;
+  size?: number;
+  mtime: number;
+}
+
+export interface Tree {
+  path: string;
+  entries: TreeEntry[];
+}
+
 export interface FileContent {
   path: string;
   size: number;

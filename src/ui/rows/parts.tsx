@@ -3,6 +3,7 @@ import { RichText } from 'app-bdtext'
 import { GestureRecognizerState, LongPressGestureRecognizer, ScrollView, ScrollViewContent, TapGestureRecognizer, View, type ViewProps } from 'nitro-ui-renderer'
 import type { Run } from '../../core/contract'
 import { isWebLink } from '../../core/markdown'
+import { createSaves, type Saves } from '../../core/saves'
 import type { Shown } from '../../platform/viewer'
 import { openLink } from './actions'
 import { useMarks } from './found'
@@ -31,6 +32,7 @@ export type Files = {
   play(path: string): void
   poster(path: string): Promise<ArrayBuffer>
   seconds(path: string): number | undefined
+  saves: Saves
 }
 
 export const FilesContext = createContext<Files>({
@@ -40,6 +42,7 @@ export const FilesContext = createContext<Files>({
   play: () => {},
   poster: () => Promise.reject(new Error('No video here')),
   seconds: () => undefined,
+  saves: createSaves({ save: () => Promise.reject(new Error('No file here')), after: () => () => {} }),
 })
 
 export function useLink() {

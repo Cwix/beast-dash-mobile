@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Accessible, BDChrome } from 'app-bdchrome'
 import { useIsFocused } from '@react-navigation/core'
-import { Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
+import { Text, useSafeAreaInsets, useWindowScene, View } from 'nitro-ui-renderer'
 import type { Connection, KeyValue, Server } from '../core/contract'
 import type { News } from '../core/news'
 import type { Plans as PlanStore } from '../core/plans'
@@ -17,6 +17,7 @@ import { color, radius, space, type } from './theme'
 const FAB = 56
 const TAB_KEY = 'home.tab'
 const LARGE_TEXT = 1.2
+const NARROW_SCREEN = 380
 
 const tabs = [
   { key: 'overview', label: 'Overview', icon: 'gauge' },
@@ -47,7 +48,7 @@ function TabItem({ label, icon, selected, count, onPress }: { label: string; ico
   )
 }
 
-export function Home({ connection, plans, kv, news, server, onOpen, onNewChat, onSettings, onNews, onPlan, onBackTo, onLeaveDemo }: {
+export function Home({ connection, plans, kv, news, server, onOpen, onNewChat, onDownloads, onSettings, onNews, onPlan, onBackTo, onLeaveDemo }: {
   connection: Connection
   plans: PlanStore
   kv: KeyValue
@@ -55,6 +56,7 @@ export function Home({ connection, plans, kv, news, server, onOpen, onNewChat, o
   server: Server
   onOpen: (name: string) => void
   onNewChat: () => void
+  onDownloads: () => void
   onSettings: () => void
   onNews: () => void
   onPlan: (id: string) => void
@@ -63,6 +65,8 @@ export function Home({ connection, plans, kv, news, server, onOpen, onNewChat, o
 }) {
   const safe = useSafeAreaInsets()
   const large = textScale() > LARGE_TEXT
+  const scene = useWindowScene()
+  const tight = large || scene.windows[0]!.screen.size.width < NARROW_SCREEN
   const focused = useIsFocused()
   const state = useSyncExternalStore(connection.subscribe, connection.state)
   const sessions = useSyncExternalStore(connection.subscribe, connection.sessions)
@@ -107,16 +111,17 @@ export function Home({ connection, plans, kv, news, server, onOpen, onNewChat, o
         </View>
       ))}
       <TopItems>
-        {onLeaveDemo ? <DemoMark short={large} onLeave={onLeaveDemo} /> : <LiveCapsule link={link} savedAt={savedAt} mark />}
+        {onLeaveDemo ? <DemoMark short={tight} onLeave={onLeaveDemo} /> : <LiveCapsule link={link} savedAt={savedAt} mark />}
         <View layout={{ flex: 1 }} />
         <NextCapsule
           count={counts.chats}
-          word={large ? undefined : 'waiting'}
+          word={tight || onLeaveDemo ? undefined : 'waiting'}
           onPress={() => {
             BDChrome.haptic('light')
             if (waiting.name !== null) onOpen(waiting.name)
           }}
         />
+        <IconButton icon="folder" label="Downloads" onPress={onDownloads} />
         <IconButton icon="sliders" label="Settings" onPress={onSettings} />
       </TopItems>
       <BottomFade />

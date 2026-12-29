@@ -1,5 +1,5 @@
 import type { Api } from './api'
-import type { DashState } from './contract'
+import type { DashState, TreeEntry } from './contract'
 import { isPicture, isVideo } from './pictures'
 
 export type FileTarget = { path: string; line?: number }
@@ -37,6 +37,9 @@ export function filePath(raw: string, state: Roots): FileTarget | null {
   if (!rootsOf(state).some(root => path.startsWith(`${root}/`))) return null
   return line ? { path, line: Number(line) } : { path }
 }
+
+export const newestFirst = (entries: TreeEntry[]): TreeEntry[] =>
+  entries.toSorted((a, b) => b.mtime - a.mtime || a.name.localeCompare(b.name))
 
 export async function loadFile(api: Pick<Api, 'locate' | 'read'>, path: string): Promise<FileView> {
   const found = await api.locate(path)

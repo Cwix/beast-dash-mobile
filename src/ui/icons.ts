@@ -18,6 +18,7 @@ import clip from '../assets/icons/clip.svg'
 import clock from '../assets/icons/clock.svg'
 import copy from '../assets/icons/copy.svg'
 import dots from '../assets/icons/dots.svg'
+import download from '../assets/icons/download.svg'
 import ext from '../assets/icons/ext.svg'
 import file from '../assets/icons/file.svg'
 import folder from '../assets/icons/folder.svg'
@@ -86,6 +87,7 @@ export const icons = {
   plan,
   lock,
   folder,
+  download,
   gauge,
   chip,
   brain,

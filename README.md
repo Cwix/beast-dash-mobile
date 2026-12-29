@@ -2,8 +2,8 @@
 
 The Beast Dash phone app ("Beast") for iPhone and Android, built with NitroUI 0.8.0. It is a native client of a Beast
 Dash server: an overview with plans, and the chats, with send, queue, stop, side chat, photos and files, dictation,
-Allow/Deny, questions, new chat and push. It connects over Tailscale and HTTPS, paired with a code or a QR code.
-Everything else stays on the web dashboard.
+Allow/Deny, questions, new chat and push. It also shows the server's Downloads folder and saves files from it to the
+phone. It connects over Tailscale and HTTPS, paired with a code or a QR code. Everything else stays on the web dashboard.
 
 ## Layout
 

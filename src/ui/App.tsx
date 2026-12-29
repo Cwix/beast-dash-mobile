@@ -20,11 +20,12 @@ import { createPairLinks,moveSecrets, type PairLinks, type PendingLink } from '.
 import { isCodex } from '../core/model'
 import { createNewChat, disconnect, trackedKv } from '../core/newchat'
 import { createOutbox, createWrite, type Write } from '../core/outbox'
-import { isPicture, isVideo, pictureLoader, pictureUrl, videoSource } from '../core/pictures'
+import { fileSource, isPicture, isVideo, pictureLoader, pictureUrl } from '../core/pictures'
 import { createNews, type News } from '../core/news'
 import { createPlans } from '../core/plans'
 import type { PushController, PushStatus } from '../core/push'
 import { sendReport, type Report } from '../core/report'
+import { createSaves } from '../core/saves'
 import { createSides } from '../core/side'
 import { iconRenderer } from '../platform/icons'
 import { useLinks as usePhoneLinks } from '../platform/link'
@@ -35,6 +36,7 @@ import type { Pickers } from './Attachments'
 import { ChatMenu } from './ChatMenu'
 import { ChatScreen } from './ChatScreen'
 import { Connect, PairingUnreadable, PairQuestion } from './Connect'
+import { Downloads } from './Downloads'
 import { FileScreen } from './FileScreen'
 import { Home } from './Home'
 import { KeyboardInset } from './KeyboardInset'
@@ -59,6 +61,7 @@ export type Routes = {
   NewChat: undefined
   Settings: undefined
   WhatsNew: undefined
+  Downloads: { path: string }
   Pair: undefined
   File: FileTarget
   Plan: { id: string }
@@ -360,7 +363,7 @@ function FileRoute({ store, server, device, path, line }: Screen & FileTarget) {
 
 function mediaOf(store: Store, viewer: Viewer | undefined, open: (file: FileTarget) => void) {
   const lengths = new Map<string, number>()
-  const source = (path: string) => videoSource(store.api(), store.connection, path)
+  const source = (path: string) => fileSource(store.api(), store.connection, path)
   return {
     show: async (pictures, index) => {
       Keyboard.dismiss()
@@ -380,6 +383,14 @@ function mediaOf(store: Store, viewer: Viewer | undefined, open: (file: FileTarg
       return image
     },
     seconds: (path) => lengths.get(path),
+    saves: createSaves({
+      save: async (path, onProgress) => {
+        if (!viewer) throw new Error('No viewer')
+        const { url, headers, name } = await source(path)
+        return viewer.save(url, headers, name, onProgress)
+      },
+      after: store.ports.after,
+    }),
   } satisfies Partial<FileActions>
 }
 
@@ -411,11 +422,27 @@ function ChatsRoute({ store, server, onLeaveDemo, news }: Screen & { news: News 
       server={server}
       onOpen={(name) => navigation.navigate('Chat', { name })}
       onNewChat={() => navigation.navigate('NewChat')}
+      onDownloads={() => navigation.navigate('Downloads', { path: '' })}
       onSettings={() => navigation.navigate('Settings')}
       onNews={() => navigation.navigate('WhatsNew')}
       onPlan={(id) => navigation.navigate('Plan', { id })}
       onBackTo={(back) => navigation.setOptions({ onAndroidBackPress: back })}
       onLeaveDemo={onLeaveDemo}
+    />
+  )
+}
+
+function DownloadsRoute({ store, server, path }: Screen & Routes['Downloads']) {
+  const navigation = useNavigation<StackNavigationProp<Routes>>()
+  const [api] = useState(() => createApi(store.ports, server))
+  return (
+    <Downloads
+      path={path}
+      connection={store.connection}
+      api={api}
+      onFolder={(next) => navigation.push('Downloads', { path: next })}
+      onFile={(file) => navigation.navigate('File', { path: file })}
+      onBack={navigation.goBack}
     />
   )
 }
@@ -686,6 +713,9 @@ function Root({ device, links, navigation, onDisconnected, onDemo, onLeaveDemo }
                   <Settings server={server} connection={store.connection} appVersion={APP_VERSION} push={device.push} disconnect={forget} onLeaveDemo={leaveDemo} />
                 </KeyboardInset>
               )}
+            </Stack.Screen>
+            <Stack.Screen name="Downloads">
+              {({ route }) => <DownloadsRoute {...screen} path={route.params.path} />}
             </Stack.Screen>
             <Stack.Screen name="WhatsNew">
               {() => (
