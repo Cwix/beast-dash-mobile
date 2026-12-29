@@ -4,6 +4,7 @@ internal import WebKit
 final class ShowPageView: UIView, WKNavigationDelegate, WKUIDelegate {
   static let handler = "bdShow"
   private static let keep = 2.0
+  private static let noCalls = "for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection']) Object.defineProperty(window, name, { value: undefined })"
 
   var html = "" { didSet { isLoaded = false; setNeedsLayout() } }
   var onHeight: ((Double) -> Void)?
@@ -48,6 +49,7 @@ final class ShowPageView: UIView, WKNavigationDelegate, WKUIDelegate {
     configuration.websiteDataStore = .nonPersistent()
     configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
     configuration.userContentController.add(HeightHandler(self), name: Self.handler)
+    configuration.userContentController.addUserScript(WKUserScript(source: Self.noCalls, injectionTime: .atDocumentStart, forMainFrameOnly: false))
     let page = WKWebView(frame: bounds, configuration: configuration)
     page.isOpaque = false
     page.backgroundColor = .clear

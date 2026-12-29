@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { ShowPage } from 'app-bdchrome'
 import { Text, useViewSize, View } from 'nitro-ui-renderer'
 import type { ShowBlock } from '../../core/contract'
@@ -8,6 +8,8 @@ import { color, space, type } from './tokens'
 
 const HEIGHTS = 200
 const PHONE = 360
+const RELOADS = 2
+const CALM = 60_000
 
 const heights = new Map<string, number>()
 
@@ -28,6 +30,7 @@ export function Show({ block }: { block: ShowBlock }) {
   const height = measured ?? heights.get(key) ?? showHeight(block.heights, width)
   const [{ html, failed }, setLoaded] = useState<Loaded>({})
   const [turn, setTurn] = useState(0)
+  const losses = useRef({ count: 0, at: 0 })
   useEffect(() => {
     let open = true
     files.page(id).then(
@@ -39,8 +42,16 @@ export function Show({ block }: { block: ShowBlock }) {
     }
   }, [files, id, turn])
   const again = () => {
+    losses.current = { count: 0, at: 0 }
     setLoaded({})
     setTurn(turn + 1)
+  }
+  const onGone = () => {
+    const at = Date.now()
+    const count = at - losses.current.at > CALM ? 1 : losses.current.count + 1
+    losses.current = { count, at }
+    if (count > RELOADS) setLoaded({ failed: 'lost' })
+    else setTurn(turn + 1)
   }
   if (failed) {
     return (
@@ -61,7 +72,7 @@ export function Show({ block }: { block: ShowBlock }) {
             keepHeight(key, fitted)
             setMeasured(fitted)
           }}
-          onGone={() => (turn < 2 ? setTurn(turn + 1) : setLoaded({ failed: 'lost' }))}
+          onGone={onGone}
           layout={{ flex: 1 }}
         />
       ) : null}

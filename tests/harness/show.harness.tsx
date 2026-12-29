@@ -37,6 +37,10 @@ describe('ShowPage', () => {
     expect(await reportOf(page('', 'location.href = "https://example.com/"; setTimeout(() => send(7), 1500)'))).toEqual([7])
   })
 
+  it('opens nothing without a tap', async () => {
+    expect(await reportOf(page('<a id="a" href="https://example.com/" target="_blank">x</a>', 'a.click(); window.open("https://example.com/"); setTimeout(() => send(9), 1500)'))).toEqual([9])
+  })
+
   it('shows a new page', async () => {
     const heights: number[] = []
     const shown = (html: string) => <ShowPage html={html} onHeight={(height) => heights.push(height)} layout={{ width: 300, height: 100 }} />
