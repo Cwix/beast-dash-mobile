@@ -645,6 +645,23 @@ index 319f86ae33bfeeb8761694c72f39cda1e48763de..68837989292f85608499e1be28c88743
  
    init() {
      super.init(frame: .zero)
+diff --git a/Sources/NitroUIRenderer/Components/TextInput/MultilineTextInputView.swift b/Sources/NitroUIRenderer/Components/TextInput/MultilineTextInputView.swift
+index b71f9da1fab742becc9363b053d78a4cc332ef4b..21be1f81b8ad87b38f4be3db5be2a53e3ba98554 100644
+--- a/Sources/NitroUIRenderer/Components/TextInput/MultilineTextInputView.swift
++++ b/Sources/NitroUIRenderer/Components/TextInput/MultilineTextInputView.swift
+@@ -39,6 +39,12 @@ final class MultilineTextInputView: UITextView, NativeTextInput, UITextViewDeleg
+     placeholderLabel.isHidden = hasText
+   }
+ 
++  override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
++    if super.canPerformAction(action, withSender: sender) { return true }
++    guard action == #selector(paste(_:)), isEditable, pasteDelegate != nil else { return false }
++    return canPaste(UIPasteboard.general.itemProviders)
++  }
++
+   override func sizeThatFits(_ size: CGSize) -> CGSize {
+     let textSize = super.sizeThatFits(size)
+     guard hasText == false else { return textSize }
 diff --git a/android/src/main/java/com/margelo/nitro/renderer/HybridListView.kt b/android/src/main/java/com/margelo/nitro/renderer/HybridListView.kt
 index 945081000bda76cb86de3c93b04c544d1a8550e6..8d8b9c2e81f1f50492c74ed082beeda33fcdac67 100644
 --- a/android/src/main/java/com/margelo/nitro/renderer/HybridListView.kt

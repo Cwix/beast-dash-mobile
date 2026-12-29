@@ -27,6 +27,7 @@ import globe from '../assets/icons/globe.svg'
 import key from '../assets/icons/key.svg'
 import lock from '../assets/icons/lock.svg'
 import mic from '../assets/icons/mic.svg'
+import paste from '../assets/icons/paste.svg'
 import pencil from '../assets/icons/pencil.svg'
 import photo from '../assets/icons/photo.svg'
 import plan from '../assets/icons/plan.svg'
@@ -67,6 +68,7 @@ export const icons = {
   read,
   copy,
   ext,
+  paste,
   pencil,
   check,
   alert,

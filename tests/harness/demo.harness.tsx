@@ -41,6 +41,7 @@ const deviceWith = (requests: string[], reports: Report[]): Device => {
       pickPhotos: async () => [],
       takePhoto: async () => [],
       pickFiles: async () => [],
+      keepCopied: async () => Promise.reject(new Error('Nothing copied')),
       upload: async (uploadId, uri, url) => {
         requests.push(url)
         return { status: 500, body: '{}' }
