@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Keyboard, List, ListDataSource, TapGestureRecognizer, View, type ListDataSourceConfig, type ListItem, type ListRenderers, type ScrollEvent, type ViewDefinitionMap } from 'nitro-ui-renderer'
 import type { Row, RowData, RowKind } from '../core/contract'
 import type { Place } from '../core/find'
+import { foldedAway, unfolded } from '../core/rows'
 import { Found } from './rows/found'
+import { folds } from './rows/useOpen'
 
 export interface ChatListProps {
   rows: Row[]
@@ -25,7 +27,7 @@ const ESTIMATED_ROW_HEIGHT = 80
 
 const kinds = Object.keys({
   user: 0, para: 0, heading: 0, list: 0, quote: 0, code: 0, table: 0, image: 0,
-  tools: 0, event: 0, divider: 0, ask: 0, outbox: 0, end: 0,
+  fold: 0, tools: 0, event: 0, divider: 0, ask: 0, outbox: 0, end: 0,
 } satisfies Record<RowKind, number>) as RowKind[]
 
 const sameHash = (a: object, b: object) => (a as Item).hash === (b as Item).hash
@@ -53,7 +55,13 @@ export function ChatList({ rows, renderers, onNearTop, following, onFollowingCha
     return recognizer
   }, [onTap])
   const end = useRef<ViewRef>(null)
-  const latest = useRef({ rows, following, onNearTop, onFollowingChange })
+  const views = useRef(new Map<string, ViewRef>())
+  const version = useSyncExternalStore(folds.subscribe, folds.version)
+  const jumped = useRef<number>(undefined)
+  const under = place && jumped.current !== place.n ? rows.find((row) => row.key === place.key)?.under : undefined
+  const shown = useMemo(() => unfolded(rows, (id) => id === under || folds.has(id)), [rows, under, version])
+  const drawn = useRef<Row[]>([])
+  const latest = useRef({ rows: shown, following, onNearTop, onFollowingChange })
   const idle = useRef<ReturnType<typeof setTimeout>>(undefined)
   const frame = useRef<number>(undefined)
   const scroll = useRef({ offset: 0, height: 0, movedUp: false, lowest: Infinity, asked: '' })
@@ -107,31 +115,62 @@ export function ChatList({ rows, renderers, onNearTop, following, onFollowingCha
     scroll.current.lowest = Math.min(scroll.current.lowest, index)
   }, [])
 
+  const hold = useCallback((key: string) => (view: ViewRef | null) => {
+    if (view === null) return
+    views.current.set(key, view)
+    return () => {
+      if (views.current.get(key) === view) views.current.delete(key)
+    }
+  }, [])
+
+  const onScreen = useCallback((key: string) => {
+    const view = views.current.get(key)
+    if (view === undefined || viewport.current === null) return false
+    const list = viewport.current.getFrameInWindow()
+    const row = view.getFrameInWindow()
+    return row.width > 0 && row.y + row.height > list.y && row.y < list.y + list.height
+  }, [])
+
   const bound = useMemo(() => {
     const wrap = (kind: RowKind) => (info: { item: ListItem<RowData>; index: number }) => {
       const render = renderers[kind] as (info: { item: ListItem<RowData>; index: number }) => ReactNode
       const content = <Bound index={info.index} onBind={onBind}><Found rowKey={info.item.key} kind={kind}>{render(info)}</Found></Bound>
-      return kind === 'end' ? <View ref={end}>{content}</View> : content
+      return <View ref={kind === 'end' ? end : hold(info.item.key)}>{content}</View>
     }
     return Object.fromEntries(kinds.map((kind) => [kind, wrap(kind)])) as unknown as ListRenderers<RowData>
-  }, [onBind, renderers])
+  }, [hold, onBind, renderers])
 
   useLayoutEffect(() => {
-    if (rows[0]?.key !== latest.current.rows[0]?.key) scroll.current.lowest = Infinity
-    latest.current = { rows, following, onNearTop, onFollowingChange }
-  }, [rows, following, onNearTop, onFollowingChange])
+    if (shown[0]?.key !== latest.current.rows[0]?.key) scroll.current.lowest = Infinity
+    latest.current = { rows: shown, following, onNearTop, onFollowingChange }
+  }, [shown, following, onNearTop, onFollowingChange])
+
+  useEffect(() => folds.subscribe((id) => {
+    if (latest.current.rows.some((row) => row.kind === 'fold' && row.data.id === id)) latest.current.onFollowingChange(false)
+  }), [])
 
   useLayoutEffect(() => {
-    source.replaceData(itemsOf(rows))
+    jumped.current = place?.n
+    if (under !== undefined && !folds.has(under)) folds.toggle(under)
+  }, [place?.n])
+
+  useLayoutEffect(() => {
+    const watched = latest.current.following ? [] : foldedAway(drawn.current, rows).filter((row) => !folds.has(row.under!) && onScreen(row.key))
+    if (watched.length > 0) {
+      new Set(watched.map((row) => row.under!)).forEach(folds.toggle)
+      return
+    }
+    drawn.current = shown
+    source.replaceData(itemsOf(shown))
     idle.current ??= setTimeout(settle, IDLE_MS)
-  }, [rows, settle, source])
+  }, [shown, settle, source])
 
   useEffect(() => () => {
     clearTimeout(idle.current)
     if (frame.current !== undefined) cancelAnimationFrame(frame.current)
   }, [])
 
-  const last = rows.at(-1)
+  const last = shown.at(-1)
   const tail = following && last !== undefined
     ? { type: last.kind, key: last.key, alignment: request % 2 === 0 ? 1 : 0 }
     : undefined

@@ -104,7 +104,7 @@ function Table({ id, block, actions, part }: { id: string; block: TableBlock; ac
           <View key={y} layout={{ flexDirection: 'row' }}>
             {widths.map((width, x) => (
               <View key={x} layout={{ width, flexGrow: x === widths.length - 1 ? 1 : 0, paddingHorizontal: space.sm, paddingVertical: space.xs, borderWidth: 0.5 }} style={{ borderColor: color.line }}>
-                <Rich runs={(cells[x] ?? []).map(r => ({ ...r, bold: r.bold || y === 0 }))} fontSize={type.sub.fontSize} tint={block.dim ? color.muted : undefined} part={part === undefined ? undefined : part + y * widths.length + x} />
+                <Rich runs={(cells[x] ?? []).map(r => ({ ...r, bold: r.bold || y === 0 }))} fontSize={type.sub.fontSize} part={part === undefined ? undefined : part + y * widths.length + x} />
               </View>
             ))}
           </View>
@@ -250,11 +250,7 @@ function Picture({ block, actions }: { block: ImageBlock; actions: BlockActions 
 
 export const partAfter = (part: number | undefined, before: Block[]) => (part === undefined ? undefined : part + before.flatMap(textsOf).length)
 
-export function BlockView({ id, block, actions, tint: asked, fontSize: given, part }: { id: string; block: Block; actions: BlockActions; tint?: string; fontSize?: number; part?: number }) {
-  const dim = 'dim' in block ? block.dim : undefined
-  const tint = dim ? color.muted : asked
-  const fontSize = dim ? type.callout.fontSize : given
-  const body = dim ? type.callout : type.body
+export function BlockView({ id, block, actions, tint, fontSize, part }: { id: string; block: Block; actions: BlockActions; tint?: string; fontSize?: number; part?: number }) {
   if (block.kind === 'para') {
     return (
       <View layout={indent(block.depth)}>
@@ -263,7 +259,7 @@ export function BlockView({ id, block, actions, tint: asked, fontSize: given, pa
     )
   }
   if (block.kind === 'heading') {
-    return <Rich runs={block.runs.map(r => ({ ...r, bold: true }))} fontSize={dim ? fontSize : block.level <= 2 ? type.headline.fontSize : type.rowTitle.fontSize} tint={tint} part={part} />
+    return <Rich runs={block.runs.map(r => ({ ...r, bold: true }))} fontSize={block.level <= 2 ? type.headline.fontSize : type.rowTitle.fontSize} tint={tint} part={part} />
   }
   if (block.kind === 'list') {
     return (
@@ -272,9 +268,9 @@ export function BlockView({ id, block, actions, tint: asked, fontSize: given, pa
           <View key={i} layout={{ flexDirection: 'row', ...indent(item.depth) }}>
             <View layout={{ minWidth: MARKER, paddingRight: space.xs }}>
               {item.checked === null ? (
-                <Machine text={item.marker} font={{ fontSize: type.mono.fontSize, lineHeight: body.lineHeight }} />
+                <Machine text={item.marker} font={{ fontSize: type.mono.fontSize, lineHeight: type.body.lineHeight }} />
               ) : (
-                <Text {...body} color={color.dim} numberOfLines={1} iosRenderer="core-text">{item.checked ? '☑' : '☐'}</Text>
+                <Text {...type.body} color={color.dim} numberOfLines={1} iosRenderer="core-text">{item.checked ? '☑' : '☐'}</Text>
               )}
             </View>
             <View layout={{ flexShrink: 1 }}>
@@ -290,7 +286,7 @@ export function BlockView({ id, block, actions, tint: asked, fontSize: given, pa
       <View layout={{ flexDirection: 'row', gap: space.md, ...indent(block.depth) }}>
         <View layout={{ width: 2 }} style={{ background: color.line2 }} />
         <View layout={{ flexGrow: 1, flexShrink: 1 }}>
-          {block.blocks.map((inner, i) => <BlockView key={i} id={`${id}:${i}`} block={dim && inner.kind !== 'image' && inner.kind !== 'divider' ? { ...inner, dim } : inner} actions={actions} tint={color.muted} fontSize={fontSize} part={partAfter(part, block.blocks.slice(0, i))} />)}
+          {block.blocks.map((inner, i) => <BlockView key={i} id={`${id}:${i}`} block={inner} actions={actions} tint={color.muted} fontSize={fontSize} part={partAfter(part, block.blocks.slice(0, i))} />)}
         </View>
       </View>
     )

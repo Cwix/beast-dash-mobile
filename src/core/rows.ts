@@ -54,18 +54,17 @@ function blockRow(key: string, data: Block): Row {
   return { key, kind: data.kind, hash, data } as Row
 }
 
-function stepRows(prefix: string, turnId: string, steps: Step[], answered?: boolean): Row[] {
+function stepRows(prefix: string, turnId: string, steps: Step[], fold?: string): Row[] {
   const out: Row[] = []
   let text = ''
-  let dim = false
+  let under: string | undefined
   let segment = 0
   let other = 0
   let run: ToolStep[] = []
-  const failed = steps.some(s => s.k === 'text' && s.failed)
-  const tools = (list: ToolStep[]) => out.push(row(`${prefix}:g:${list[0]!.id}`, 'tools', { turnId, steps: list, live: list.some(t => !t.done && !t.stale) }))
+  const put = (r: Row, id: string | undefined) => out.push(id ? { ...r, under: id } : r)
+  const tools = (list: ToolStep[]) => put(row(`${prefix}:g:${list[0]!.id}`, 'tools', { turnId, steps: list, live: list.some(t => !t.done && !t.stale) }), list[0]!.name === 'AskUserQuestion' ? undefined : fold)
   const flushTools = () => {
-    if (failed && run.length === 1) out.push(row(`${prefix}:g:${run[0]!.id}`, 'tools', { turnId, steps: run, live: !run[0]!.done && !run[0]!.stale }))
-    else if (run.length) tools(run)
+    if (run.length) tools(run)
     run = []
   }
   const flushText = () => {
@@ -73,14 +72,13 @@ function stepRows(prefix: string, turnId: string, steps: Step[], answered?: bool
     let at = 0
     const pictures = new Map<string, number>()
     for (const block of blocksOf(text)) {
-      const b: Block = dim && block.kind !== 'image' && block.kind !== 'divider' ? { ...block, dim } : block
-      if (b.kind !== 'image') {
-        out.push(blockRow(`${prefix}:t${segment}:${at++}`, b))
+      if (block.kind !== 'image') {
+        put(blockRow(`${prefix}:t${segment}:${at++}`, block), under)
         continue
       }
-      const before = pictures.get(b.src) ?? 0
-      pictures.set(b.src, before + 1)
-      out.push(blockRow(`${prefix}:t${segment}:img:${b.src}${before ? `:${before}` : ''}`, b))
+      const before = pictures.get(block.src) ?? 0
+      pictures.set(block.src, before + 1)
+      out.push(blockRow(`${prefix}:t${segment}:img:${block.src}${before ? `:${before}` : ''}`, block))
     }
     text = ''
     segment++
@@ -96,9 +94,9 @@ function stepRows(prefix: string, turnId: string, steps: Step[], answered?: bool
     } else if (step.k === 'text' && !step.failed) {
       if (!step.text.trim()) continue
       flushTools()
-      const muted = !!answered && !step.end
-      if (muted !== dim) flushText()
-      dim = muted
+      const next = step.fold ? fold : undefined
+      if (next !== under) flushText()
+      under = next
       text = text ? `${text}\n\n${step.text}` : step.text
     } else {
       flushTools()
@@ -123,8 +121,16 @@ function turnRows(turn: Turn, prefix: string): Row[] {
     return [row(turn.id, 'event', { turnId: turn.id, text: turn.status === 'interrupted' ? 'interrupted' : text, out: '', ts, tone })]
   }
   if (turn.role !== 'assistant') return text ? [row(turn.id, 'para', { kind: 'para', runs: [{ text }] })] : []
-  const rows = stepRows(prefix, turn.id, turn.steps ?? [], turn.answered)
-  const took = turn.dur ? `worked ${durationText(turn.dur)}` : turn.stopped != null ? `you stopped it after ${durationText(turn.stopped)}` : null
+  const steps = turn.steps ?? []
+  const ran = steps.filter((s): s is ToolStep => s.k === 'tool' && s.name !== 'AskUserQuestion')
+  const fold = turn.answered && (ran.length || steps.some(s => s.k === 'text' && s.fold)) ? `s:${ran[0]?.id ?? turn.id}` : undefined
+  const rows = stepRows(prefix, turn.id, steps, fold)
+  if (fold) {
+    const ms = turn.dur || turn.took
+    const label = [ms ? `Worked for ${durationText(ms)}` : 'Worked', ran.length ? (ran.length === 1 ? '1 step' : `${ran.length} steps`) : null].filter(Boolean).join(' · ')
+    rows.unshift(row(`${prefix}:fold`, 'fold', { turnId: turn.id, id: fold, label, open: false }))
+  }
+  const took = turn.dur && !fold ? `worked ${durationText(turn.dur)}` : turn.stopped != null ? `you stopped it after ${durationText(turn.stopped)}` : null
   if (took) rows.push(row(`${prefix}:end`, 'event', { turnId: turn.id, text: took, out: '', ts, tone: 'plain' }))
   return rows
 }
@@ -170,6 +176,26 @@ export function rowsOf(state: ChatState): Row[] {
   return out
 }
 
+const openedRows = new WeakMap<Row, Row>()
+
+function openedRow(closed: RowOf<'fold'>): Row {
+  const known = openedRows.get(closed as Row) ?? row(closed.key, 'fold', { ...closed.data, open: true })
+  openedRows.set(closed as Row, known)
+  return known
+}
+
+export const unfolded = (rows: Row[], isOpen: (id: string) => boolean): Row[] =>
+  rows.flatMap(r => {
+    if (r.under) return isOpen(r.under) ? [r] : []
+    return [r.kind === 'fold' && isOpen(r.data.id) ? openedRow(r) : r]
+  })
+
+export function foldedAway(shown: Row[], rows: Row[]): Row[] {
+  const folds = new Set(shown.flatMap(r => (r.kind === 'fold' ? [r.data.id] : [])))
+  const keys = new Set(shown.map(r => r.key))
+  return rows.filter(r => r.under && !folds.has(r.under) && keys.has(r.key))
+}
+
 const picturesIn = (b: Block): string[] => {
   if (b.kind === 'quote') return b.blocks.flatMap(picturesIn)
   return b.kind === 'image' && !isVideo(b.src) ? [b.src] : []
@@ -208,6 +234,6 @@ export function copyTextOf(r: Row): string {
   if (r.kind === 'tools') return r.data.steps.map(t => t.cmd || toolLook(t).label).join('\n')
   if (r.kind === 'outbox') return r.data.item.text
   if (r.kind === 'ask') return r.data.ask.what
-  if (r.kind === 'end') return ''
+  if (r.kind === 'end' || r.kind === 'fold') return ''
   return blockText(r.data)
 }

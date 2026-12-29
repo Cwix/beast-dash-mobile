@@ -61,7 +61,7 @@ function answersOf(state: ChatState): Map<string, string> {
     if (turn === running || turn.role !== 'assistant') continue
     if (state.live && (turn.ts ?? 0) >= state.live.startedAt - LIVE_SLACK) continue
     const text = lastAnswer([turn])
-    if (text) found.set(rowsOf({ ...state, turns: [turn], live: null, asks: [], outbox: [], queued: [] }).at(-2)!.key, text)
+    if (text) found.set(rowsOf({ ...state, turns: [turn], live: null, asks: [], outbox: [], queued: [] }).findLast((row) => !row.under && row.kind !== 'end')!.key, text)
   }
   return found
 }

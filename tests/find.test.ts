@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test'
-import type { Row, ToolStep } from '../src/core/contract'
+import type { Row, ToolStep, Turn } from '../src/core/contract'
 import { counterOf, createFinds, hitsOf, markRuns, partsOf, search, stepFind, type Find } from '../src/core/find'
+import { rowsOf } from '../src/core/rows'
 
 const para = (key: string, text: string): Row => ({ key, kind: 'para', hash: text, data: { kind: 'para', runs: [{ text }] } })
 const user = (key: string, text: string): Row => ({ key, kind: 'user', hash: text, data: { turnId: key, text, ts: null, queued: false } })
@@ -137,6 +138,19 @@ describe('find in chat', () => {
     for (let i = 0; i < 20; i++) find = stepFind(find, rows, 1)
     expect(find.hits).toHaveLength(20)
     expect(performance.now() - started).toBeLessThan(1500)
+  })
+
+  it('counts the matches of a folded turn whether it is open or not, and none in its line', () => {
+    const turn: Turn = {
+      id: 'f1', role: 'assistant', ts: 1000, answered: true, dur: 5000,
+      steps: [{ k: 'text', text: 'Worked on the cat.', fold: true }, tool('t9', 'cat notes'), { k: 'text', text: 'The cat is done.' }],
+    }
+    const rows = rowsOf({ name: 'claude-fold', link: 'live', connected: true, loaded: true, savedAt: null, error: null, sessionId: null, cwd: null, turns: [turn], older: 'none', live: null, working: false, since: null, asks: [], queued: [], outbox: [] })
+    const [first] = search(null, rows, 'cat', false).hits
+    expect(rows.find(row => row.key === first!.key)!.under).toBe('s:t9')
+    expect(search(null, rows, 'cat', false).hits).toHaveLength(2)
+    expect(search(null, rows, 'cat', true).hits).toHaveLength(3)
+    expect(search(null, rows, 'Worked', true).hits).toHaveLength(1)
   })
 
   it('opens for one chat and closes again', () => {
