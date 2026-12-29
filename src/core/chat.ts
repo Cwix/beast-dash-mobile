@@ -3,8 +3,10 @@ import { LINGER, LIVE_SILENCE, RETRIES, follow, type FollowStatus, type Follower
 import type {
   AnswerResult,
   Answers,
+  BackgroundWork,
   Chat,
   ChatState,
+  ClaudeInfo,
   Connection,
   Decision,
   InboxMessage,
@@ -43,6 +45,18 @@ const SKIPPED_PAGES = 5;
 
 const CLOCK_SLACK = 5_000;
 const HIDDEN_BEFORE_LIVE = 3_000;
+
+const backgroundOf = (claude: ClaudeInfo | null | undefined): BackgroundWork | null => {
+  const status = claude?.status;
+  if (!claude || !['agents', 'command', 'waiting'].includes(status?.key ?? (claude.state === 'background' ? 'waiting' : ''))) return null;
+  const { agents = [], shells = [] } = claude.waitingOn ?? {};
+  return {
+    agents: status?.agents ?? agents.length,
+    commands: status?.commands ?? shells.length,
+    since: status?.since ?? claude.since ?? null,
+    items: [...agents, ...shells].map(one => one.description).filter(text => !!text) as string[],
+  };
+};
 
 export interface StreamOptions {
   session: string;
@@ -250,6 +264,7 @@ export function createChat(name: string, parts: ChatParts): Chat {
       live: liveAnswer(turns),
       working: link === 'live' && working,
       since: (live.state === 'working' ? live.since : null) ?? live.turn?.startedAt ?? (streams() ? null : (claude?.since ?? null)),
+      background: link === 'live' && !working ? backgroundOf(claude) : null,
       asks: asksOf(live.heard ? live.pending : pendingOf(claude?.ask), dash?.secrets, dash?.problems),
       queued: queuedOf(waiting, jobs),
       outbox: outbox.items(name),

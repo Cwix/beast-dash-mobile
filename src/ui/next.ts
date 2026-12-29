@@ -1,9 +1,6 @@
 import type { ClaudeInfo, ClaudeState, Project, Session } from '../core/contract'
 import { stateColor } from './rows/tokens'
 
-type Status = { key?: string; since?: number | null; agents?: number; commands?: number; queued?: number }
-export type ChatInfo = ClaudeInfo & { status?: Status | null }
-
 const fallbackKeys: Record<ClaudeState, string> = {
   working: 'working',
   background: 'waiting',
@@ -19,7 +16,7 @@ const fallbackKeys: Record<ClaudeState, string> = {
 const counted = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
 
 export function stateOf(claude: ClaudeInfo): { word: string; tint: string } {
-  const status = (claude as ChatInfo).status
+  const { status } = claude
   const looks: Record<string, [string, string]> = {
     permission: ['Allow', stateColor.permission],
     question: ['Answer', stateColor.needsYou],

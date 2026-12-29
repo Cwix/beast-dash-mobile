@@ -8,7 +8,7 @@ const user = (key: string, text: string): Row => ({ key, kind: 'user', hash: tex
 const event = (key: string, text: string, out = ''): Row => ({ key, kind: 'event', hash: text, data: { turnId: key, text, out, ts: null, tone: 'shell' } })
 const tool = (id: string, cmd: string): ToolStep => ({ k: 'tool', id, name: 'Bash', what: cmd, cmd, done: true })
 const tools = (key: string, steps: ToolStep[]): Row => ({ key, kind: 'tools', hash: key, data: { turnId: key, steps, live: false } })
-const end: Row = { key: 'end', kind: 'end', hash: '1', data: { working: false, since: null } }
+const end: Row = { key: 'end', kind: 'end', hash: '1', data: { working: false, since: null, background: null } }
 
 const five = [para('a', 'cat one'), para('b', 'cat two'), para('c', 'cat three'), para('d', 'cat four'), para('e', 'cat five'), end]
 const current = (find: Find) => find.hits[find.index]?.key
@@ -145,7 +145,7 @@ describe('find in chat', () => {
       id: 'f1', role: 'assistant', ts: 1000, answered: true, dur: 5000,
       steps: [{ k: 'text', text: 'Worked on the cat.', fold: true }, tool('t9', 'cat notes'), { k: 'text', text: 'The cat is done.' }],
     }
-    const rows = rowsOf({ name: 'claude-fold', link: 'live', connected: true, loaded: true, savedAt: null, error: null, sessionId: null, cwd: null, turns: [turn], older: 'none', live: null, working: false, since: null, asks: [], queued: [], outbox: [] })
+    const rows = rowsOf({ name: 'claude-fold', link: 'live', connected: true, loaded: true, savedAt: null, error: null, sessionId: null, cwd: null, turns: [turn], older: 'none', live: null, working: false, since: null, background: null, asks: [], queued: [], outbox: [] })
     const [first] = search(null, rows, 'cat', false).hits
     expect(rows.find(row => row.key === first!.key)!.under).toBe('s:t9')
     expect(search(null, rows, 'cat', false).hits).toHaveLength(2)

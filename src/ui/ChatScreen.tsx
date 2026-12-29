@@ -433,7 +433,7 @@ export function ChatScreen({ name, ports, server, connection, plans, chat, api, 
           onOlder={() => void chat.older()}
           onQuestions={openQuestions}
         />
-        {toEnd && !find.open && <ToEnd working={state.working} onPress={() => setFollowing(true)} />}
+        {toEnd && !find.open && <ToEnd working={state.working || state.background !== null} onPress={() => setFollowing(true)} />}
         <View isUserInteractionEnabled={!find.open} style={{ opacity: find.open ? 0 : 1 }} layout={{ position: 'absolute', right: 0, bottom: 0, left: 0 }}>
           {removed ? <Removed draft={outbox.draft(name)} copy={copy} onBack={onBack} /> : (
             <Composer
