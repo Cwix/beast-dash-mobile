@@ -496,7 +496,7 @@ export function GroupRow({ label, icon, leading, value, chevron, selected, disab
   icon?: IconName
   leading?: ReactNode
   value?: string
-  chevron?: boolean
+  chevron?: boolean | 'down'
   selected?: boolean
   disabled?: boolean
   danger?: boolean
@@ -526,7 +526,7 @@ export function GroupRow({ label, icon, leading, value, chevron, selected, disab
             )}
           </View>
           {value ? <Text {...type.sub} color={color.dim} numberOfLines={1} iosRenderer="core-text">{value}</Text> : null}
-          {chevron && <Icon name="chevron-right" size={16} color={color.dim} />}
+          {chevron && <Icon name={chevron === 'down' ? 'chevron-down' : 'chevron-right'} size={16} color={color.dim} />}
           {selected && <Icon name="check" size={18} color={color.accent} />}
           {!lastInGroup && <View style={{ background: color.line }} layout={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 1 }} />}
         </View>

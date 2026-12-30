@@ -168,8 +168,8 @@
     "claude": {
       "restorable": [],
       "usage": {
-        "days": [], "since": "", "personal": { "today": 12.4, "yesterday": 30.1, "week": 96.5, "series": [], "hours": [] },
-        "work": { "today": 4.2, "yesterday": 8.8, "week": 31.7, "series": [], "hours": [] }, "total": { "today": 16.6, "yesterday": 38.9, "week": 128.2 }
+        "days": ["2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20", "2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24", "2026-12-25", "2026-12-26", "2026-12-27", "2026-12-28", "2026-12-29", "2026-12-30"], "since": "2026-12-17", "personal": { "today": 12.4, "yesterday": 30.1, "week": 96.5, "series": [9.8, 22.4, 31.0, 4.1, 0, 18.7, 26.3, 12.2, 8.4, 3.1, 14.6, 15.7, 30.1, 12.4], "hours": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1.4, 3.2, 2.6, 0.8, 4.4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+        "work": { "today": 4.2, "yesterday": 8.8, "week": 31.7, "series": [3, 5.5, 0, 0, 6.1, 9, 7.4, 4.4, 2.2, 0, 5.1, 7, 8.8, 4.2], "hours": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1.1, 0, 3.1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] }, "total": { "today": 16.6, "yesterday": 38.9, "week": 128.2 }
       },
       "limits": {
         "personal": {
@@ -181,6 +181,11 @@
           "plan": "pro", "tier": null, "session": { "pct": 100, "resetsAt": "@+130m", "severity": "critical", "active": true },
           "weekly": { "pct": 81, "resetsAt": "@+28h", "severity": "warning", "active": true }, "scoped": [],
           "extra": { "enabled": false, "used": null, "limit": null, "pct": null, "currency": null }, "breakdown": null, "fetchedAt": "@-2m", "triedAt": "@-2m", "error": null, "stale": false
+        },
+        "codex": {
+          "plan": "plus", "tier": null, "session": { "pct": 21, "resetsAt": "@+95m", "severity": null, "active": true },
+          "weekly": { "pct": 34, "resetsAt": "@+60h", "severity": null, "active": true }, "scoped": [],
+          "extra": null, "breakdown": null, "fetchedAt": "@-2m", "triedAt": "@-2m", "error": null, "stale": false
         }
       },
       "windowStart": {}, "installed": "9.9.9", "update": null, "planAuto": {}, "auth": {},

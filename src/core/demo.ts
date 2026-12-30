@@ -22,6 +22,7 @@ import { DEV_ROOT, HOME, MODEL, REPLIES, demoProjects, foldedSteps, historyOf, s
 import type { Beat, Call, SeedAsk, SeedChat } from './demo/data';
 import { detailOf, planId, seedPlans, summaryOf, type SeedPlan } from './demo/plans';
 import { STATS_MS, historyAt, statsAt } from './demo/stats';
+import { usageAt } from './demo/usage';
 
 export const DEMO_SERVER: Server = { url: 'https://demo.invalid', token: 'demo', deviceId: 'demo', name: 'Demo' };
 
@@ -119,7 +120,7 @@ export function createDemo(base: DemoBase): Demo {
     settings: { serverName: 'Demo', accountLabels: { personal: 'Personal' } },
     projects: demoProjects(),
     runtime: { ts: startedAt, sessions, sides },
-    claude: { limits: {}, schedule: jobs },
+    claude: { ...usageAt(startedAt), schedule: jobs },
   };
 
   const publish = (path: (string | number)[], value: unknown) => {

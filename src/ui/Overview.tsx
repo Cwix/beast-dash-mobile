@@ -7,6 +7,7 @@ import { DEMO_SERVER } from '../core/demo'
 import { dashboardUrl, loginName } from '../core/newchat'
 import type { Plans as PlanStore } from '../core/plans'
 import { accountCards, type AccountCard } from '../core/signin'
+import { outlookOf, spendOf, type SpendRange } from '../core/usage'
 import { ageText, bannerOf, chatData, ChatRow, type ChatData } from './Chats'
 import { Banner, Group, GroupRow, SectionLabel, TITLE_INSET, useNow } from './kit'
 import { Columns, levelTint, Meter } from './Meter'
@@ -15,10 +16,10 @@ import { isRunning, Notice, planData, PlanRow, type NoticeData, type PlanData } 
 import { openLink } from './rows/actions'
 import { weight } from './rows/tokens'
 import { color, radius, space, stateColor, type } from './theme'
+import { LimitMeter, SpendCard, type LimitData, type SpendData } from './Usage'
 
 const BOTTOM_INSET = 150
 const WORKING_SHOWN = 5
-const PLANS_SHOWN = 3
 const TILE_HEIGHT = 74
 const NUMBER = 34
 const DIM = 0.5
@@ -45,25 +46,23 @@ export function untilText(ms: number): string {
   return `${Math.floor(minutes / 1440)}d ${Math.floor((minutes % 1440) / 60)}h`
 }
 
-export type LimitData = { label: string; value: string; pct: number | null; tint: string; note: string }
-
-export function limitData(label: string, window: LimitWindow | null | undefined, now: number): LimitData[] {
+export function limitData(label: string, window: LimitWindow | null | undefined, kind: 'session' | 'week', asOf: number | null | undefined, now: number): LimitData[] {
   if (!window) return []
-  if (window.reset) return [{ label, value: 'Reset', pct: null, tint: color.cyan, note: 'next window starts with your next message' }]
+  if (window.reset) return [{ label, value: 'Reset', pct: null, tint: color.cyan, note: 'next window starts with your next message', outlook: null }]
   const pct = window.pct ?? null
   const severe = window.severity && window.severity !== 'normal'
   const tint = pct === null ? color.cyan : pct >= 90 || window.severity === 'critical' ? color.red : pct >= 70 || severe ? color.amber : color.cyan
   const left = (window.resetsAt ?? 0) - now
-  return [{ label, value: pct === null ? '—' : `${Math.round(pct)}%`, pct, tint, note: left > 0 ? `resets in ${untilText(left)}` : '' }]
+  return [{ label, value: pct === null ? '—' : `${Math.round(pct)}%`, pct, tint, note: left > 0 ? `resets in ${untilText(left)}` : '', outlook: outlookOf(window, kind, asOf, now) }]
 }
 
 type AccountData = { name: string; plan: string; meters: LimitData[]; error: string; dim: boolean }
 
 function accountData(account: string, limits: Limits, state: DashState, live: boolean, now: number): AccountData {
   const meters = [
-    ...limitData('5h', limits.session, now),
-    ...limitData('Week', limits.weekly, now),
-    ...(limits.scoped ?? []).flatMap((window) => limitData(window.name ?? 'Model', window, now)),
+    ...limitData('5h', limits.session, 'session', limits.fetchedAt, now),
+    ...limitData('Week', limits.weekly, 'week', limits.fetchedAt, now),
+    ...(limits.scoped ?? []).flatMap((window) => limitData(window.name ?? 'Model', window, 'week', limits.fetchedAt, now)),
   ]
   return { name: loginName(state, account), plan: limits.plan ?? '', meters, error: meters.length === 0 ? limits.error ?? 'No data' : '', dim: !live || Boolean(limits.stale) }
 }
@@ -96,11 +95,13 @@ type Items = {
   counts: { working: number; waiting: number; done: number; live: boolean }
   all: { open: () => void }
   notice: NoticeData
+  plans: { value: string; open: boolean; toggle: () => void }
   plan: PlanData
+  spend: SpendData
   account: AccountData
 }
 
-export function overviewItems({ connection, link, state, sessions, savedAt, plans, plansError, now, open, openPlan, openAll, signIn, browser }: {
+export function overviewItems({ connection, link, state, sessions, savedAt, plans, plansError, plansOpen, togglePlans, range, setRange, now, open, openPlan, openAll, signIn, browser }: {
   connection: Connection
   link: Link
   state: DashState | null
@@ -108,6 +109,10 @@ export function overviewItems({ connection, link, state, sessions, savedAt, plan
   savedAt: number | null
   plans: PlanSummary[] | null
   plansError: string | null
+  plansOpen: boolean
+  togglePlans: () => void
+  range: SpendRange
+  setRange: (range: SpendRange) => void
   now: number
   open: (name: string) => void
   openPlan: (id: string) => void
@@ -140,6 +145,16 @@ export function overviewItems({ connection, link, state, sessions, savedAt, plan
     if (logins.length > 0) items.push({ type: 'signins', key: 'signins', data: { rows: logins, open, signIn } })
     rows('needs', waiting)
   }
+  const order = state?.host.accounts ?? []
+  const limits = Object.entries(state?.claude.limits ?? {}).sort(([a], [b]) => order.indexOf(a) - order.indexOf(b))
+  if (limits.length > 0) items.push({ type: 'section', key: 'section:limits', data: { title: 'Limits' } })
+  for (const [account, one] of limits) items.push({ type: 'account', key: `account:${account}`, data: accountData(account, one, state!, live, now) })
+  const spend = spendOf(state?.claude.usage, order, range)
+  if (spend) {
+    items.push({ type: 'section', key: 'section:spend', data: { title: 'Spent' } })
+    items.push({ type: 'spend', key: 'spend', data: { spend, range, names: spend.accounts.map(({ id }) => loginName(state!, id)), live, setRange } })
+  }
+
   const working = chats.filter(isWorking)
   items.push({ type: 'section', key: 'section:claude', data: { title: 'Claude' } })
   items.push({
@@ -150,18 +165,16 @@ export function overviewItems({ connection, link, state, sessions, savedAt, plan
   rows('working', working.slice(0, WORKING_SHOWN))
   items.push({ type: 'all', key: 'all', data: { open: openAll } })
 
-  const order = state?.host.accounts ?? []
-  const limits = Object.entries(state?.claude.limits ?? {}).sort(([a], [b]) => order.indexOf(a) - order.indexOf(b))
-  if (limits.length > 0) items.push({ type: 'section', key: 'section:limits', data: { title: 'Limits' } })
-  for (const [account, one] of limits) items.push({ type: 'account', key: `account:${account}`, data: accountData(account, one, state!, live, now) })
-
   const asking = plans?.filter((plan) => plan.waiting.length > 0) ?? []
   const running = plans?.filter((plan) => isRunning(plan) && plan.waiting.length === 0) ?? []
-  const shown = [...asking, ...running.slice(0, PLANS_SHOWN)]
+  const shown = [...asking, ...running]
   const failed = plans === null && live ? plansError : null
-  if (shown.length > 0 || failed) items.push({ type: 'section', key: 'section:plans', data: { title: 'Plans' } })
   if (failed) items.push({ type: 'notice', key: 'plans-error', data: { words: failed } })
-  shown.forEach((plan, i) => items.push({ type: 'plan', key: `plan:${plan.id}`, data: planData(plan, { open: openPlan, first: i === 0, last: i === shown.length - 1 }) }))
+  if (shown.length > 0) {
+    const value = asking.length === 0 ? String(shown.length) : asking.length === 1 ? '1 waits for you' : `${asking.length} wait for you`
+    items.push({ type: 'plans', key: 'plans', data: { value, open: plansOpen, toggle: togglePlans } })
+  }
+  if (plansOpen) shown.forEach((plan, i) => items.push({ type: 'plan', key: `plan:${plan.id}`, data: planData(plan, { open: openPlan, first: i === 0, last: i === shown.length - 1 }) }))
   return items
 }
 
@@ -291,7 +304,7 @@ function Account({ name, plan, meters, error, dim }: AccountData) {
           <Text {...type.rowTitle} color={color.text} numberOfLines={1} iosRenderer="core-text" layout={{ flex: 1 }}>{name}</Text>
           {plan ? <Text {...type.sub} color={color.dim} numberOfLines={1} iosRenderer="core-text">{plan}</Text> : null}
         </View>
-        {meters.map((meter) => <Meter key={meter.label} {...meter} />)}
+        {meters.map((meter) => <LimitMeter key={meter.label} {...meter} />)}
         {error ? <Text {...type.sub} fontWeight={weight('regular')} color={color.red}>{error}</Text> : null}
       </View>
     </View>
@@ -314,9 +327,9 @@ const renderers: ListRenderers<Items> = {
   signins: ({ item }) => <SignInRows {...item.data} />,
   banner: ({ item }) => <Banner words={item.data.words} onRetry={item.data.retry} onBrowser={item.data.browser} />,
   title: ({ item }) => (
-    <Accessible label={['Overview', item.data.host].filter(Boolean).join(', ')} role="header">
+    <Accessible label={['Mission Control', item.data.host].filter(Boolean).join(', ')} role="header">
       <View layout={{ paddingHorizontal: space.lg, gap: 2 }}>
-        <Text {...type.display} color={color.text}>Overview</Text>
+        <Text {...type.display} color={color.text}>Mission Control</Text>
         {item.data.host ? <RichText runs={[{ text: item.data.host, code: true }]} size={type.mono.fontSize} lineHeight={type.mono.lineHeight} color={color.dim} isUserInteractionEnabled={false} /> : null}
       </View>
     </Accessible>
@@ -334,7 +347,15 @@ const renderers: ListRenderers<Items> = {
     </View>
   ),
   notice: ({ item }) => <Notice {...item.data} />,
+  plans: ({ item }) => (
+    <View layout={{ paddingHorizontal: space.md, paddingTop: space.sm, paddingBottom: space.sm }}>
+      <Group>
+        <GroupRow label="Plans" icon="plan" value={item.data.value} chevron={item.data.open ? 'down' : true} onPress={item.data.toggle} />
+      </Group>
+    </View>
+  ),
   plan: ({ item }) => <PlanRow {...item.data} />,
+  spend: ({ item }) => <SpendCard {...item.data} />,
   account: ({ item }) => <Account {...item.data} />,
 }
 
@@ -342,7 +363,7 @@ const same = (before: { data: object }, after: { data: object }) => JSON.stringi
 
 const createSource = () =>
   new ListDataSource<Items>({
-    isContentEqualByType: { banner: same, title: same, tiles: same, meters: same, section: same, chat: same, counts: same, all: same, notice: same, plan: same, account: same, signins: same },
+    isContentEqualByType: { banner: same, title: same, tiles: same, meters: same, section: same, chat: same, counts: same, all: same, notice: same, plans: same, plan: same, spend: same, account: same, signins: same },
   })
 
 export function Overview({ connection, plans, server, onOpen, onPlan, onSignIn, onAllChats }: {
@@ -362,6 +383,8 @@ export function Overview({ connection, plans, server, onOpen, onPlan, onSignIn, 
   const list = useSyncExternalStore(plans.subscribe, plans.list)
   const plansError = useSyncExternalStore(plans.subscribe, () => plans.error())
   const [source] = useState(createSource)
+  const [plansOpen, setPlansOpen] = useState(false)
+  const [range, setRange] = useState<SpendRange>('week')
   const now = useNow(5000)
 
   useLayoutEffect(() => {
@@ -374,6 +397,10 @@ export function Overview({ connection, plans, server, onOpen, onPlan, onSignIn, 
         savedAt,
         plans: list,
         plansError,
+        plansOpen,
+        togglePlans: () => setPlansOpen(!plansOpen),
+        range,
+        setRange,
         now,
         open: onOpen,
         openPlan: onPlan,

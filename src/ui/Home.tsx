@@ -20,7 +20,7 @@ const LARGE_TEXT = 1.2
 const NARROW_SCREEN = 380
 
 const tabs = [
-  { key: 'overview', label: 'Overview', icon: 'gauge' },
+  { key: 'overview', label: 'Mission Control', icon: 'gauge' },
   { key: 'chats', label: 'Chats', icon: 'chat' },
 ] as const
 

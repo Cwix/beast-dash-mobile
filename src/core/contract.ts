@@ -678,8 +678,16 @@ export interface QuestionOption {
 
 export interface ClaudeOverview {
   limits?: Record<string, Limits>;
+  usage?: Usage;
   schedule?: ScheduleJob[];
   auth?: Record<string, Auth>;
+}
+
+export type Usage = { days: string[] } & Record<string, unknown>;
+
+export interface AccountUsage {
+  series: number[];
+  hours: number[];
 }
 
 export interface Auth {

@@ -70,7 +70,7 @@ afterAll(async () => {
   await ports.secrets.write(null)
 })
 
-const itemsNow = () =>
+const itemsNow = (plansOpen = false) =>
   overviewItems({
     connection,
     link: connection.link(),
@@ -79,6 +79,10 @@ const itemsNow = () =>
     savedAt: connection.savedAt(),
     plans: plans.list(),
     plansError: plans.error(),
+    plansOpen,
+    togglePlans: nothing,
+    range: 'week',
+    setRange: nothing,
     now: Date.now(),
     open: nothing,
     openPlan: nothing,
@@ -125,23 +129,23 @@ const overview = (seen: Connection, shown: boolean) => (
 )
 
 describe('overview', () => {
-  it('puts the machine, the chats, the limits and the plans in order', () => {
-    const items = itemsNow()
-    const types = items.map((item) => item.type)
+  it('puts the machine, the limits, the spending and the chats in order, with the plans in one row', () => {
+    const types = itemsNow().map((item) => item.type)
     expect(types.slice(0, 3)).toEqual(['title', 'tiles', 'meters'])
     expect(types.indexOf('counts')).toBeLessThan(types.indexOf('all'))
-    expect(types.indexOf('all')).toBeLessThan(types.indexOf('account'))
-    expect(types.lastIndexOf('account')).toBeLessThan(types.indexOf('plan'))
-    expect(types.filter((type) => type === 'account')).toHaveLength(2)
-    expect(items.filter((item) => item.type === 'plan').map((item) => item.key)).toEqual(['plan:northwind-app/offline-orders', 'plan:atlas-api/webhooks'])
+    expect(types.lastIndexOf('account')).toBeLessThan(types.indexOf('spend'))
+    expect(types.indexOf('spend')).toBeLessThan(types.indexOf('counts'))
+    expect(types.at(-1)).toBe('plans')
+    expect(types.filter((type) => type === 'account')).toHaveLength(3)
+    expect(itemsNow(true).filter((item) => item.type === 'plan').map((item) => item.key)).toEqual(['plan:northwind-app/offline-orders', 'plan:atlas-api/webhooks'])
   })
 
   it('colours a load, a limit and its reset', () => {
     expect([levelTint(60, 60, 85), levelTint(61, 60, 85), levelTint(86, 60, 85)]).toEqual([color.cyan, color.amber, color.red])
-    expect(limitData('5h', { pct: 90, resetsAt: 130 * 60000 }, 0)).toEqual([{ label: '5h', value: '90%', pct: 90, tint: color.red, note: 'resets in 2h 10m' }])
-    expect(limitData('Week', { pct: 12, severity: 'warning' }, 0)[0]!.tint).toBe(color.amber)
-    expect(limitData('Week', { reset: true, pct: 99 }, 0)[0]!.value).toBe('Reset')
-    expect(limitData('Week', null, 0)).toEqual([])
+    expect(limitData('5h', { pct: 90, resetsAt: 130 * 60000 }, 'session', 0, 0)[0]).toMatchObject({ label: '5h', value: '90%', pct: 90, tint: color.red, note: 'resets in 2h 10m', outlook: { early: true, reach: 100 } })
+    expect(limitData('Week', { pct: 12, severity: 'warning' }, 'week', 0, 0)[0]!.tint).toBe(color.amber)
+    expect(limitData('Week', { reset: true, pct: 99 }, 'week', 0, 0)[0]!.value).toBe('Reset')
+    expect(limitData('Week', null, 'week', 0, 0)).toEqual([])
     expect([untilText(5 * 60000), untilText(76 * 3600000)]).toEqual(['5m', '3d 4h'])
     expect([amount(2 ** 31), amount(2 ** 40)]).toEqual(['2 GB', '1 TB'])
   })

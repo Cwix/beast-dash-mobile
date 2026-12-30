@@ -71,6 +71,19 @@ declare namespace SHARED_CHAT {
     apiProvider?: string | null;
   }
 
+  interface PaceWindow {
+    pct?: number | null;
+    resetsAt?: number | null;
+    reset?: boolean;
+  }
+
+  interface Pace {
+    tick: number;
+    atReset?: number;
+    emptyAt?: number;
+    early?: number;
+  }
+
   interface SignInCard {
     kind: 'expired' | 'open' | 'retry';
     account: string;
@@ -93,6 +106,8 @@ declare const SHARED_CHAT: {
   showOf(src: string): { id: string; heights: number[] } | null;
   showHeight(heights: number[], width: number): number;
   MAKE_PLAN: string;
+  PACE_LEN: { session: number; week: number };
+  pace(window: SHARED_CHAT.PaceWindow | null | undefined, length: number, asOf: number | null | undefined, now: number): SHARED_CHAT.Pace | null;
   trimLink(raw: string): string;
   iconHost(host: string): string | null;
   linkOf(url: string, text?: string): SHARED_CHAT.Link | null;
