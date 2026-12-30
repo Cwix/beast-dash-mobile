@@ -8,6 +8,13 @@ export interface Release {
 
 export const RELEASES: [Release, ...Release[]] = [
   {
+    build: 26123002,
+    date: '30 December 2026',
+    items: [
+      { title: 'Sign in again from the phone', text: 'When a Claude or Codex login expires, the chat shows a card. Open the sign-in page, paste the code, and send the unanswered message again. Your server needs the newest Beast Dash for this.' },
+    ],
+  },
+  {
     build: 26123001,
     date: '30 December 2026',
     items: [
