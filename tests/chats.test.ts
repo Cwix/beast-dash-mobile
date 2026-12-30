@@ -73,6 +73,15 @@ describe('chat list items', () => {
     expect(preview('<command-name>/clear</command-name>\n<command-message>clear</command-message>\n<command-args></command-args>')).toBe('You: /clear')
     expect(preview('<command-message>model</command-message>\n<command-name>/model</command-name>\n<command-args>opus</command-args>')).toBe('You: /model opus')
     expect(preview('Look at <pasted_content id="1">this log</pasted_content>')).toBe('You: Look at this log')
+    expect(preview('Look at this <pasted_content id="1')).toBe('You: Look at this')
+  })
+
+  test('a notice from a background task is not your prompt: the last message shows, without its Markdown', () => {
+    const preview = (claude: Partial<ClaudeInfo>) => rowOf(build({ sessions: [chat('one', 'w', claude)] }), 'one').preview
+    const lastPrompt = '<task-notification> <task-id>bi0pjkexd</task-id> <tool-use-id>toolu_01'
+    expect(preview({ lastPrompt, lastMessage: '**Reply "go"** to start:\n\n1. Open `app.ts`\n- see [the plan](docs/plan.md)' })).toBe('Reply "go" to start: Open app.ts see the plan')
+    expect(preview({ lastPrompt: '[Cross-session idle notice] api is idle', lastMessage: 'Done.' })).toBe('Done.')
+    expect(preview({ lastPrompt })).toBe('')
   })
 
   test('only a chat with a permission or a question needs you', () => {

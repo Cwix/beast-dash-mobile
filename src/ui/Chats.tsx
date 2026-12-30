@@ -18,6 +18,7 @@ export { listOrder, stateOf } from './next'
 
 const NEW_CHAT = /^claude-chat-\d{6}-\d{4}/
 const NAME_LENGTH = 18
+const NOTICE = /^\s*(?:<task-notification>|\[Cross-session idle notice\])/
 const PREVIEW_LENGTH = 160
 const BOTTOM_INSET = 150
 
@@ -76,11 +77,27 @@ const askText = (ask: PendingRequest) => {
 const promptText = (prompt: string) => {
   const command = /<command-name>([^<]*)/.exec(prompt)?.[1]
   if (command) return `${command} ${/<command-args>([^<]*)/.exec(prompt)?.[1] ?? ''}`.trim()
-  return prompt.replace(/<\/?pasted_content[^>]*>/g, '').trim()
+  return prompt.replace(/<\/?pasted_content[^>]*(?:>|$)/g, '').trim()
+}
+
+const plainText = (markdown: string) =>
+  markdown
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/!?\[([^\]]*)\]\([^)]*\)?/g, '$1')
+    .replace(/(^|\n|[.:!?]\s)(?:\s*(?:>|[-*+]|\d+\.)(?=\s))+/g, '$1')
+    .replace(/(^|\s)#{1,6}(?=\s)/g, '$1')
+    .replace(/\*\*|__|`/g, '')
+    .replace(/\|/g, ' ')
+    .replace(/(^|\s):?-{3,}:?(?=\s|$)/g, '$1')
+    .trim()
+
+const askedText = (prompt: string) => {
+  const text = NOTICE.test(prompt) ? '' : promptText(prompt)
+  return text && `You: ${text}`
 }
 
 const previewOf = (claude: ClaudeInfo) =>
-  ((claude.ask && askText(claude.ask)) || claude.limitText || (claude.lastPrompt ? `You: ${promptText(claude.lastPrompt)}` : claude.lastMessage) || '')
+  ((claude.ask && askText(claude.ask)) || claude.limitText || askedText(claude.lastPrompt ?? '') || plainText(claude.lastMessage ?? ''))
     .slice(0, PREVIEW_LENGTH)
     .replace(/\s+/g, ' ')
 
