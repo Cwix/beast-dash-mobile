@@ -5,6 +5,7 @@ import { createNavigationContainerRef } from '@react-navigation/core'
 import { createElement, type ReactNode } from 'react'
 import { ASK_GAP_MS } from '../src/core/ask'
 import type { HttpRequest, Ports, Server } from '../src/core/contract'
+import { autoSends } from '../src/core/dictation'
 import { fileLink } from '../src/core/files'
 import type { PushStatus } from '../src/core/push'
 import type { PushScreen } from '../src/platform/push'
@@ -71,7 +72,7 @@ const reconciler = createReconciler({
   removeChild: drop, removeChildFromContainer: drop,
   clearContainer: (root: Node) => { root.children = [] },
   commitUpdate: (node: Node, _type: string, _before: unknown, props: Node['props']) => { node.props = props },
-  finalizeInitialChildren: () => false, getRootHostContext: () => ({}), getChildHostContext: (parent: unknown) => parent, getPublicInstance: (node: Node) => node,
+  finalizeInitialChildren: () => false, getRootHostContext: () => ({}), getChildHostContext: (parent: unknown) => parent, getPublicInstance: (node: Node) => Object.assign(node, { setTranslation: nothing }),
   prepareForCommit: () => null, resetAfterCommit: nothing, detachDeletedInstance: nothing, preparePortalMount: nothing,
   scheduleTimeout: setTimeout, cancelTimeout: clearTimeout, scheduleMicrotask: queueMicrotask,
   setCurrentUpdatePriority: nothing, getCurrentUpdatePriority: () => 32, resolveUpdatePriority: () => 32,
@@ -143,6 +144,13 @@ async function start(saved: Server | null, initialURLs: string[] = [], { apiMin 
     },
     phase: { current: () => 'active', onChange: () => () => {} },
   }
+  let notifications = off
+  const heard = new Set<() => void>()
+  const turn = async (state: PushStatus['state']) => {
+    notifications = { state, message: '' }
+    for (const fn of heard) fn()
+    return notifications
+  }
   const media = { cancelUpload: mock(() => {}), discard: mock(() => {}) }
   const copied: string[] = []
   const device = {
@@ -151,7 +159,11 @@ async function start(saved: Server | null, initialURLs: string[] = [], { apiMin 
     scan,
     copy: (text: string) => void copied.push(text),
     push: {
-      start: () => () => {}, setReady: () => {}, showChat: () => {}, enable: async () => off, disable: async () => off, status: () => off, subscribe: () => () => {},
+      start: () => () => {}, setReady: () => {}, showChat: () => {}, enable: () => turn('on'), disable: () => turn('off'), status: () => notifications,
+      subscribe: (fn: () => void) => {
+        heard.add(fn)
+        return () => void heard.delete(fn)
+      },
       forget: async () => {
         pushed.push(`forget with ${box.saved?.token}`)
         return off
@@ -186,7 +198,7 @@ async function start(saved: Server | null, initialURLs: string[] = [], { apiMin 
   }
   const button = (label: string) => top().find(node => node.type === 'Accessible' && node.props.label === label && node.props.role === 'button')
   return {
-    box, kv, requests, pushed, answer, media, navigation, copied,
+    box, kv, ports, requests, pushed, answer, media, navigation, copied,
     push: () => screen,
     pairs: () => requests.filter(request => request.url.endsWith('/api/pair')).map(({ url, body }) => ({ url, code: JSON.parse(body as string).code })),
     touched: (origin: string) => requests.some(request => request.url.startsWith(origin)),
@@ -272,6 +284,28 @@ describe("what's new", () => {
     await gap()
     await p.tap('Connect')
     expect([p.has('Settings'), p.has(NOTICE)]).toEqual([true, false])
+  })
+})
+
+describe('settings', () => {
+  test('notifications are a switch that follows the state of the phone', async () => {
+    const p = await start(HOME)
+    p.navigation.navigate('Settings')
+    await wait()
+    await p.tap('Notifications, off')
+    expect(p.has('Notifications, on')).toBe(true)
+    await p.tap('Notifications, on')
+    expect(p.has('Notifications, off')).toBe(true)
+  })
+
+  test('auto-send after dictation is a switch that says and keeps its state', async () => {
+    const p = await start(HOME)
+    p.navigation.navigate('Settings')
+    await wait()
+    await p.tap('Auto-send after dictation, off')
+    expect([p.has('Auto-send after dictation, on'), autoSends(p.ports.kv)]).toEqual([true, true])
+    await p.tap('Auto-send after dictation, on')
+    expect([p.has('Auto-send after dictation, off'), autoSends(p.ports.kv)]).toEqual([true, false])
   })
 })
 
