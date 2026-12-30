@@ -75,6 +75,7 @@
 			membershipExceptions = (
 				AccessibleView.swift,
 				DotsView.swift,
+				PasteButtonView.swift,
 				PasteTarget.swift,
 				RingView.swift,
 				SpinnerView.swift,

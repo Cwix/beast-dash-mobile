@@ -141,6 +141,36 @@ final class BDChromeTests: XCTestCase {
         XCTAssertEqual(moving(), 0)
     }
 
+    func testPasteButtonHandsOverTheTextOnce() throws {
+        let view = PasteButtonView(frame: CGRect(x: 0, y: 0, width: 200, height: 52))
+        window.addSubview(view)
+        view.layoutIfNeeded()
+        let control = try XCTUnwrap(view.control)
+        XCTAssertEqual(control.frame, view.bounds)
+        XCTAssertIdentical(control.target, view)
+        let pasted = expectation(description: "pasted")
+        var texts: [String] = []
+        view.onPaste = { text in
+            texts.append(text)
+            pasted.fulfill()
+        }
+        view.paste(itemProviders: [NSItemProvider(object: UIImage()), NSItemProvider(object: "code#state" as NSString)])
+        wait(for: [pasted], timeout: 5)
+        XCTAssertEqual(texts, ["code#state"])
+    }
+
+    func testPasteButtonTakesNewColorsAndTurnsOff() throws {
+        let view = PasteButtonView(frame: CGRect(x: 0, y: 0, width: 200, height: 52))
+        window.addSubview(view)
+        view.layoutIfNeeded()
+        view.fill = .red
+        view.layoutIfNeeded()
+        XCTAssertEqual(view.subviews.count, 1)
+        XCTAssertEqual(try XCTUnwrap(view.control).configuration.baseBackgroundColor, .red)
+        view.isOff = true
+        XCTAssertNil(window.hitTest(CGPoint(x: 100, y: 26), with: nil).flatMap { $0.isDescendant(of: view) ? $0 : nil })
+    }
+
     func testWaveMovesOnlyInAWindow() {
         let view = WaveView(frame: CGRect(x: 0, y: 0, width: 200, height: 60))
         XCTAssertNil(view.link)

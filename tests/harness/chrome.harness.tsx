@@ -1,4 +1,4 @@
-import { Accessible, BDChrome, Dots, Ring, Shimmer, Spinner, Wave, type AccessibleProps } from 'app-bdchrome'
+import { Accessible, BDChrome, Dots, PasteButton, Ring, Shimmer, Spinner, Wave, type AccessibleProps } from 'app-bdchrome'
 import { describe, expect, it, render, waitFor } from 'nitro-ui-harness'
 import { LiquidGlassView } from 'nitro-ui-glass'
 import { TapGestureRecognizer, TextInput, View, type TextInputRef, type ViewSpec } from 'nitro-ui-renderer'
@@ -167,6 +167,25 @@ describe('Dots', () => {
     await rerender(context(true, false))
     await rerender(context(false, false))
     expect(size(dots)).toEqual({ width: 26, height: 20 })
+    await unmount()
+  })
+})
+
+describe('PasteButton', () => {
+  let button: ViewSpec | null = null
+
+  const context = (disabled: boolean, fill = '#d97757') => (
+    <View layout={{ width: 300 }}>
+      <PasteButton title="Paste" fill={fill} ink="#000000" disabled={disabled} onPaste={() => {}} layout={{ height: 52 }} ref={(view) => { button = view }} />
+    </View>
+  )
+
+  it('fills the width, turns off and on, changes its color and goes away', async () => {
+    const { rerender, unmount } = await render(context(false))
+    expect(size(button)).toEqual({ width: 300, height: 52 })
+    await rerender(context(true))
+    await rerender(context(false, '#ffffff'))
+    expect(size(button)).toEqual({ width: 300, height: 52 })
     await unmount()
   })
 })
