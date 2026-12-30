@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { Reply } from '../src/core/api';
 import type { Auth, DashState, Link, Session, SignInRun } from '../src/core/contract';
-import { accountCards, createSignIns, LOCAL_MS, signInCard, timeLeft } from '../src/core/signin';
+import { accountCards, createSignIns, signInCard, timeLeft } from '../src/core/signin';
 
 const URL_1 = 'https://claude.com/cai/oauth/authorize?code=true&client_id=demo&state=s1';
 const DEVICE = 'https://auth.openai.com/codex/device';
@@ -16,7 +16,7 @@ function phone(first: Partial<Auth> = {}) {
   const listeners = new Set<() => void>();
   const calls: string[] = [];
   const timers: (() => void)[] = [];
-  const net = { link: 'live' as Link, now: 0, retries: 0 };
+  const net = { link: 'live' as Link, retries: 0 };
   const replies: Record<string, Reply<never>[]> = { start: [], code: [], cancel: [], send: [] };
   const held: Promise<void>[] = [];
   let auth: Record<string, Auth> = { personal: { provider: 'claude', loggedIn: false, needsLogin: true, retry: [], login: null, ...first } };
@@ -42,13 +42,13 @@ function phone(first: Partial<Auth> = {}) {
       },
       retry: () => void net.retries++,
     },
-    ports: { now: () => net.now, after: (_, fn) => (timers.push(fn), () => {}) },
+    ports: { after: (_, fn) => (timers.push(fn), () => {}) },
   });
   const push = (change: Partial<Auth>) => {
     auth = { ...auth, personal: { ...auth.personal!, ...change } };
     for (const fn of listeners) fn();
   };
-  return { signIns, calls, net, replies, held, push, view: () => signIns.of('personal') };
+  return { signIns, calls, net, timers, replies, held, push, view: () => signIns.of('personal') };
 }
 
 const waiting = async () => {
@@ -175,6 +175,46 @@ describe('a code', () => {
   });
 });
 
+describe('a sign-in asked for before the server was reached', () => {
+  test('uses the one that already runs there', async () => {
+    const p = phone();
+    p.net.link = 'stale';
+    await p.signIns.open('personal');
+    expect(p.view().phase).toBe('starting');
+    p.net.link = 'live';
+    p.push({ login: run('l7', 'waiting') });
+    expect(p.view()).toMatchObject({ phase: 'waiting', url: URL_1 });
+    expect(p.calls).toEqual([]);
+  });
+
+  test('starts when none runs there', async () => {
+    const p = phone();
+    p.net.link = 'connecting';
+    await p.signIns.open('personal');
+    p.net.link = 'live';
+    p.push({});
+    expect(p.calls).toEqual(['start personal']);
+  });
+
+  test('says so when the server cannot be reached, and can be tried again', async () => {
+    const p = phone();
+    p.net.link = 'stale';
+    await p.signIns.open('personal');
+    p.net.link = 'offline';
+    p.push({});
+    expect(p.view()).toMatchObject({ phase: 'failed', problem: 'The server did not answer. Try again.' });
+    await p.signIns.open('personal');
+    expect(p.net.retries).toBe(1);
+    expect(p.view().phase).toBe('starting');
+    expect(p.calls).toEqual([]);
+  });
+});
+
+test('a login that expires again right away is not called signed in', () => {
+  const p = phone({ login: run('l1', 'ok') });
+  expect(p.view().phase).toBe('idle');
+});
+
 describe('a sign-in the server no longer has', () => {
   test('is done when the login works, and stopped when it does not', async () => {
     const p = await waiting();
@@ -187,15 +227,35 @@ describe('a sign-in the server no longer has', () => {
     expect(q.calls).toEqual(['start personal', 'start personal']);
   });
 
-  test('is kept while the phone waits for the state, also without a connection', async () => {
+  test('is kept until the server sent its state again, also on a connection that died silently', async () => {
     const p = phone();
     await p.signIns.open('personal');
+    p.push({});
+    expect(p.view().phase).toBe('starting');
+    p.timers.shift()!();
+    expect(p.net.retries).toBe(1);
     p.net.link = 'stale';
-    p.net.now = LOCAL_MS * 10;
+    p.push({});
     expect(p.view().phase).toBe('starting');
     p.net.link = 'live';
+    p.push({ login: null });
     expect(p.view().phase).toBe('failed');
   });
+
+  test('is not looked for again when it arrived', async () => {
+    const p = await waiting();
+    p.timers.shift()!();
+    expect(p.net.retries).toBe(0);
+  });
+
+  test('is signed in although the answer to the code was lost', async () => {
+    const p = await waiting();
+    p.replies.code!.push(LOST);
+    await p.signIns.code('personal', CODE);
+    p.push({ loggedIn: true, needsLogin: false, login: null, retry: ['claude-a'] });
+    expect(p.view()).toMatchObject({ phase: 'ok', problem: null, waiting: ['claude-a'] });
+  });
+
 
   test('is closed for good after a cancel', async () => {
     const p = await waiting();
@@ -207,6 +267,26 @@ describe('a sign-in the server no longer has', () => {
     q.replies.cancel!.push(LOST);
     expect(await q.signIns.cancel('personal')).toBe(false);
     expect(q.view()).toMatchObject({ phase: 'waiting', problem: 'The server did not answer. Try again.' });
+  });
+
+  test('cancelled before the server answered can be started again', async () => {
+    const p = phone();
+    let release = () => {};
+    p.held.push(new Promise<void>(done => (release = done)));
+    const opening = p.signIns.open('personal');
+    await p.signIns.cancel('personal');
+    release();
+    await opening;
+    expect(p.view().phase).toBe('idle');
+    await p.signIns.open('personal');
+    expect(p.calls).toEqual(['start personal', 'cancel personal', 'start personal']);
+  });
+
+  test('is not started for an account that is signed in', async () => {
+    const p = phone({ loggedIn: true, needsLogin: false, retry: ['claude-a'] });
+    await p.signIns.open('personal');
+    expect(p.calls).toEqual([]);
+    expect(p.view()).toMatchObject({ phase: 'ok', waiting: ['claude-a'] });
   });
 });
 
@@ -237,6 +317,14 @@ describe('sending the failed message again', () => {
     expect(await all).toEqual({ ok: false, error: 'The chat is busy, wait until it is idle' });
     expect(p.calls).toEqual(['send a', 'send b', 'send c']);
     expect(p.view().sending).toEqual([]);
+  });
+
+  test('stops when the server is left', async () => {
+    const p = phone({ needsLogin: false, loggedIn: true, retry: ['claude-a', 'claude-b'] });
+    const sending = p.signIns.sendAgain(['claude-a', 'claude-b']);
+    p.signIns.clear();
+    await sending;
+    expect(p.calls).toEqual(['send claude-a']);
   });
 
   test('happens once for a double tap', async () => {

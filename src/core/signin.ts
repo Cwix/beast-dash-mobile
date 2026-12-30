@@ -36,7 +36,7 @@ export type SendAgain = { ok: true } | { ok: false; error: string };
 export interface SignInsDeps {
   api: Pick<Api, 'signInStart' | 'signInCode' | 'signInCancel' | 'sendFailed'>;
   connection: Pick<Connection, 'link' | 'state' | 'subscribe' | 'retry'>;
-  ports: Pick<Ports, 'after' | 'now'>;
+  ports: Pick<Ports, 'after'>;
 }
 
 export interface SignIns {
@@ -53,7 +53,8 @@ export interface SignIns {
 interface Attempt {
   starting: boolean;
   local: SignInRun | null;
-  localAt: number;
+  asked: boolean;
+  waits: boolean;
   seen: string | null;
   closed: string | null;
   sent: string | null;
@@ -61,6 +62,8 @@ interface Attempt {
 }
 
 const { loginLive } = SHARED_CHAT;
+
+const signedIn = (auth: Auth | undefined) => auth?.loggedIn === true && !auth.needsLogin;
 
 export const signInCard = (state: DashState | null, session: Session | undefined) =>
   session ? SHARED_CHAT.signInCard(state?.claude?.auth, session.name, session.claude) : null;
@@ -84,26 +87,35 @@ export function createSignIns({ api, connection, ports }: SignInsDeps): SignIns 
   const attempts = new Map<string, Attempt>();
   const views = new Map<string, { key: string; view: SignInView }>();
   const sending = new Set<string>();
+  let round = 0;
 
   const tell = () => {
     for (const fn of [...listeners]) fn();
   };
   const authOf = (account: string): Auth | undefined => connection.state()?.claude?.auth?.[account];
   const attemptOf = (account: string): Attempt => {
-    const known = attempts.get(account) ?? { starting: false, local: null, localAt: 0, seen: null, closed: null, sent: null, problem: null };
+    const known = attempts.get(account) ?? { starting: false, waits: false, local: null, asked: false, seen: null, closed: null, sent: null, problem: null };
     attempts.set(account, known);
     return known;
   };
 
   const runOf = (account: string): SignInRun | null => {
-    const { local, localAt, closed } = attemptOf(account);
+    const { local, asked, closed } = attemptOf(account);
     const login = authOf(account)?.login ?? null;
-    const run = local && login?.id !== local.id && (connection.link() !== 'live' || ports.now() - localAt < LOCAL_MS) ? local : login;
+    const run = local && login?.id !== local.id && (connection.link() !== 'live' || !asked) ? local : login;
     return run && run.id !== closed ? run : null;
   };
 
+  const coming = () => connection.link() === 'connecting' || connection.link() === 'stale';
+
   const sync = () => {
+    const ready: string[] = [];
     for (const [account, attempt] of attempts) {
+      if (attempt.waits && !coming()) {
+        attempt.waits = false;
+        if (connection.link() === 'live') ready.push(account);
+        else attempt.problem = { id: null, text: NOT_STARTED };
+      }
       const login = authOf(account)?.login;
       if (!login || login.id === attempt.closed) continue;
       if (loginLive(login)) attempt.seen = login.id;
@@ -111,22 +123,24 @@ export function createSignIns({ api, connection, ports }: SignInsDeps): SignIns 
       if (attempt.sent && (login.id !== attempt.sent || login.state !== 'waiting')) attempt.sent = null;
     }
     tell();
+    for (const account of ready) void open(account);
   };
 
   const phaseOf = (account: string, run: SignInRun | null): [SignInPhase, string | null] => {
-    const { starting, seen, sent, problem } = attemptOf(account);
+    const { starting, waits, seen, sent, problem } = attemptOf(account);
     const auth = authOf(account);
-    if (starting && !loginLive(run)) return ['starting', null];
+    if ((starting || waits) && !loginLive(run)) return ['starting', null];
     if (run) {
       const mine = problem?.id === run.id ? problem.text : null;
+      if (run.state === 'ok' && auth?.needsLogin) return ['idle', null];
       if (run.state === 'waiting') return sent === run.id ? ['checking', null] : ['waiting', mine];
       if (run.state === 'starting' || run.state === 'checking' || run.state === 'ok') return [run.state, null];
       if (problem?.id === null) return ['failed', problem.text];
       return ['failed', run.state === 'expired' ? EXPIRED : run.message || FAILED];
     }
+    if (signedIn(auth)) return ['ok', null];
     if (problem) return ['failed', problem.text];
-    if (!seen) return ['idle', null];
-    return auth?.loggedIn === true && !auth.needsLogin ? ['ok', null] : ['failed', STOPPED];
+    return seen ? ['failed', STOPPED] : ['idle', null];
   };
 
   const refused = (reply: Reply<unknown> & { ok: false }, lost: string) => {
@@ -134,9 +148,15 @@ export function createSignIns({ api, connection, ports }: SignInsDeps): SignIns 
     return reply.failure === 'lost' ? lost : reply.error;
   };
 
+  const wait = (account: string) => {
+    attempts.set(account, { ...attemptOf(account), waits: true, problem: null });
+    if (!coming()) connection.retry();
+    tell();
+  };
+
   const start = async (account: string) => {
     if (attemptOf(account).starting) return;
-    const attempt: Attempt = { starting: true, local: null, localAt: 0, seen: null, closed: null, sent: null, problem: null };
+    const attempt: Attempt = { starting: true, waits: false, local: null, asked: false, seen: null, closed: null, sent: null, problem: null };
     attempts.set(account, attempt);
     tell();
     const reply = await api.signInStart(account);
@@ -144,9 +164,12 @@ export function createSignIns({ api, connection, ports }: SignInsDeps): SignIns 
     if (attempts.get(account) !== attempt) return;
     if (reply.ok) {
       attempt.local = reply.data.login;
-      attempt.localAt = ports.now();
       attempt.seen = reply.data.login.id;
-      ports.after(LOCAL_MS, tell);
+      ports.after(LOCAL_MS, () => {
+        if (attempts.get(account) !== attempt || !attempt.local) return;
+        attempt.asked = true;
+        if (connection.link() === 'live') connection.retry();
+      });
     } else {
       attempt.problem = { id: null, text: refused(reply, NOT_STARTED) };
     }
@@ -161,6 +184,16 @@ export function createSignIns({ api, connection, ports }: SignInsDeps): SignIns 
     sending.delete(session);
     tell();
     return reply.ok ? { ok: true } : { ok: false, error: refused(reply, NOT_CONFIRMED) };
+  };
+
+  const open = async (account: string) => {
+    const run = runOf(account);
+    if (loginLive(run) || (run?.state === 'ok' && !authOf(account)?.needsLogin) || (!run && signedIn(authOf(account)))) {
+      attemptOf(account).problem = null;
+      return sync();
+    }
+    if (connection.link() !== 'live') return wait(account);
+    await start(account);
   };
 
   connection.subscribe(sync);
@@ -193,14 +226,7 @@ export function createSignIns({ api, connection, ports }: SignInsDeps): SignIns 
       listeners.add(fn);
       return () => void listeners.delete(fn);
     },
-    async open(account) {
-      const run = runOf(account);
-      if (loginLive(run) || (run?.state === 'ok' && !authOf(account)?.needsLogin)) {
-        attemptOf(account).problem = null;
-        return sync();
-      }
-      await start(account);
-    },
+    open,
     async code(account, text) {
       const attempt = attemptOf(account);
       const run = runOf(account);
@@ -223,14 +249,16 @@ export function createSignIns({ api, connection, ports }: SignInsDeps): SignIns 
       const run = runOf(account);
       const reply = await api.signInCancel(account);
       if (attempts.get(account) !== attempt) return reply.ok;
-      if (reply.ok) attempts.set(account, { ...attempt, local: null, seen: null, closed: run?.id ?? null, sent: null, problem: null });
+      if (reply.ok) attempts.set(account, { ...attempt, starting: false, waits: false, local: null, seen: null, closed: run?.id ?? null, sent: null, problem: null });
       else attempt.problem = { id: run?.id ?? null, text: refused(reply, NOT_STARTED) };
       tell();
       return reply.ok;
     },
     async sendAgain(sessions) {
       const failed: string[] = [];
+      const mine = round;
       for (const session of sessions) {
+        if (round !== mine) break;
         const result = await sendOne(session);
         if (!result.ok) failed.push(result.error);
       }
@@ -238,6 +266,7 @@ export function createSignIns({ api, connection, ports }: SignInsDeps): SignIns 
     },
     dismiss: session => sendOne(session, true),
     clear() {
+      round++;
       attempts.clear();
       views.clear();
       sending.clear();

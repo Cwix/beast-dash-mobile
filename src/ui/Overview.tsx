@@ -6,6 +6,7 @@ import type { BatteryStats, Connection, DashState, DiskStats, Limits, LimitWindo
 import { DEMO_SERVER } from '../core/demo'
 import { dashboardUrl, loginName } from '../core/newchat'
 import type { Plans as PlanStore } from '../core/plans'
+import { accountCards, type AccountCard } from '../core/signin'
 import { ageText, bannerOf, chatData, ChatRow, type ChatData } from './Chats'
 import { Banner, Group, GroupRow, SectionLabel, TITLE_INSET, useNow } from './kit'
 import { Columns, levelTint, Meter } from './Meter'
@@ -72,7 +73,20 @@ const isWorking = (session: Session) => {
   return tint === stateColor.working || tint === stateColor.background
 }
 
+type SignInData = {
+  rows: { account: string; words: string; chat: string | null }[]
+  open: (name: string) => void
+  signIn: (account: string) => void
+}
+
+const signInWords = ({ kind, waiting }: AccountCard, name: string) => {
+  if (kind === 'expired') return `${name} login expired`
+  if (kind === 'open') return `${name} sign-in is open`
+  return waiting.length === 1 ? 'A message was not answered' : `${waiting.length} messages were not answered`
+}
+
 type Items = {
+  signins: SignInData
   banner: { words: string; retry: () => void; browser?: () => void }
   title: { host: string }
   tiles: { connection: Connection }
@@ -86,7 +100,7 @@ type Items = {
   account: AccountData
 }
 
-export function overviewItems({ connection, link, state, sessions, savedAt, plans, plansError, now, open, openPlan, openAll, browser }: {
+export function overviewItems({ connection, link, state, sessions, savedAt, plans, plansError, now, open, openPlan, openAll, signIn, browser }: {
   connection: Connection
   link: Link
   state: DashState | null
@@ -98,6 +112,7 @@ export function overviewItems({ connection, link, state, sessions, savedAt, plan
   open: (name: string) => void
   openPlan: (id: string) => void
   openAll: () => void
+  signIn: (account: string) => void
   browser?: () => void
 }): ListItem<Items>[] {
   const live = link === 'live'
@@ -115,8 +130,14 @@ export function overviewItems({ connection, link, state, sessions, savedAt, plan
       items.push({ type: 'chat', key: `${group}:${session.name}`, data: chatData(session, projects, { link, savedAt, now, open, first: i === 0, last: i === list.length - 1 }) }),
     )
   const waiting = chats.filter((session) => needsYou(session.claude!))
-  if (waiting.length > 0) {
+  const logins = accountCards(state).map((card) => ({
+    account: card.account,
+    words: signInWords(card, loginName(state!, card.account)),
+    chat: card.kind === 'retry' ? card.waiting.find((name) => sessions.some((session) => session.name === name)) ?? null : null,
+  }))
+  if (waiting.length > 0 || logins.length > 0) {
     items.push({ type: 'section', key: 'section:needs', data: { title: 'Needs you' } })
+    if (logins.length > 0) items.push({ type: 'signins', key: 'signins', data: { rows: logins, open, signIn } })
     rows('needs', waiting)
   }
   const working = chats.filter(isWorking)
@@ -277,7 +298,20 @@ function Account({ name, plan, meters, error, dim }: AccountData) {
   )
 }
 
+function SignInRows({ rows, open, signIn }: SignInData) {
+  return (
+    <View layout={{ paddingHorizontal: space.md, paddingBottom: space.sm }}>
+      <Group>
+        {rows.map((row) => (
+          <GroupRow key={row.account} label={row.words} icon="key" chevron onPress={() => (row.chat === null ? signIn(row.account) : open(row.chat))} />
+        ))}
+      </Group>
+    </View>
+  )
+}
+
 const renderers: ListRenderers<Items> = {
+  signins: ({ item }) => <SignInRows {...item.data} />,
   banner: ({ item }) => <Banner words={item.data.words} onRetry={item.data.retry} onBrowser={item.data.browser} />,
   title: ({ item }) => (
     <Accessible label={['Overview', item.data.host].filter(Boolean).join(', ')} role="header">
@@ -308,15 +342,16 @@ const same = (before: { data: object }, after: { data: object }) => JSON.stringi
 
 const createSource = () =>
   new ListDataSource<Items>({
-    isContentEqualByType: { banner: same, title: same, tiles: same, meters: same, section: same, chat: same, counts: same, all: same, notice: same, plan: same, account: same },
+    isContentEqualByType: { banner: same, title: same, tiles: same, meters: same, section: same, chat: same, counts: same, all: same, notice: same, plan: same, account: same, signins: same },
   })
 
-export function Overview({ connection, plans, server, onOpen, onPlan, onAllChats }: {
+export function Overview({ connection, plans, server, onOpen, onPlan, onSignIn, onAllChats }: {
   connection: Connection
   plans: PlanStore
   server: Server
   onOpen: (name: string) => void
   onPlan: (id: string) => void
+  onSignIn: (account: string) => void
   onAllChats: () => void
 }) {
   const safe = useSafeAreaInsets()
@@ -343,6 +378,7 @@ export function Overview({ connection, plans, server, onOpen, onPlan, onAllChats
         open: onOpen,
         openPlan: onPlan,
         openAll: onAllChats,
+        signIn: onSignIn,
         browser: server.url === DEMO_SERVER.url ? undefined : () => openLink(dashboardUrl(server)),
       }),
     )

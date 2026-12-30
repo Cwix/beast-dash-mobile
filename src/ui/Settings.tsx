@@ -5,9 +5,10 @@ import { useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
 import { ScrollView, ScrollViewContent, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import type { Connection, Ports, Server } from '../core/contract'
 import { autoSends, setAutoSend } from '../core/dictation'
-import { dashboardUrl } from '../core/newchat'
+import { dashboardUrl, loginName } from '../core/newchat'
 import { BUILD } from '../core/news'
 import type { PushController } from '../core/push'
+import { accountCards } from '../core/signin'
 import type { Routes } from './App'
 import { Group, GroupRow, IconButton, LinkState, PillButton, TITLE_INSET, TopItems } from './kit'
 import { openLink, openPhoneSettings } from './rows/actions'
@@ -35,6 +36,7 @@ export function Settings({ server, connection, kv, appVersion, push, disconnect,
   const [asking, setAsking] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const logins = accountCards(state).filter((card) => card.kind !== 'retry')
 
   const run = (work: () => Promise<unknown>) => () => {
     if (busy) return
@@ -70,6 +72,13 @@ export function Settings({ server, connection, kv, appVersion, push, disconnect,
               </Text>
               <LinkState link={link} savedAt={savedAt} />
             </View>
+            {logins.length > 0 && (
+              <Group>
+                {logins.map(({ account, kind }) => (
+                  <GroupRow key={account} label={`${loginName(state!, account)} ${kind === 'open' ? 'sign-in is open' : 'login expired'}`} icon="key" chevron onPress={() => navigation.navigate('SignIn', { account })} />
+                ))}
+              </Group>
+            )}
             <Group>
               {onLeaveDemo ? (
                 <GroupRow label="Leave demo" icon="x" onPress={onLeaveDemo} />

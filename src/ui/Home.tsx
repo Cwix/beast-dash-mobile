@@ -48,7 +48,7 @@ function TabItem({ label, icon, selected, count, onPress }: { label: string; ico
   )
 }
 
-export function Home({ connection, plans, kv, news, server, onOpen, onNewChat, onDownloads, onSettings, onNews, onPlan, onBackTo, onLeaveDemo }: {
+export function Home({ connection, plans, kv, news, server, onOpen, onNewChat, onDownloads, onSettings, onNews, onPlan, onSignIn, onBackTo, onLeaveDemo }: {
   connection: Connection
   plans: PlanStore
   kv: KeyValue
@@ -60,6 +60,7 @@ export function Home({ connection, plans, kv, news, server, onOpen, onNewChat, o
   onSettings: () => void
   onNews: () => void
   onPlan: (id: string) => void
+  onSignIn: (account: string) => void
   onBackTo: (back: (() => void) | undefined) => void
   onLeaveDemo?: () => void
 }) {
@@ -92,7 +93,7 @@ export function Home({ connection, plans, kv, news, server, onOpen, onNewChat, o
   const content: Record<HomeTab, () => ReactNode> = {
     overview: () => (
       <OverviewShown.Provider value={focused && tab === 'overview'}>
-        <Overview connection={connection} plans={plans} server={server} onOpen={onOpen} onPlan={onPlan} onAllChats={() => show('chats')} />
+        <Overview connection={connection} plans={plans} server={server} onOpen={onOpen} onPlan={onPlan} onSignIn={onSignIn} onAllChats={() => show('chats')} />
       </OverviewShown.Provider>
     ),
     chats: () => <Chats connection={connection} server={server} onOpen={onOpen} />,
