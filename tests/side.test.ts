@@ -25,7 +25,7 @@ function world() {
   const server = { reply: null as Reply<SideReply> | null, wait: null as Promise<void> | null, stop: { kind: 'ok', reply: { ok: true } } as WriteOutcome, send: { kind: 'ok', reply: { ok: true } } as WriteOutcome };
   const restart = () =>
     createOutbox({
-      ports: { now: () => 1_000, newId: () => `o${++ids}`, kv: { get: key => store.get(key) ?? null, set: (key, value) => void store.set(key, value), remove: key => void store.delete(key) } },
+      ports: { now: () => 1_000, newId: () => `o${++ids}`, after: () => () => {}, kv: { get: key => store.get(key) ?? null, set: (key, value) => void store.set(key, value), remove: key => void store.delete(key) } },
       write: async (_, body) => {
         sent.push({ session: body.session, text: body.text });
         return server.send;

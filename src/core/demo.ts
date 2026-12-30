@@ -5,6 +5,7 @@ import type {
   HttpResponse,
   InboxMessage,
   LiveEvent,
+  LiveTask,
   PendingRequest,
   Ports,
   Runtime,
@@ -57,6 +58,7 @@ interface Run {
   startedAt: number;
   steps: Step[];
   ops: [wait: number, act: () => void][];
+  tasks: LiveTask[];
   cancel: () => void;
 }
 
@@ -196,7 +198,7 @@ export function createDemo(base: DemoBase): Demo {
 
   const startRun = (room: Room): Run => {
     const since = base.now();
-    const run: Run = { id: nextId('answer'), startedAt: since, steps: [], ops: [], cancel: NOT_STARTED };
+    const run: Run = { id: nextId('answer'), startedAt: since, steps: [], ops: [], tasks: [], cancel: NOT_STARTED };
     room.run = run;
     room.revision++;
     update(room, { state: 'working', since, needsYou: false, unseen: false, ask: null, interrupted: false });
@@ -283,6 +285,7 @@ export function createDemo(base: DemoBase): Demo {
     }
     if (interrupted) room.turns.push({ id: nextId('event'), role: 'event', ts: now, text: 'Interrupted by you', status: 'interrupted' });
     for (const request of room.pending) emit(room, { ev: 'resolved', rid: request.rid });
+    if (run.tasks.length) emit(room, { ev: 'tasks', tasks: [] });
     Object.assign(room, { run: null, pending: [], ask: null });
     room.revision++;
     emit(room, {
@@ -340,7 +343,8 @@ export function createDemo(base: DemoBase): Demo {
       update(room, { state: seed.unseen ? 'needs-you' : 'idle', lastEventAt: since, needsYou: !!seed.unseen, unseen: !!seed.unseen });
       return;
     }
-    const run: Run = { id: `${seed.name}-run`, startedAt: since, steps: stepsOf(seed.run.before, `${seed.name}-run`), ops: [], cancel: NOT_STARTED };
+    const tasks = (seed.run.tasks ?? []).map(task => ({ ...task, startedAt: since }));
+    const run: Run = { id: `${seed.name}-run`, startedAt: since, steps: stepsOf(seed.run.before, `${seed.name}-run`), ops: [], tasks, cancel: NOT_STARTED };
     room.run = run;
     const { ask } = seed.run;
     if (ask) {
@@ -375,7 +379,8 @@ export function createDemo(base: DemoBase): Demo {
       effort: 'medium',
       error: null,
       stale: false,
-      tasks: [],
+      tasks: run?.tasks ?? [],
+      stopTask: true,
       lastResult: null,
     };
   };
@@ -647,6 +652,14 @@ export function createDemo(base: DemoBase): Demo {
       inChat(body, room => {
         if (body.key !== 'esc') return [400, { error: 'chat sessions only take esc (stop)' }];
         interrupt(room);
+        return [200, { ok: true }];
+      }),
+    'hl-task-stop': body =>
+      inChat(body, room => {
+        const { run } = room;
+        if (!run?.tasks.some(task => task.id === body.id)) return [409, { ok: false, error: 'that task is not running' }];
+        run.tasks = run.tasks.filter(task => task.id !== body.id);
+        emit(room, { ev: 'tasks', tasks: run.tasks });
         return [200, { ok: true }];
       }),
     'hl-answer': body =>

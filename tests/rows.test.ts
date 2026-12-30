@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import type { ChatState, Row, Step, ToolStep, Turn } from '../src/core/contract'
-import { copyTextOf, durationText, foldedAway, groupSummary, picturesOf, rowsOf, toolLook, unfolded } from '../src/core/rows'
+import type { ChatState, Row, Step, ToolStep, Turn, WorkTask } from '../src/core/contract'
+import { copyTextOf, countText, durationText, foldedAway, groupSummary, picturesOf, rowsOf, toolLook, unfolded } from '../src/core/rows'
 
 let chats = 0
 let turns = 0
@@ -18,6 +18,8 @@ const state = (more: Partial<ChatState> = {}): ChatState => ({
   older: 'none',
   live: null,
   working: false,
+  toolRunning: false,
+  tasks: [],
   since: null,
   background: null,
   asks: [],
@@ -35,7 +37,7 @@ const kinds = (rows: Row[]) => rows.map(r => r.kind)
 
 describe('rowsOf', () => {
   test('gives only the end row for an empty chat', () => {
-    expect(rowsOf(state())).toEqual([{ key: 'end', kind: 'end', hash: expect.any(String), data: { working: false, since: null, background: null } }])
+    expect(rowsOf(state())).toEqual([{ key: 'end', kind: 'end', hash: expect.any(String), data: { working: false, since: null, background: null, tasks: [], toolRunning: false } }])
   })
 
   test('lists the pictures of a chat in order, each once and without videos', () => {
@@ -175,6 +177,26 @@ describe('rowsOf', () => {
     expect(rows.map(copyTextOf)).toEqual(['hi', '• a', 'b\nc', 'x\ty\n1\t2', 'ls -l', ''])
   })
 
+})
+
+describe('the working row', () => {
+  const task = (kind: WorkTask['kind'], id: string): WorkTask => ({ id, kind, description: id, progress: null, startedAt: null, stoppable: true, stop: null })
+  const endOf = (change: Partial<ChatState>) => rowsOf(state(change)).at(-1)!
+
+  test('counts the tasks as the web does', () => {
+    expect(countText([])).toBe('')
+    expect(countText([task('agent', 'a')])).toBe('1 agent')
+    expect(countText([task('agent', 'a'), task('shell', 'b'), task('agent', 'c'), task('monitor', 'd')])).toBe('2 agents, 1 command and 1 monitor')
+    expect(countText([task('task', 'a'), task('task', 'b')])).toBe('2 tasks')
+  })
+
+  test('holds tasks and the running tool only while working', () => {
+    const change = { tasks: [task('shell', 'b1')], toolRunning: true }
+    expect(endOf({ ...change, working: true }).data).toMatchObject(change)
+    expect(endOf(change).data).toMatchObject({ tasks: [], toolRunning: false })
+    expect(endOf(change).hash).toBe(endOf({}).hash)
+    expect(endOf({ ...change, working: true }).hash).not.toBe(endOf({ working: true }).hash)
+  })
 })
 
 describe('folded turn', () => {

@@ -39,6 +39,6 @@ export function rowRenderers(actions: RowActions): ListRenderers<RowData> {
     event: ({ item }) => framed(<Event key={item.key} id={item.key} data={item.data} actions={actions} />, 6),
     ask: ({ item }) => <View layout={{ paddingHorizontal: space.md, paddingVertical: space.sm }}>{actions.renderAsk(item.data)}</View>,
     outbox: ({ item }) => framed(<Outbox key={item.key} id={item.key} data={item.data} actions={actions} />, space.sm),
-    end: ({ item }) => framed(<End key={item.key} data={item.data} />, 0),
+    end: ({ item }) => framed(<End key={item.key} data={item.data} actions={actions} />, 0),
   }
 }

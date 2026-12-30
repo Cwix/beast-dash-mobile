@@ -13,6 +13,7 @@ import type {
   Link,
   LiveAnswer,
   LiveEvent,
+  LiveTask,
   OlderState,
   OutboxItem,
   PastPage,
@@ -27,8 +28,11 @@ import type {
   SendMode,
   Server,
   Session,
+  TaskKind,
+  TaskStop,
   TranscriptPage,
   Turn,
+  WorkTask,
 } from './contract';
 import { NOT_LIVE, arrange, covers, dropLive, endTurn, heldOf, isAnswerOf, liveEventOf, reduceLive, toolsOf, wasCut } from './live';
 import type { EndedTurn, Live, RunningTurn } from './live';
@@ -58,6 +62,20 @@ const backgroundOf = (claude: ClaudeInfo | null | undefined): BackgroundWork | n
   };
 };
 
+const TASK_KINDS: TaskKind[] = ['agent', 'shell', 'monitor', 'task'];
+const NO_TASKS: WorkTask[] = [];
+
+const workTasks = (tasks: LiveTask[], stopTask: boolean, stops: ReadonlyMap<string, TaskStop>): WorkTask[] =>
+  tasks.map(task => ({
+    id: task.id,
+    kind: TASK_KINDS.find(kind => kind === task.kind) ?? 'task',
+    description: task.description || task.id,
+    progress: task.progress || null,
+    startedAt: task.startedAt || null,
+    stoppable: stopTask && !!task.id && !task.owed,
+    stop: stops.get(task.id) ?? null,
+  }));
+
 export interface StreamOptions {
   session: string;
   onEvent(event: SseEvent): Verdict;
@@ -84,6 +102,7 @@ export interface ChatOutbox {
   items(session: string): OutboxItem[];
   send(session: string, text: string, mode: SendMode): Promise<OutboxItem>;
   stop(session: string): Promise<ActionResult>;
+  taskStops(session: string): ReadonlyMap<string, TaskStop>;
   removeQueued(session: string, id: string): Promise<ActionResult>;
   sendQueued(session: string, id: string): Promise<ActionResult>;
   observe(session: string, evidence: ChatEvidence): void;
@@ -214,6 +233,8 @@ export function createChat(name: string, parts: ChatParts): Chat {
     outbox.observe(name, { turns, inbox, ...(jobs && { jobs }), ...(clock !== undefined && { ahead: clock }) }),
   );
 
+  const tasksOf = memo(workTasks);
+
   let state = compose();
 
   const stream = parts.stream({ session: name, onEvent, onStatus, onClock });
@@ -265,6 +286,8 @@ export function createChat(name: string, parts: ChatParts): Chat {
       working: link === 'live' && working,
       since: (live.state === 'working' ? live.since : null) ?? live.turn?.startedAt ?? (streams() ? null : (claude?.since ?? null)),
       background: link === 'live' && !working ? backgroundOf(claude) : null,
+      tasks: link === 'live' && live.up ? tasksOf(live.tasks, live.stopTask, outbox.taskStops(name)) : NO_TASKS,
+      toolRunning: link === 'live' && live.up && !!live.turn && toolsOf(live.turn.steps).some(tool => !tool.done),
       asks: asksOf(live.heard ? live.pending : pendingOf(claude?.ask), dash?.secrets, dash?.problems),
       queued: queuedOf(waiting, jobs),
       outbox: outbox.items(name),
@@ -710,7 +733,7 @@ function memo<A extends unknown[], R>(fn: (...args: A) => R): (...args: A) => R 
   };
 }
 
-const COMPARED: (keyof ChatState)[] = ['outbox', 'asks', 'queued'];
+const COMPARED: (keyof ChatState)[] = ['outbox', 'asks', 'queued', 'tasks'];
 
 function sameState(a: ChatState, b: ChatState): boolean {
   return (Object.keys(b) as (keyof ChatState)[]).every(

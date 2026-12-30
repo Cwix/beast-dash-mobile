@@ -97,6 +97,24 @@ describe('snapshots', () => {
   });
 });
 
+describe('background tasks', () => {
+  const task = { id: 'b1', kind: 'shell', description: 'Run the tests', startedAt: START };
+
+  test('come with the snapshot and are replaced as a whole', () => {
+    const live = run([snapshot({ tasks: [task], stopTask: true })]);
+    expect(live).toMatchObject({ tasks: [task], stopTask: true });
+    expect(run([{ ev: 'tasks', tasks: [{ ...task, progress: 'half' }] }], live).tasks).toEqual([{ ...task, progress: 'half' }]);
+    expect(run([{ ev: 'tasks', tasks: [] }], live).tasks).toEqual([]);
+    expect(liveEventOf('tasks', '{"tasks":[]}')).toEqual({ ev: 'tasks', tasks: [] });
+  });
+
+  test('are dropped with the chat and by a server that does not send them', () => {
+    const live = run([snapshot({ tasks: [task], stopTask: true })]);
+    expect(run([{ ev: 'gone' }], live)).toMatchObject({ tasks: [], stopTask: false });
+    expect(run([snapshot()], live)).toMatchObject({ tasks: [], stopTask: false });
+  });
+});
+
 describe('the finished answer', () => {
   test('belongs to a turn by the clock of the server', () => {
     const [first, second] = heldOf({ ended: [ended([say('a')])], turn: { ...ended([]), startedAt: START + 6_000 } });

@@ -1,5 +1,5 @@
 import { SERVER_LIMITS } from './contract';
-import type { InboxMessage, LiveEvent, LiveTool, LiveTurn, PendingRequest, SnapshotEvent, Step, ToolStep, Turn } from './contract';
+import type { InboxMessage, LiveEvent, LiveTask, LiveTool, LiveTurn, PendingRequest, SnapshotEvent, Step, ToolStep, Turn } from './contract';
 
 const SLACK = 3_000;
 const TAIL = 200;
@@ -35,6 +35,8 @@ export interface Live {
   pending: PendingRequest[];
   inbox: InboxMessage[];
   taken: InboxMessage[];
+  tasks: LiveTask[];
+  stopTask: boolean;
 }
 
 export const NOT_LIVE: Live = {
@@ -49,9 +51,11 @@ export const NOT_LIVE: Live = {
   pending: [],
   inbox: [],
   taken: [],
+  tasks: [],
+  stopTask: false,
 };
 
-const KNOWN = new Set<string>(['snapshot', 'delta', 'block', 'tool', 'tool-done', 'state', 'result', 'gone', 'inbox', 'pending', 'resolved']);
+const KNOWN = new Set<string>(['snapshot', 'delta', 'block', 'tool', 'tool-done', 'state', 'result', 'gone', 'inbox', 'pending', 'resolved', 'tasks']);
 
 export function liveEventOf(name: string, data: string): LiveEvent | null {
   if (!KNOWN.has(name)) return null;
@@ -90,7 +94,9 @@ export function reduceLive(live: Live, event: LiveEvent, now: number): Live {
     case 'result':
       return endTurn(live, live.turn && typeof event.ms === 'number' ? live.turn.startedAt + event.ms : Infinity);
     case 'gone':
-      return dropLive(live);
+      return { ...dropLive(live), tasks: [], stopTask: false };
+    case 'tasks':
+      return Array.isArray(event.tasks) ? { ...live, tasks: event.tasks } : live;
     case 'inbox':
       return withInbox(live, event.inbox ?? []);
     case 'pending':
@@ -199,6 +205,8 @@ function takeSnapshot(live: Live, event: SnapshotEvent): Live {
     error: event.error ?? null,
     turn: kept ?? (same && moved ? null : turn),
     pending: event.pending ?? [],
+    tasks: event.tasks ?? [],
+    stopTask: event.stopTask === true,
   };
 }
 

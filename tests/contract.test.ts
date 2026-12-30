@@ -191,6 +191,7 @@ async function walk(ports: Pick<Ports, 'http' | 'after'>, server: Pick<Server, '
   await write('schedule', { session: idle, prompts: ['Later'], whenFree: true });
   for (const { id } of (await stateOf()).claude.schedule!) await write('schedule-now', { id });
   await write('key', { session: idle, key: 'esc' });
+  await write('hl-task-stop', { session: idle, id: 'b1' });
   await write('claude-label', { session: idle, label: 'New name' });
   await write('claude-model', { session: idle, model: 'opus' });
   good(await api.chatNew({ cwd: state.projects[0]!.path, text: 'Hello' }));
@@ -215,6 +216,7 @@ async function tapThrough(ports: Pick<Ports, 'http' | 'after'>, write: Write) {
   const own = {
     now: () => (clock += 1000),
     newId: () => `id${++ids}`,
+    after: () => () => {},
     kv: { get: (key: string) => kv.get(key) ?? null, set: (key: string, value: string) => void kv.set(key, value), remove: (key: string) => void kv.delete(key) },
   };
   const done = async (result: Promise<{ ok: boolean }>) => expect(await result).toEqual({ ok: true });
@@ -228,6 +230,7 @@ async function tapThrough(ports: Pick<Ports, 'http' | 'after'>, write: Write) {
   await done(outbox.editQueued('a', 'two'));
   await done(outbox.removeQueued('a', 'three'));
   await done(outbox.stop('a'));
+  await done(outbox.stopTask('a', 'b1'));
   await done(sendSlash(write, 'live', 'a', '/compact', own));
   await done(renameChat(write, 'live', 'a', 'b'));
   await done(switchModel(write, 'live', 'a', { model: 'b' }));

@@ -13,6 +13,7 @@ export type RowActions = {
   editQueued(item: QueuedMessage): void
   sendAgain(item: OutboxItem): void
   discard(item: OutboxItem): void
+  stopTask(id: string): void
   renderAsk(data: AskRow): ReactNode
 }
 

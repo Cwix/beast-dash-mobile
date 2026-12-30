@@ -13,6 +13,7 @@ import chat from '../assets/icons/chat.svg'
 import check from '../assets/icons/check.svg'
 import chevronDown from '../assets/icons/chevron-down.svg'
 import chevronRight from '../assets/icons/chevron-right.svg'
+import chevronUp from '../assets/icons/chevron-up.svg'
 import chip from '../assets/icons/chip.svg'
 import claude from '../assets/icons/claude.svg'
 import clip from '../assets/icons/clip.svg'
@@ -58,6 +59,7 @@ export const icons = {
   'arrow-right': arrowRight,
   'chevron-right': chevronRight,
   'chevron-down': chevronDown,
+  'chevron-up': chevronUp,
   plus,
   x,
   dots,

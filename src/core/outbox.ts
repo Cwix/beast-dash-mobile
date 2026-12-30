@@ -7,6 +7,7 @@ import type {
   ScheduleJob,
   SendMode,
   Server,
+  TaskStop,
   Turn,
   WriteReply,
 } from './contract';
@@ -32,7 +33,7 @@ export interface Evidence {
 }
 
 export interface OutboxOptions {
-  ports: Pick<Ports, 'now' | 'newId' | 'kv'>;
+  ports: Pick<Ports, 'now' | 'newId' | 'kv' | 'after'>;
   write: Write;
   link(): Link;
   onUnpaired?(): void;
@@ -49,6 +50,8 @@ export interface Outbox {
   editQueued(session: string, jobId: string): Promise<WriteResult>;
   removeQueued(session: string, jobId: string): Promise<WriteResult>;
   stop(session: string): Promise<WriteResult>;
+  stopTask(session: string, id: string): Promise<WriteResult>;
+  taskStops(session: string): ReadonlyMap<string, TaskStop>;
   observe(session: string, evidence: Evidence): void;
   subscribe(fn: (session: string) => void): () => void;
 }
@@ -94,10 +97,13 @@ interface Room extends Box {
   jobWrites: Set<string>;
   removed: Set<string>;
   stopping: Promise<WriteResult> | null;
+  taskStops: ReadonlyMap<string, TaskStop>;
 }
 
 export const WRITE_TIMEOUT_MS = 20000;
 export const DOUBLE_TAP_MS = 1000;
+export const TASK_STOP_SENT_MS = 10000;
+export const TASK_STOP_FAILED_MS = 5000;
 const CLOCK_SLACK_MS = 60000;
 const MEASURED_SLACK_MS = 5000;
 const SENT_KEPT_MS = 300000;
@@ -230,6 +236,7 @@ export function createOutbox({ ports, write, link, onUnpaired }: OutboxOptions):
       jobWrites: new Set(),
       removed: new Set(),
       stopping: null,
+      taskStops: new Map(),
     };
     rooms.set(session, room);
     return room;
@@ -255,6 +262,20 @@ export function createOutbox({ ports, write, link, onUnpaired }: OutboxOptions):
     ahead = next;
     for (const room of rooms.values()) for (const entry of room.entries) entry.ahead ??= next;
   };
+
+  const markTask = (session: string, id: string, stop: TaskStop | null) => {
+    const room = roomOf(session);
+    const next = new Map(room.taskStops);
+    if (stop) next.set(id, stop);
+    else next.delete(id);
+    room.taskStops = next;
+    changed(session);
+  };
+
+  const expireTask = (session: string, id: string, stop: TaskStop, ms: number) =>
+    ports.after(ms, () => {
+      if (roomOf(session).taskStops.get(id) === stop) markTask(session, id, null);
+    });
 
   const sentAt = (entry: Entry) => entry.at + (entry.ahead ?? 0);
   const slackOf = (entry: Entry) => (entry.ahead === null ? CLOCK_SLACK_MS : MEASURED_SLACK_MS);
@@ -703,6 +724,22 @@ export function createOutbox({ ports, write, link, onUnpaired }: OutboxOptions):
       });
       return room.stopping;
     },
+
+    async stopTask(session, id) {
+      if (roomOf(session).taskStops.get(id)?.state === 'stopping') return { ok: true };
+      const stopping: TaskStop = { state: 'stopping' };
+      markTask(session, id, stopping);
+      const result = closed() ?? resultOf(await write('hl-task-stop', { session, id }));
+      if (result.ok) expireTask(session, id, stopping, TASK_STOP_SENT_MS);
+      else {
+        const failed: TaskStop = { state: 'failed', error: result.error };
+        markTask(session, id, failed);
+        expireTask(session, id, failed, TASK_STOP_FAILED_MS);
+      }
+      return result;
+    },
+
+    taskStops: session => roomOf(session).taskStops,
 
     observe(session, { ahead: measured, ...evidence }) {
       const room = roomOf(session);

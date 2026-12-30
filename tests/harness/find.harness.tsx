@@ -21,7 +21,7 @@ const rows: Row[] = [
     const text = `${LINE.repeat(1 + (index % 4))}${index === 3 || index === 150 ? 'needle' : ''}${index === 220 ? `${LINE.repeat(60)}needle` : ''}`
     return { key: `p${index}`, kind: 'para', hash: '1', data: { kind: 'para', runs: [{ text }] } }
   }),
-  { key: 'end', kind: 'end', hash: '1', data: { working: false, since: null, background: null } },
+  { key: 'end', kind: 'end', hash: '1', data: { working: false, since: null, background: null, tasks: [], toolRunning: false } },
 ]
 
 const views = new Map<string, ViewRef>()
@@ -103,6 +103,7 @@ const actions: RowActions = {
   editQueued: () => {},
   sendAgain: () => {},
   discard: () => {},
+  stopTask: () => {},
   renderAsk: () => null,
 }
 
@@ -122,7 +123,7 @@ function answer(name: string, length = 30) {
     { k: 'text', text: paragraphs('Answer', length) },
   ]
   const history: Turn = { id: `${name}-history`, role: 'assistant', ts: 1000, steps: [{ k: 'text', text: paragraphs('Before', 30) }] }
-  const state: ChatState = { name, link: 'live', connected: true, loaded: true, savedAt: null, error: null, sessionId: null, cwd: null, turns: [history], older: 'none', live: null, working: false, since: null, background: null, asks: [], queued: [], outbox: [] }
+  const state: ChatState = { name, link: 'live', connected: true, loaded: true, savedAt: null, error: null, sessionId: null, cwd: null, turns: [history], older: 'none', live: null, working: false, since: null, background: null, tasks: [], toolRunning: false, asks: [], queued: [], outbox: [] }
   const live = rowsOf({ ...state, live: { id: name, startedAt: STARTED, steps: steps() } })
   const done = rowsOf({ ...state, turns: [history, { id: `${name}-answer`, role: 'assistant', ts: STARTED, answered: true, dur: 414_000, steps: steps(true) }] })
   const keyOf = (start: string) => done.find((row) => row.kind === 'para' && row.data.runs[0]!.text.startsWith(start))!.key

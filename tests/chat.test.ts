@@ -69,12 +69,13 @@ function world({ saved = null as TranscriptPage | null, real = false, from = und
     send: async (to, text, mode) => ({ id: 'o1', session: to, text, mode, state: 'sent', at: now, error: null }),
     stop: async () => ({ ok: true }),
     removeQueued: async () => ({ ok: false, error: 'Already sent' }),
+    taskStops: () => new Map(),
     sendQueued: async () => ({ ok: true }),
     observe: (_, evidence) => void observed.push(evidence),
     subscribe: () => () => {},
   };
   const outbox = createOutbox({
-    ports: { now: ports.now, newId: () => `id-${now}`, kv: { get: key => kv.get(key) ?? null, set: (key, value) => void kv.set(key, value), remove: key => void kv.delete(key) } },
+    ports: { now: ports.now, newId: () => `id-${now}`, after: ports.after, kv: { get: key => kv.get(key) ?? null, set: (key, value) => void kv.set(key, value), remove: key => void kv.delete(key) } },
     write: async () => ({ kind: 'ok', reply: { ok: true } }),
     link: () => link,
   });
@@ -209,6 +210,34 @@ describe('work in the background', () => {
   test('is named like on the web', () => {
     const named = (agents: number, commands: number) => backgroundText({ agents, commands, since: null, items: [] });
     expect([named(0, 1), named(0, 2), named(1, 0), named(2, 1), named(0, 0)]).toEqual(['Command running', '2 commands running', '1 agent working', '2 agents working · Command running', 'Waiting']);
+  });
+});
+
+describe('tasks beside a turn', () => {
+  const task = { id: 'b1', kind: 'shell', description: 'Run the tests', startedAt: START };
+
+  test('reach the working row and are gone while the connection is not', async () => {
+    const w = await opened();
+    w.send(snapshot({ state: 'working', since: START, tasks: [task, { id: 'o1', kind: 'agent', owed: true }], stopTask: true }), tool('t1'));
+    await w.advance(100);
+    expect(w.chat.state().toolRunning).toBe(true);
+    expect(w.chat.state().tasks).toEqual([
+      { id: 'b1', kind: 'shell', description: 'Run the tests', progress: null, startedAt: START, stoppable: true, stop: null },
+      { id: 'o1', kind: 'agent', description: 'o1', progress: null, startedAt: null, stoppable: false, stop: null },
+    ]);
+    w.send({ ev: 'tool-done', id: 't1' }, { ev: 'tasks', tasks: [task] });
+    await w.advance(100);
+    expect(w.chat.state()).toMatchObject({ toolRunning: false, tasks: [{ id: 'b1' }] });
+    w.setLink('offline');
+    await w.advance(100);
+    expect(w.chat.state()).toMatchObject({ toolRunning: false, tasks: [] });
+  });
+
+  test('cannot be stopped on a server that does not say it can', async () => {
+    const w = await opened();
+    w.send(snapshot({ state: 'working', since: START, tasks: [task] }));
+    await w.advance(100);
+    expect(w.chat.state().tasks).toMatchObject([{ id: 'b1', stoppable: false }]);
   });
 });
 
