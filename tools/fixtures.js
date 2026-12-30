@@ -347,6 +347,25 @@ function next(name) {
 
 const isText = x => typeof x === 'string' && x.trim() !== '';
 const UNREACHABLE = { ok: false, error: 'chat runner is not reachable' };
+const signInUrl = id => `https://claude.com/cai/oauth/authorize?code=true&client_id=demo&state=${id}`;
+const SIGNED_IN = { loggedIn: true, needsLogin: false };
+state.claude.auth = Object.fromEntries(state.host.accounts.map(id => [id, { provider: state.settings.accounts.some(a => a.id === id && a.provider === 'codex') ? 'codex' : 'claude', ...SIGNED_IN, retry: [], login: null }]));
+
+function signInStep(account, id, ms, login, change) {
+  setTimeout(() => {
+    const auth = state.claude.auth[account];
+    if (auth.login?.id !== id) return;
+    Object.assign(auth, change, { login: { ...auth.login, ...login } });
+    pushState(false);
+  }, ms);
+}
+
+function expire(session) {
+  const auth = state.claude.auth[claudeOf(session).account];
+  Object.assign(auth, { loggedIn: false, needsLogin: true, login: null, retry: [...new Set([...auth.retry, session])] });
+  pushState(false);
+}
+
 const WRITES = {
   'pair/remove'(b) {
     const token = [...tokens.keys()].find(key => tokens.get(key) === b.id);
@@ -447,6 +466,39 @@ const WRITES = {
     return [200, { ok: true, count: iosSubs.size }];
   },
   'push-ios-unsubscribe'(b) { iosSubs.delete(b.token); return [200, { ok: true }]; },
+  'auth/start'({ account }) {
+    const auth = state.claude.auth[account], id = crypto.randomBytes(6).toString('hex'), startedAt = Date.now();
+    if (!auth) return [400, { ok: false, error: 'unknown account' }];
+    auth.login = { id, state: 'starting', url: null, deviceCode: null, startedAt, endsAt: startedAt + 15 * UNIT.m, message: 'Starting the login…' };
+    pushState(false);
+    if (auth.provider === 'codex') signInStep(account, id, 400, { state: 'waiting', url: 'https://auth.openai.com/codex/device', deviceCode: 'ABCD-12345' });
+    else signInStep(account, id, 400, { state: 'waiting', url: signInUrl(id) });
+    return [200, { ok: true, login: auth.login }];
+  },
+  'auth/code'({ account, id, code }) {
+    const auth = state.claude.auth[account];
+    if (!auth) return [400, { ok: false, error: 'unknown account' }];
+    if (auth.login?.id !== id || auth.login.state !== 'waiting') return [409, { ok: false, error: 'Login expired, start again' }];
+    signInStep(account, id, 0, { state: 'checking', message: 'Checking the code…' });
+    if (code.startsWith('GOOD')) signInStep(account, id, 600, { state: 'ok', message: 'Signed in' }, SIGNED_IN);
+    else signInStep(account, id, 600, { state: 'error', message: 'Login failed: That code was not accepted.' });
+    return [200, { ok: true }];
+  },
+  'auth/cancel'({ account }) {
+    if (!state.claude.auth[account]) return [400, { ok: false, error: 'unknown account' }];
+    state.claude.auth[account].login = null;
+    pushState(false);
+    return [200, { ok: true }];
+  },
+  'auth/retry'({ session, dismiss }) {
+    const auth = Object.values(state.claude.auth).find(a => a.retry.includes(session));
+    if (!auth) return [409, { ok: false, error: 'Nothing to retry in this chat' }];
+    if (!dismiss && auth.needsLogin) return [409, { ok: false, error: 'Authenticate first' }];
+    auth.retry = auth.retry.filter(name => name !== session);
+    pushState(false);
+    if (!dismiss) return WRITES.send({ session, text: 'Go on' });
+    return [200, { ok: true }];
+  },
   'codex-models': () => [200, { models: [{ id: 'gpt-demo', name: 'Demo model', isDefault: true, efforts: ['low', 'high'] }] }],
   watching(b) {
     const ok = /^[A-Za-z0-9_-]{6,40}$/.test(b.id) && (b.session === null || typeof b.session === 'string');
@@ -715,6 +767,7 @@ const SWITCHES = {
   '/_slow': q => { slowMs = +q.get('ms') || 0; },
   '/_lost': q => { lostNext = { taken: q.get('taken') !== '0' }; },
   '/_ask': q => replaceAsk(q.get('session') || ASKING),
+  '/_expire': q => expire(q.get('session') || ASKING),
   '/_gone': q => { const name = q.get('session') || ASKING; return q.get('back') === '1' ? comeBack(name) : gone(name, q.get('forgotten') === '1'); },
   '/_plan': q => { const plan = planOf(q.get('id') || plans[0].id); if (!plan) return { ok: false, error: 'no such plan' }; advancePlan(plan); },
   '/_leaks': () => ({ leaks: leaks.splice(0) }),

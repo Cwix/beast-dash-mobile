@@ -83,6 +83,7 @@ const itemsNow = () =>
     open: nothing,
     openPlan: nothing,
     openAll: nothing,
+    signIn: nothing,
   })
 
 const watched = () => {
@@ -118,7 +119,7 @@ const nextStats = () =>
 const overview = (seen: Connection, shown: boolean) => (
   <View style={{ background: color.bg }} layout={{ flex: 1 }}>
     <OverviewShown.Provider value={shown}>
-      <Overview connection={seen} plans={plans} server={server} onOpen={nothing} onPlan={nothing} onAllChats={nothing} />
+      <Overview connection={seen} plans={plans} server={server} onOpen={nothing} onPlan={nothing} onSignIn={nothing} onAllChats={nothing} />
     </OverviewShown.Provider>
   </View>
 )

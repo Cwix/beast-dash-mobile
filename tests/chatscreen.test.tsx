@@ -5,6 +5,7 @@ import type { ComponentProps, ReactNode } from 'react'
 import { createAttachments, type Attachment } from '../src/core/attachments'
 import type { ChatState, OutboxItem, Server } from '../src/core/contract'
 import { createFinds } from '../src/core/find'
+import type { SendAgain } from '../src/core/signin'
 
 type Node = { type: string; props: Record<string, any>; children: Node[] }
 
@@ -31,7 +32,7 @@ mock.module('nitro-ui-glass', () => ({ isLiquidGlassSupported: false, LiquidGlas
 mock.module('nitro-links', () => ({ Linking: {} }))
 mock.module('app-bdtext', () => ({ RichText: 'RichText' }))
 mock.module('app-bdchrome', () => ({
-  Accessible: 'Accessible', Dots: 'Dots', Shimmer: 'Shimmer', ShowPage: 'ShowPage', Spinner: 'Spinner', Wave: 'Wave',
+  Accessible: 'Accessible', Dots: 'Dots', PasteButton: 'PasteButton', Shimmer: 'Shimmer', ShowPage: 'ShowPage', Spinner: 'Spinner', Wave: 'Wave',
   BDChrome: { osVersion: () => 26, fontScale: () => 1, reduceMotion: () => false, reduceTransparency: () => false, haptic, caretToEnd: () => {}, acceptPaste, finishComposing: () => { field.composing = false } },
 }))
 mock.module('nitro-ui-renderer/hybrids', () => ({ ImageFactory: {}, ImageLoader: class {} }))
@@ -127,7 +128,7 @@ function mount(element: ReactNode) {
 const S = 'claude-demo'
 const item = (more: Partial<OutboxItem> = {}) => ({ id: '1', text: 'hi', mode: 'now', state: 'sent', error: null, ...more }) as OutboxItem
 
-function phone({ state: first, waiting = 0, demo = false, draft = '', attached = 0, uploads = false, removed = false, questions = [], answers = 0 }: { state?: Partial<ChatState>; waiting?: number; demo?: boolean; draft?: string; attached?: number; uploads?: boolean; removed?: boolean; questions?: string[]; answers?: number } = {}) {
+function phone({ state: first, waiting = 0, demo = false, draft = '', attached = 0, uploads = false, removed = false, questions = [], answers = 0, auth, claude, codex = false }: { auth?: Record<string, unknown>; claude?: Record<string, unknown>; codex?: boolean; state?: Partial<ChatState>; waiting?: number; demo?: boolean; draft?: string; attached?: number; uploads?: boolean; removed?: boolean; questions?: string[]; answers?: number } = {}) {
   const listeners = new Set<(session: string) => void>()
   const changed = () => {
     for (const listener of [...listeners]) listener(S)
@@ -146,9 +147,11 @@ function phone({ state: first, waiting = 0, demo = false, draft = '', attached =
   const calls = {
     send: mock(async (_: string, __: string) => item()),
     stop: mock(async () => {}), older: mock(async () => {}), cancel: mock(nothing), back: mock(nothing), menu: mock(nothing), next: mock((_: string) => {}), questions: mock((_: string) => {}), retry: mock(nothing), leave: mock(nothing), copy: mock((_: string) => {}),
+    signIn: mock((_: string) => {}), sendAgain: mock(async (_: string[]) => ({ ok: true }) as SendAgain), dismiss: mock(async (_: string) => ({ ok: true }) as SendAgain),
   }
-  const dash = removed ? { projects: [] } : null
-  const sessions = [...(removed ? [] : [{ name: S }]), ...Array.from({ length: waiting }, (_, i) => ({ name: `other-${i}`, claude: { state: 'permission' } }))]
+  const settings = { accountLabels: { personal: 'Personal' }, accounts: codex ? [{ id: 'personal', provider: 'codex' }] : [] }
+  const dash = auth ? { projects: [], settings, claude: { auth } } : removed ? { projects: [] } : null
+  const sessions = [...(removed ? [] : [{ name: S, ...(claude && { claude: { mode: 'chat', account: 'personal', state: 'idle', ...claude } }) }]), ...Array.from({ length: waiting }, (_, i) => ({ name: `other-${i}`, claude: { state: 'permission' } }))]
   const planned = [{ id: 'other/plan', sessions: ['other'], archived: null, waiting: [{ id: 'q1' }] }, { id: 'shop/cart', sessions: [S], topic: 'cart', archived: null, waiting: questions.map(id => ({ id })) }]
   const finds = createFinds()
   let back: (() => void) | undefined
@@ -170,6 +173,7 @@ function phone({ state: first, waiting = 0, demo = false, draft = '', attached =
     },
     dictation: { subscribe, onDelivered: (fn: () => void) => { spoken = fn; return nothing }, state: () => quiet, interrupt: async () => {}, start: async () => {}, stop: async () => {} },
     finds, onBackTo: (next: (() => void) | undefined) => { back = next },
+    signIn: { signIns: { subscribe, of: () => ({ sending: [] }), sendAgain: calls.sendAgain, dismiss: calls.dismiss }, open: calls.signIn },
     onTitle: nothing, onBack: calls.back, onMenu: calls.menu, onNext: calls.next, onQuestions: calls.questions, plans, onLeaveDemo: demo ? calls.leave : undefined,
   } as unknown as ComponentProps<typeof ChatScreen>
 
@@ -656,6 +660,56 @@ test('a narrow title leaves the project name out and keeps the link state', () =
   } finally {
     capsuleWidth = 390
   }
+})
+
+describe('a login that expired', () => {
+  const expired = { personal: { provider: 'claude', loggedIn: false, needsLogin: true, retry: [], login: null } }
+  const running = { personal: { ...expired.personal, login: { id: 'l1', state: 'waiting' } } }
+  const again = { personal: { ...expired.personal, loggedIn: true, needsLogin: false, retry: [S] } }
+
+  test('is said above the message box, and Sign in opens it for the account', () => {
+    const p = phone({ auth: expired, claude: {} })
+    expect(p.says('Personal login expired')).toBe(true)
+    expect(p.says("Claude can't answer until you sign in again.")).toBe(true)
+    p.tap('Sign in')
+    expect(p.calls.signIn.mock.calls).toEqual([['personal']])
+  })
+
+  test('names Codex for a Codex account', () => {
+    expect(phone({ auth: expired, claude: {}, codex: true }).says("Codex can't answer until you sign in again.")).toBe(true)
+  })
+
+  test('that is being signed in again offers to continue', () => {
+    const p = phone({ auth: running, claude: {} })
+    expect(p.says('Sign-in is open')).toBe(true)
+    expect(p.says('Finish it to go on with this chat.')).toBe(true)
+    p.tap('Continue')
+    expect(p.calls.signIn.mock.calls).toEqual([['personal']])
+  })
+
+  test('that works again sends the message of this chat once more, or lets it go', () => {
+    const p = phone({ auth: again, claude: {} })
+    expect(p.says('Signed in again')).toBe(true)
+    expect(p.says('Your last message was not answered.')).toBe(true)
+    p.tap('Send again')
+    expect(p.calls.sendAgain.mock.calls).toEqual([[[S]]])
+    p.tap('Dismiss')
+    expect(p.calls.dismiss.mock.calls).toEqual([[S]])
+  })
+
+  test('a send that was refused says why', async () => {
+    const p = phone({ auth: again, claude: {} })
+    p.calls.sendAgain.mockResolvedValueOnce({ ok: false, error: 'The chat is busy' })
+    p.tap('Send again')
+    await wait()
+    p.flush()
+    expect(p.says('The chat is busy')).toBe(true)
+  })
+
+  test('says nothing without the logins of the server, or for a chat of an API provider', () => {
+    expect(phone({ claude: {} }).names()).not.toContain('Sign in')
+    expect(phone({ auth: expired, claude: { apiProvider: 'x' } }).names()).not.toContain('Sign in')
+  })
 })
 
 test('a copied table has the whole address and path, not the short label', () => {

@@ -58,6 +58,24 @@ declare namespace SHARED_CHAT {
     shown: number;
     more: number;
   }
+
+  interface Auth {
+    needsLogin: boolean;
+    retry: string[];
+    login: { state: string } | null;
+  }
+
+  interface AuthChat {
+    mode?: string | null;
+    account?: string | null;
+    apiProvider?: string | null;
+  }
+
+  interface SignInCard {
+    kind: 'expired' | 'open' | 'retry';
+    account: string;
+    waiting: string[];
+  }
 }
 
 declare const SHARED_CHAT: {
@@ -83,6 +101,10 @@ declare const SHARED_CHAT: {
   pictureText(text: string, resolve: (path: string) => string | null, shown?: Set<string>): { text: string; shown: Set<string> };
   pictureTile(size: SHARED_CHAT.Size | null | undefined, available: number): SHARED_CHAT.Size & { picture: SHARED_CHAT.Size | null };
   pictureGrid(count: number, available: number): SHARED_CHAT.PictureGrid;
+  loginLive(login: { state: string } | null | undefined): boolean;
+  signInUrl(url: string | null | undefined, codex: boolean): string;
+  codeProblem(code: string, url: string | null | undefined): string;
+  signInCard(auth: Record<string, SHARED_CHAT.Auth> | null | undefined, name: string, chat: SHARED_CHAT.AuthChat | null | undefined): SHARED_CHAT.SignInCard | null;
 };
 
 export = SHARED_CHAT;

@@ -1,4 +1,4 @@
-import type { DashState, KeyValue } from './contract';
+import type { ClaudeOverview, DashState, KeyValue } from './contract';
 
 export const MAX_CHATS = 10;
 
@@ -28,6 +28,9 @@ export interface Cache {
   dropChat(name: string): void;
   clear(): void;
 }
+
+const withoutSignIns = (claude: ClaudeOverview): ClaudeOverview =>
+  claude?.auth ? { ...claude, auth: Object.fromEntries(Object.entries(claude.auth).map(([account, auth]) => [account, { ...auth, login: null }])) } : claude;
 
 export function createCache(kv: KeyValue): Cache {
   const read = <T>(key: string): T | null => {
@@ -62,7 +65,7 @@ export function createCache(kv: KeyValue): Cache {
     },
     saveState(url, value, at) {
       const { host, settings, projects, runtime, claude } = value;
-      write(STATE_KEY, { url, at, value: { host, settings, projects, runtime, claude } });
+      write(STATE_KEY, { url, at, value: { host, settings, projects, runtime, claude: withoutSignIns(claude) } });
     },
     chat<T>(url: string, name: string) {
       const saved = chats();

@@ -43,7 +43,7 @@ export function Chip({ words, tall, busy, alert, asks }: { words: string; tall?:
   )
 }
 
-export function Composer({ session, chat, outbox, attachments, dictation, media, working, demo, onSend, inputRef, problem = null, placeholder = 'Message', onAside, answers = null }: {
+export function Composer({ session, chat, outbox, attachments, dictation, media, working, demo, onSend, inputRef, problem = null, placeholder = 'Message', onAside, answers = null, above = null }: {
   session: string
   chat: Pick<Chat, 'send' | 'stop'>
   outbox: Pick<Outbox, 'draft' | 'setDraft' | 'subscribe'>
@@ -58,6 +58,7 @@ export function Composer({ session, chat, outbox, attachments, dictation, media,
   placeholder?: string
   onAside?: ((question: string) => void) | null
   answers?: { count: number; total: number; send: Plans['send']; onOpen: () => void; onDiscard: () => void } | null
+  above?: ReactNode
 }) {
   const safe = useSafeAreaInsets()
   const own = useRef<TextInputRef>(null)
@@ -163,6 +164,7 @@ export function Composer({ session, chat, outbox, attachments, dictation, media,
   return (
     <Measured>
       <View layout={{ paddingLeft: safe.left + space.md, paddingRight: safe.right + space.md, paddingBottom: PILL_GAP }}>
+        {above}
         {[problem, notice].map((words, index) => words !== null && (
           <View key={index} layout={{ alignItems: 'flex-start', paddingLeft: 2, paddingBottom: space.sm }}>
             <Appear><Chip words={words} alert /></Appear>

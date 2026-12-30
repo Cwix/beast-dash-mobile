@@ -8,6 +8,16 @@ export interface Release {
 
 export const RELEASES: [Release, ...Release[]] = [
   {
+    build: 26123002,
+    date: '30 December 2026',
+    items: [
+      { title: 'Sign in again from the phone', text: 'When a Claude or Codex login expires, the chat shows a card. Open the sign-in page, paste the code, and send the unanswered message again. Your server needs the newest Beast Dash for this.' },
+      { title: 'Links, files and pictures', text: 'Links have an icon and a short name, and a long press opens, copies or shares them. Several pictures make a grid, and you can copy or share one without opening it.' },
+      { title: 'Background work in one row', text: 'While Claude works, one row shows the time and the background tasks. Tap it to see them and stop one.' },
+      { title: 'A calmer chat', text: 'The message box is dark grey glass, the title shows the context as a thin line, and a plan has one progress bar.' },
+    ],
+  },
+  {
     build: 26123001,
     date: '30 December 2026',
     items: [

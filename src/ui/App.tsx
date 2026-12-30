@@ -32,6 +32,7 @@ import { showLoader } from '../core/shows'
 import { createSides } from '../core/side'
 import { createPulls, pullKey } from '../core/pulls'
 import SHARED_CHAT from '../core/shared-chat.cjs'
+import { createSignIns } from '../core/signin'
 import { createImages, NO_IMAGES, siteIconLoader, type Images } from '../core/siteIcons'
 import { iconRenderer } from '../platform/icons'
 import { useLinks as usePhoneLinks } from '../platform/link'
@@ -59,6 +60,7 @@ import { SiteIconsContext } from './rows/linkIcons'
 import { FilesContext, type Files as FileActions } from './rows/parts'
 import { Settings } from './Settings'
 import { SideChat } from './SideChat'
+import { SignIn } from './SignIn'
 import { color, radius, space } from './theme'
 import { WhatsNew } from './WhatsNew'
 
@@ -80,6 +82,7 @@ export type Routes = {
   Link: { link: string; tile?: boolean }
   Plan: { id: string }
   Questions: { id: string; start?: string; chat?: string }
+  SignIn: { account: string; chat?: string }
 }
 
 export type Device = {
@@ -158,6 +161,16 @@ export function createStore({ ports: base, media, icons: renderer }: Device) {
     },
     after: scoped.after,
   })
+  const signIns = createSignIns({
+    api: {
+      signInStart: (account) => apiNow().signInStart(account),
+      signInCode: (account, id, code) => apiNow().signInCode(account, id, code),
+      signInCancel: (account) => apiNow().signInCancel(account),
+      sendFailed: (session, dismiss) => apiNow().sendFailed(session, dismiss),
+    },
+    connection,
+    ports: scoped,
+  })
   const finds = createFinds()
   const attachments = new Map<string, Attachments>()
   const dictations = new Map<string, Dictation>()
@@ -183,12 +196,14 @@ export function createStore({ ports: base, media, icons: renderer }: Device) {
     newChat,
     plans,
     sides,
+    signIns,
     finds,
     use(next: Server) {
       server = next
       chats.clear()
       plans.clear()
       sides.clear()
+      signIns.clear()
       finds.close()
       siteIcons.clear()
       pulls.clear()
@@ -249,6 +264,7 @@ export function createStore({ ports: base, media, icons: renderer }: Device) {
       attachments.clear()
       plans.clear()
       sides.clear()
+      signIns.clear()
     },
   }
 }
@@ -280,6 +296,7 @@ function ChatRoute({ store, server, device, onLeaveDemo, name }: Screen & { name
       onNext={(next) => navigation.replace('Chat', { name: next })}
       onQuestions={(id) => navigation.navigate('Questions', { id, chat: name })}
       onLeaveDemo={onLeaveDemo}
+      signIn={{ signIns: store.signIns, open: (account) => navigation.navigate('SignIn', { account, chat: name }) }}
       finds={store.finds}
       onBackTo={(back) => navigation.setOptions({ onAndroidBackPress: back })}
       side={{
@@ -554,6 +571,7 @@ function ChatsRoute({ store, server, onLeaveDemo, news }: Screen & { news: News 
       onSettings={() => navigation.navigate('Settings')}
       onNews={() => navigation.navigate('WhatsNew')}
       onPlan={(id) => navigation.navigate('Plan', { id })}
+      onSignIn={(account) => navigation.navigate('SignIn', { account })}
       onBackTo={(back) => navigation.setOptions({ onAndroidBackPress: back })}
       onLeaveDemo={onLeaveDemo}
     />
@@ -593,6 +611,22 @@ function QuestionsRoute({ store, server, device, id, start, chat }: Screen & Rou
       actions={actions}
       onBack={navigation.goBack}
       onDone={(name) => (name === null || name === chat ? navigation.goBack() : navigation.replace('Chat', { name }))}
+    />
+  )
+}
+
+function SignInRoute({ store, device, account, chat }: Screen & Routes['SignIn']) {
+  const navigation = useNavigation<StackNavigationProp<Routes>>()
+  return (
+    <SignIn
+      account={account}
+      chat={chat}
+      connection={store.connection}
+      signIns={store.signIns}
+      copy={device.copy}
+      onClose={() => {
+        if (navigation.isFocused()) navigation.goBack()
+      }}
     />
   )
 }
@@ -692,7 +726,7 @@ function Root({ device, links, navigation, onDisconnected, onDemo, onLeaveDemo }
     device.viewer?.close()
     const route = container.getCurrentRoute()
     const params = route?.params as { name?: string } | undefined
-    if (route?.name !== 'File') setChat(params?.name ?? null)
+    if (route?.name !== 'File' && route?.name !== 'SignIn') setChat(params?.name ?? null)
     const open = container.getRootState()?.routes.some(({ name }) => name === 'Pair') ?? false
     if (asking.current && !open) links.clear()
     asking.current = open
@@ -867,6 +901,9 @@ function Root({ device, links, navigation, onDisconnected, onDemo, onLeaveDemo }
               </Stack.Screen>
               <Stack.Screen name="Link" options={{ presentation: 'modal', sheetAllowedDetents: [0.4, 1], sheetGrabberVisible: true, sheetCornerRadius: radius.sheet }}>
                 {({ route }) => (route.params.tile ? <PictureRoute {...screen} link={route.params.link} /> : <LinkRoute {...screen} link={route.params.link} />)}
+              </Stack.Screen>
+              <Stack.Screen name="SignIn" options={{ presentation: 'modal', sheetAllowedDetents: [0.8, 1], sheetGrabberVisible: true, sheetCornerRadius: radius.sheet }}>
+                {({ route }) => <SignInRoute key={route.params.account} {...screen} {...route.params} />}
               </Stack.Screen>
             </Stack.Navigator>
           </NavigationContainer>

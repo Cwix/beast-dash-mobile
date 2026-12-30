@@ -10,6 +10,7 @@ import { createOutbox, createWrite, type WriteOutcome } from '../src/core/outbox
 import { applyOps } from '../src/core/patch';
 import { answersMessage } from '../src/core/plans';
 import { rowsOf } from '../src/core/rows';
+import { accountCards, signInCard } from '../src/core/signin';
 import { SseParser } from '../src/core/sse';
 
 const PERMISSION = 'claude-todo-api';
@@ -495,6 +496,16 @@ describe('with the app core', () => {
     expect(state.turns.at(-1)!.role).toBe('assistant');
     expect(rowsOf(state).filter(row => row.kind === 'user').map(row => row.key)).toHaveLength(2);
     chat.close();
+    connection.stop();
+  });
+
+  test('no chat and no account asks for a sign-in', async () => {
+    const { connection, advance } = phone();
+    await advance(1_000);
+    const state = connection.state();
+    expect(connection.sessions().length).toBeGreaterThan(0);
+    expect(connection.sessions().flatMap(session => signInCard(state, session) ?? [])).toEqual([]);
+    expect(accountCards(state)).toEqual([]);
     connection.stop();
   });
 

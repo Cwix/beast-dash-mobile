@@ -9,12 +9,13 @@ import { DEMO_SERVER } from '../core/demo'
 import type { Dictation } from '../core/dictation'
 import { createFinds, type Finds } from '../core/find'
 import { isCodex, runsOn } from '../core/model'
-import { dashboardUrl } from '../core/newchat'
+import { dashboardUrl, loginName } from '../core/newchat'
 import type { Outbox, WriteResult } from '../core/outbox'
 import { pictureLoader } from '../core/pictures'
 import { planOf, type Plans } from '../core/plans'
 import { picturesOf, removedRowsOf, rowsOf } from '../core/rows'
 import type { Sides } from '../core/side'
+import { signInCard, type SignIns } from '../core/signin'
 import type { Pickers } from './Attachments'
 import { ChatLive, type Chrome, chromeOf, ComposerHeight, setWindowBottom } from './chatChrome'
 import { ChatList } from './ChatList'
@@ -26,6 +27,7 @@ import { Appear, Banner, DemoMark, Icon, IconButton, NextCapsule, PillButton, Ti
 import { nextWaiting } from './next'
 import { rowRenderers, type RowActions } from './rows'
 import { openLink } from './rows/actions'
+import { SignInNotice } from './SignIn'
 import { FindContext } from './rows/found'
 import { Ask, type AskActions } from './rows/Ask'
 import { Press } from './rows/parts'
@@ -300,9 +302,14 @@ function SideButton({ parent, side, onPress }: { parent: string; side: ChatSide;
   )
 }
 
+export type ChatSignIn = {
+  signIns: SignIns
+  open(account: string): void
+}
+
 const NO_FINDS = createFinds()
 
-export function ChatScreen({ name, ports, server, connection, plans, chat, api, outbox, asks, attachments, dictation, media, copy, onTitle, onBack, onMenu, onNext, onQuestions, onLeaveDemo, side, finds = NO_FINDS, onBackTo }: {
+export function ChatScreen({ name, ports, server, connection, plans, chat, api, outbox, asks, attachments, dictation, media, copy, onTitle, onBack, onMenu, onNext, onQuestions, onLeaveDemo, side, signIn, finds = NO_FINDS, onBackTo }: {
   name: string
   ports: Ports
   server: Server
@@ -323,6 +330,7 @@ export function ChatScreen({ name, ports, server, connection, plans, chat, api, 
   onQuestions: (id: string) => void
   onLeaveDemo?: () => void
   side?: ChatSide
+  signIn?: ChatSignIn
   finds?: Finds
   onBackTo?: (back: (() => void) | undefined) => void
 }) {
@@ -371,6 +379,7 @@ export function ChatScreen({ name, ports, server, connection, plans, chat, api, 
     Keyboard.dismiss()
     if (plan) onQuestions(plan.id)
   }
+  const card = signIn && !removed ? signInCard(dash, session) : null
   const aside = side && !removed && side.sides.allowed(name) ? side : undefined
   const openAside = (question: string) => {
     Keyboard.dismiss()
@@ -457,6 +466,20 @@ export function ChatScreen({ name, ports, server, connection, plans, chat, api, 
                 setNotice(null)
                 setFollowing(true)
               }}
+              above={card && (
+                <SignInNotice
+                  key={`${card.account}:${card.kind}`}
+                  signIns={signIn!.signIns}
+                  session={name}
+                  card={card}
+                  name={loginName(dash!, card.account)}
+                  codex={codex}
+                  onOpen={(account) => {
+                    Keyboard.dismiss()
+                    signIn!.open(account)
+                  }}
+                />
+              )}
             />
           )}
         </View>
