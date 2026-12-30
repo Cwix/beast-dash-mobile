@@ -53,6 +53,10 @@ const showcase = (
         <DemoMark short onLeave={nothing} />
         <DemoMark onLeave={nothing} />
       </View>
+      <Group>
+        <GroupRow label="Auto-send after dictation" icon="mic" on={false} onPress={nothing} />
+        <GroupRow label="Auto-send after dictation" icon="mic" on onPress={nothing} />
+      </Group>
     </View>
     <BottomFade />
     <View layout={{ paddingHorizontal: space.md, paddingBottom: space.xl }}>
@@ -93,10 +97,11 @@ describe('the kit', () => {
         <Group>
           <GroupRow label="Settings" onPress={nothing} />
           <GroupRow label="Opus" selected onPress={nothing} />
+          <GroupRow label="Auto-send after dictation" on onPress={nothing} />
         </Group>
       </View>,
     )
-    expect(rows.height).toBe(114)
+    expect(rows.height).toBe(170)
     expect((await sizeOf(<Field placeholder="Name" onTextChanged={nothing} />)).height).toBe(48)
     expect((await sizeOf(<SectionLabel title="Waiting" />)).height).toBeGreaterThan(28)
     expect((await sizeOf(<Banner words="Offline" onRetry={nothing} onBrowser={nothing} />)).height).toBeGreaterThan(90)

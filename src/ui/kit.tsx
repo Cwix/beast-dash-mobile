@@ -491,11 +491,32 @@ export function useRowFill() {
   return { fill: down ? color.fill : undefined, holds: android ? [] : [hold] }
 }
 
-export function GroupRow({ label, icon, leading, value, chevron, selected, disabled, danger, mono, onPress }: {
+const TRAVEL = 20
+
+function Switch({ on }: { on: boolean }) {
+  const thumb = useRef<ViewRef>(null)
+  const shown = useRef(false)
+  useLayoutEffect(() => {
+    const view = thumb.current
+    if (!view) return
+    const move = () => view.setTranslation(on ? TRAVEL : 0, 0, 0)
+    if (shown.current && !BDChrome.reduceMotion()) view.animateSpring(motion.spring, motion.damping, move).startAnimation()
+    else move()
+    shown.current = true
+  }, [on])
+  return (
+    <View style={{ background: on ? color.accent : color.off, cornerRadius: radius.pill }} layout={{ width: 48, height: 28, padding: 3 }}>
+      <View ref={thumb} style={{ background: color.primary, cornerRadius: radius.pill }} layout={{ width: 22, height: 22 }} />
+    </View>
+  )
+}
+
+export function GroupRow({ label, icon, leading, value, on, chevron, selected, disabled, danger, mono, onPress }: {
   label: string
   icon?: IconName
   leading?: ReactNode
   value?: string
+  on?: boolean
   chevron?: boolean
   selected?: boolean
   disabled?: boolean
@@ -508,9 +529,10 @@ export function GroupRow({ label, icon, leading, value, chevron, selected, disab
   const { fill, holds } = useRowFill()
   tap.onTap = () => onPress?.()
   const ink = disabled ? color.off : danger ? color.red : color.text
+  const spoken = on === undefined ? value : on ? 'on' : 'off'
   const gestures = !onPress || disabled ? [] : [tap, ...holds]
   return (
-    <Accessible label={value ? `${label}, ${value}` : label} role={onPress ? 'button' : 'text'} disabled={disabled} selected={selected} ripple={onPress ? color.ripple : undefined}>
+    <Accessible label={spoken ? `${label}, ${spoken}` : label} role={onPress ? 'button' : 'text'} disabled={disabled} selected={selected} ripple={onPress ? color.ripple : undefined}>
       <View
         gestureRecognizers={gestures}
         style={{ background: selected ? color.accentSoft : fill }}
@@ -526,6 +548,7 @@ export function GroupRow({ label, icon, leading, value, chevron, selected, disab
             )}
           </View>
           {value ? <Text {...type.sub} color={color.dim} numberOfLines={1} iosRenderer="core-text">{value}</Text> : null}
+          {on !== undefined && <Switch on={on} />}
           {chevron && <Icon name="chevron-right" size={16} color={color.dim} />}
           {selected && <Icon name="check" size={18} color={color.accent} />}
           {!lastInGroup && <View style={{ background: color.line }} layout={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 1 }} />}

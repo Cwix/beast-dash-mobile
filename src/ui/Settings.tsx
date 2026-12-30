@@ -83,10 +83,10 @@ export function Settings({ server, connection, kv, appVersion, push, disconnect,
               {onLeaveDemo ? (
                 <GroupRow label="Leave demo" icon="x" onPress={onLeaveDemo} />
               ) : (
-                <GroupRow label={on ? 'Turn notifications off' : 'Turn notifications on'} icon={on ? 'bell-off' : 'bell'} onPress={run(() => (on ? push.disable() : push.enable()))} />
+                <GroupRow label="Notifications" icon={on ? 'bell' : 'bell-off'} on={on} onPress={run(() => (on ? push.disable() : push.enable()))} />
               )}
               {notifications.state === 'denied' && <GroupRow label="Open phone settings" icon="ext" onPress={openPhoneSettings} />}
-              {!onLeaveDemo && <GroupRow label={sends ? 'Turn auto-send after dictation off' : 'Turn auto-send after dictation on'} icon="mic" onPress={toggleSends} />}
+              {!onLeaveDemo && <GroupRow label="Auto-send after dictation" icon="mic" on={sends} onPress={toggleSends} />}
               {!onLeaveDemo && <GroupRow label="Open the web dashboard" icon="ext" onPress={() => openLink(dashboardUrl(server))} />}
               <GroupRow label="What's new" icon="read" chevron onPress={() => navigation.navigate('WhatsNew')} />
               <GroupRow label="Privacy policy" icon="lock" onPress={() => openLink(PRIVACY_URL)} />
