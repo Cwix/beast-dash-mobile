@@ -99,7 +99,7 @@ function Table({ id, block, actions, part, whole }: { id: string; block: TableBl
   const cell = hit === null || part === undefined ? 0 : hit.part - part
   const beyond = cell >= (TABLE_ROWS + 1) * widths.length
   const cut = !whole && !all && !beyond && block.rows.length > TABLE_ROWS
-  const text = () => rows.map(r => r.map(c => c.map(x => x.text).join('')).join('\t')).join('\n')
+  const text = () => rows.map(r => r.map(c => c.map(x => x.raw ?? x.text).join('')).join('\t')).join('\n')
   return (
     <Panel corner={radius.field}>
       <Head lang="" title="Copy table" onTap={() => copy(actions, text())} />
