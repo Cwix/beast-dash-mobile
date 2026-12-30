@@ -9,19 +9,22 @@ import { dashboardUrl, loginName } from '../core/newchat'
 import { BUILD } from '../core/news'
 import type { PushController } from '../core/push'
 import { accountCards } from '../core/signin'
+import type { Updates } from '../core/updates'
 import type { Routes } from './App'
 import { Group, GroupRow, IconButton, LinkState, PillButton, TITLE_INSET, TopItems } from './kit'
 import { openLink, openPhoneSettings } from './rows/actions'
 import { color, radius, space, type } from './theme'
+import { updateWords } from './Updates'
 
 const PRIVACY_URL = 'https://beastcode.farmablaz.com/privacy/'
 
-export function Settings({ server, connection, kv, appVersion, push, disconnect, onLeaveDemo }: {
+export function Settings({ server, connection, kv, appVersion, push, updates, disconnect, onLeaveDemo }: {
   server: Server
   connection: Connection
   kv: Ports['kv']
   appVersion: string
   push: Pick<PushController, 'enable' | 'disable' | 'status' | 'subscribe'>
+  updates: Updates
   disconnect: () => Promise<void>
   onLeaveDemo?: () => void
 }) {
@@ -31,6 +34,7 @@ export function Settings({ server, connection, kv, appVersion, push, disconnect,
   const link = useSyncExternalStore(connection.subscribe, connection.link)
   const savedAt = useSyncExternalStore(connection.subscribe, connection.savedAt)
   const notifications = useSyncExternalStore(push.subscribe, push.status)
+  const update = useSyncExternalStore(updates.subscribe, updates.status)
   const on = notifications.state === 'on'
   const [sends, setSends] = useState(() => autoSends(kv))
   const [asking, setAsking] = useState(false)
@@ -88,6 +92,7 @@ export function Settings({ server, connection, kv, appVersion, push, disconnect,
               {notifications.state === 'denied' && <GroupRow label="Open phone settings" icon="ext" onPress={openPhoneSettings} />}
               {!onLeaveDemo && <GroupRow label={sends ? 'Turn auto-send after dictation off' : 'Turn auto-send after dictation on'} icon="mic" onPress={toggleSends} />}
               {!onLeaveDemo && <GroupRow label="Open the web dashboard" icon="ext" onPress={() => openLink(dashboardUrl(server))} />}
+              {!onLeaveDemo && <GroupRow label="Updates" icon="download" value={updateWords(update).short} chevron onPress={() => navigation.navigate('Updates')} />}
               <GroupRow label="What's new" icon="read" chevron onPress={() => navigation.navigate('WhatsNew')} />
               <GroupRow label="Privacy policy" icon="lock" onPress={() => openLink(PRIVACY_URL)} />
             </Group>

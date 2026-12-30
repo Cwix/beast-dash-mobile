@@ -23,7 +23,7 @@ import { isCodex } from '../core/model'
 import { createNewChat, disconnect, trackedKv } from '../core/newchat'
 import { createOutbox, createWrite, type Write } from '../core/outbox'
 import { fileSource, fullPath, isPicture, isVideo, pictureLoader, pictureUrl } from '../core/pictures'
-import { createNews, type News } from '../core/news'
+import { BUILD, createNews, type News } from '../core/news'
 import { createPlans, makePlanMessage, planOf } from '../core/plans'
 import type { PushController, PushStatus } from '../core/push'
 import { sendReport, type Report } from '../core/report'
@@ -36,7 +36,8 @@ import { createSignIns } from '../core/signin'
 import { createImages, NO_IMAGES, siteIconLoader, type Images } from '../core/siteIcons'
 import { iconRenderer } from '../platform/icons'
 import { useLinks as usePhoneLinks } from '../platform/link'
-import { checkUpdate, confirmStarted } from '../platform/ota'
+import { createUpdates, NO_UPDATES, type Updates } from '../core/updates'
+import { confirmStarted, installed, restart } from '../platform/ota'
 import { copyText, ports } from '../platform/ports'
 import { push, usePush, type PushScreen } from '../platform/push'
 import { viewer, type Viewer } from '../platform/viewer'
@@ -63,6 +64,7 @@ import { Settings } from './Settings'
 import { SideChat } from './SideChat'
 import { SignIn } from './SignIn'
 import { color, radius, space } from './theme'
+import { Updates as UpdatesScreen } from './Updates'
 import { WhatsNew } from './WhatsNew'
 
 const APP_VERSION = '0.3.0'
@@ -77,6 +79,7 @@ export type Routes = {
   NewChat: { project: string | null; account?: string | null } | undefined
   Settings: undefined
   WhatsNew: undefined
+  Updates: undefined
   Downloads: { path: string }
   Pair: undefined
   File: FileTarget
@@ -96,11 +99,11 @@ export type Device = {
   report: (report: Report) => Promise<void>
   push: PushController
   usePush: (screen: PushScreen) => void
-  updates?: { started: () => void; check: (server: Server) => void }
+  updates?: Updates
 }
 
 const media = new BDMedia()
-const phone: Device = { ports, media, icons: iconRenderer(), viewer, scan: () => media.scanCode(), copy: copyText, report: (report) => sendReport(ports, APP_VERSION, report), push, usePush, updates: { started: confirmStarted, check: (server) => void checkUpdate(server).catch(() => {}) } }
+const phone: Device = { ports, media, icons: iconRenderer(), viewer, scan: () => media.scanCode(), copy: copyText, report: (report) => sendReport(ports, APP_VERSION, report), push, usePush, updates: createUpdates({ build: BUILD, installed, started: confirmStarted, restart }) }
 
 const pushOff: PushStatus = { state: 'off', message: '' }
 const demoPush: PushController = {
@@ -570,7 +573,7 @@ function Files({ store, viewer, linked, open, menu, children }: { store: Store; 
   return <FilesContext.Provider value={files}>{children}</FilesContext.Provider>
 }
 
-function ChatsRoute({ store, server, onLeaveDemo, news }: Screen & { news: News }) {
+function ChatsRoute({ store, server, onLeaveDemo, news, updates }: Screen & { news: News; updates: Updates }) {
   const navigation = useNavigation<StackNavigationProp<Routes>>()
   return (
     <Home
@@ -578,12 +581,14 @@ function ChatsRoute({ store, server, onLeaveDemo, news }: Screen & { news: News 
       plans={store.plans}
       kv={store.ports.kv}
       news={news}
+      updates={updates}
       server={server}
       onOpen={(name) => navigation.navigate('Chat', { name })}
       onNewChat={() => navigation.navigate('NewChat')}
       onDownloads={() => navigation.navigate('Downloads', { path: '' })}
       onSettings={() => navigation.navigate('Settings')}
       onNews={() => navigation.navigate('WhatsNew')}
+      onUpdates={() => navigation.navigate('Updates')}
       onPlan={(id) => navigation.navigate('Plan', { id })}
       onSignIn={(account) => navigation.navigate('SignIn', { account })}
       onBackTo={(back) => navigation.setOptions({ onAndroidBackPress: back })}
@@ -706,6 +711,10 @@ function Root({ device, links, navigation, onDisconnected, onDemo, onLeaveDemo }
   const settled = useRef(false)
   const container = navigation ?? own
   const paired = !!server && !unpaired
+  const updates = device.updates ?? NO_UPDATES
+  const checkUpdate = () => {
+    if (server) void updates.check(server, createApi(store.ports, server))
+  }
 
   if (link === 'unpaired' && !unpaired) setUnpaired(true)
   if (link === 'live' && unpaired) setUnpaired(false)
@@ -776,10 +785,10 @@ function Root({ device, links, navigation, onDisconnected, onDemo, onLeaveDemo }
 
   const started = server !== undefined
   useEffect(() => {
-    if (started) device.updates?.started()
+    if (started) updates.started()
   }, [started])
   useEffect(() => {
-    if (server && link === 'live') device.updates?.check(server)
+    if (link === 'live' || link === 'app-too-old') checkUpdate()
   }, [server, link])
 
   const replaced = () => {
@@ -878,7 +887,7 @@ function Root({ device, links, navigation, onDisconnected, onDemo, onLeaveDemo }
           >
             <Stack.Navigator screenOptions={{ headerShown: false }}>
               <Stack.Screen name="Chats">
-                {() => <ChatsRoute {...screen} news={news} />}
+                {() => <ChatsRoute {...screen} news={news} updates={updates} />}
               </Stack.Screen>
               <Stack.Screen name="Plan">
                 {({ route }) => <PlanRoute key={route.params.id} {...screen} id={route.params.id} />}
@@ -901,12 +910,19 @@ function Root({ device, links, navigation, onDisconnected, onDemo, onLeaveDemo }
               <Stack.Screen name="Settings">
                 {() => (
                   <KeyboardInset keyboard={false}>
-                    <Settings server={server} connection={store.connection} kv={store.ports.kv} appVersion={APP_VERSION} push={device.push} disconnect={forget} onLeaveDemo={leaveDemo} />
+                    <Settings server={server} connection={store.connection} kv={store.ports.kv} appVersion={APP_VERSION} push={device.push} updates={updates} disconnect={forget} onLeaveDemo={leaveDemo} />
                   </KeyboardInset>
                 )}
               </Stack.Screen>
               <Stack.Screen name="Downloads">
                 {({ route }) => <DownloadsRoute {...screen} path={route.params.path} />}
+              </Stack.Screen>
+              <Stack.Screen name="Updates">
+                {() => (
+                  <KeyboardInset keyboard={false}>
+                    <UpdatesScreen updates={updates} appVersion={APP_VERSION} onCheck={checkUpdate} />
+                  </KeyboardInset>
+                )}
               </Stack.Screen>
               <Stack.Screen name="WhatsNew">
                 {() => (

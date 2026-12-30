@@ -4,6 +4,7 @@ import { useNavigation } from 'nitro-ui-navigation'
 import { Text, useSafeAreaInsets, useWindowScene, View } from 'nitro-ui-renderer'
 import type { Connection, KeyValue, Server } from '../core/contract'
 import type { News } from '../core/news'
+import type { Updates } from '../core/updates'
 import type { Plans as PlanStore } from '../core/plans'
 import { Chats } from './Chats'
 import { BottomFade, DemoMark, Float, Icon, IconButton, LiveCapsule, NextCapsule, TopItems } from './kit'
@@ -57,17 +58,19 @@ function TabItem({ label, icon, selected, count, onPress }: { label: string; ico
   )
 }
 
-export function Home({ connection, plans, kv, news, server, onOpen, onNewChat, onDownloads, onSettings, onNews, onPlan, onSignIn, onBackTo, onLeaveDemo }: {
+export function Home({ connection, plans, kv, news, updates, server, onOpen, onNewChat, onDownloads, onSettings, onNews, onUpdates, onPlan, onSignIn, onBackTo, onLeaveDemo }: {
   connection: Connection
   plans: PlanStore
   kv: KeyValue
   news: News
+  updates: Updates
   server: Server
   onOpen: (name: string) => void
   onNewChat: () => void
   onDownloads: () => void
   onSettings: () => void
   onNews: () => void
+  onUpdates: () => void
   onPlan: (id: string) => void
   onSignIn: (account: string) => void
   onBackTo: (back: (() => void) | undefined) => void
@@ -83,6 +86,7 @@ export function Home({ connection, plans, kv, news, server, onOpen, onNewChat, o
   const link = useSyncExternalStore(connection.subscribe, connection.link)
   const savedAt = useSyncExternalStore(connection.subscribe, connection.savedAt)
   const updated = useSyncExternalStore(news.subscribe, news.unread) && !onLeaveDemo
+  const update = useSyncExternalStore(updates.subscribe, updates.status).kind
   const [tab, setTab] = useState<HomeTab>(() => tabs.find((one) => one.key === kv.get(TAB_KEY))?.key ?? 'overview')
   const [seen, setSeen] = useState<ReadonlySet<HomeTab>>(() => new Set([tab]))
 
@@ -136,6 +140,14 @@ export function Home({ connection, plans, kv, news, server, onOpen, onNewChat, o
       </TopItems>
       <BottomFade />
       <View layout={{ position: 'absolute', left: safe.left + space.md, bottom: safe.bottom + space.md, alignItems: 'flex-start', gap: space.sm }}>
+        {(update === 'ready' || update === 'store') && (
+          <Accessible label={update === 'ready' ? 'An update is ready' : 'A new version is in the store'} role="button" ripple={color.ripple} style={{ cornerRadius: radius.pill }}>
+            <Float shape="capsule" onPress={onUpdates} layout={{ gap: 6, paddingLeft: 14, paddingRight: space.sm }}>
+              <Text {...type.callout} fontWeight={weight('semibold')} color={color.text} numberOfLines={1} iosRenderer="core-text">{update === 'ready' ? 'Update ready' : 'Update the app'}</Text>
+              <Icon name="chevron-right" size={14} color={color.text} />
+            </Float>
+          </Accessible>
+        )}
         {updated && (
           <View layout={{ flexDirection: 'row', gap: space.sm }}>
             <Accessible label="Beast was updated, see what's new" role="button" ripple={color.ripple} style={{ cornerRadius: radius.pill }}>

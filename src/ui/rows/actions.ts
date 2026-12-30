@@ -21,6 +21,10 @@ export const openLink = (url: string): void => {
   if (isWebLink(url)) Linking.openURL(url).catch(() => {})
 }
 
+export const openStore = (url: string): void => {
+  Linking.openURL(url).catch(() => {})
+}
+
 export const openPhoneSettings = (): void => {
   Linking.openSettings().catch(() => {})
 }

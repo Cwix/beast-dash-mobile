@@ -171,6 +171,7 @@ async function walk(ports: Pick<Ports, 'http' | 'after'>, server: Pick<Server, '
   await write('push-ios-unsubscribe', { token: 'ab'.repeat(32) });
   await api.codexModels('codex');
   await api.pull('acme/shop', 1);
+  await api.appVersions();
   await api.sendFailed(idle, true);
   const started = await api.signInStart('personal');
   for (let i = 0; i < 40 && found === 200 && !(await stateOf()).claude.auth?.personal?.login?.url; i++) await new Promise(next => setTimeout(next, 50));
@@ -344,6 +345,7 @@ describe('the routes', () => {
       iconUrl: () => ports.http({ method: 'GET', url: api.iconUrl('/api/icon/a?v=1') }),
       siteIconUrl: () => ports.http({ method: 'GET', url: api.siteIconUrl('a.com') }),
       pull: () => api.pull('a/b', 1),
+      appVersions: () => api.appVersions(),
       headers: () => api.headers(),
     };
     for (const call of Object.values(every)) await call();

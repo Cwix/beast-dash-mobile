@@ -624,6 +624,7 @@ function get(url) {
   if (route === 'push' && name === 'key') return [200, { key: pushKey, subs: pushSubs.size }];
   if (route === 'paste-image') return [405, { error: 'POST only' }];
   if (route === 'locate-file') return locate(q.get('p') || '');
+  if (route === 'app-update') return [200, { build: 1, stores: { ios: { build: 1, fingerprint: 'ios' }, android: { build: 1, fingerprint: 'android' } } }];
   if (route === 'pull') return pullOf(q.get('repo'), Number(q.get('number')));
   if (route === 'read') return content(q.get('path') || '');
   if (route === 'tree') return tree(q.get('path') || '');

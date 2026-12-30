@@ -8,6 +8,14 @@ export interface Release {
 
 export const RELEASES: [Release, ...Release[]] = [
   {
+    build: 26123006,
+    date: '30 December 2026',
+    items: [
+      { title: 'See your updates', text: 'Settings has a new screen, Updates. It shows your version and the newest one, downloads an update from your dashboard and restarts the app when you want.' },
+      { title: 'When the store is needed', text: 'Some versions change the app itself. Then the app says so and opens TestFlight or Google Play for you.' },
+    ],
+  },
+  {
     build: 26123005,
     date: '30 December 2026',
     items: [

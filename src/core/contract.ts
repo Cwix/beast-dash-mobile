@@ -389,6 +389,16 @@ export type RowKind = keyof RowData;
 export type RowOf<K extends RowKind> = { key: string; kind: K; hash: string; data: RowData[K]; under?: string };
 export type Row = { [K in RowKind]: RowOf<K> }[RowKind];
 
+export interface StoreBuild {
+  build: number;
+  fingerprint: string;
+}
+
+export interface AppVersions {
+  build: number;
+  stores: { ios: StoreBuild; android: StoreBuild };
+}
+
 export interface VersionInfo {
   v: string;
   deviceCache?: boolean | string | number | null;

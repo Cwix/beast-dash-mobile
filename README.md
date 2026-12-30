@@ -74,6 +74,10 @@ has. An update that does not start is rolled back.
 3. `scripts/update.sh publish` puts the file on GitHub as release `js-<versionCode>`. With `GH` it uses another `gh`.
 4. Copy `build/update/app-update.json` to the root of beast-dashboard, commit it, and release the dashboard.
 
+`app-update.json` also names the newest store build of each platform. A phone with an older one is sent to TestFlight or
+Google Play by the screen Settings → Updates. After a store build testers can install, run
+`bun tools/ota.ts stores <beast-dashboard>/app-update.json` and release the dashboard.
+
 `scripts/android.sh bundle` and `scripts/ios.sh upload` keep the base files of each store build in
 `~/.local/share/beast-dash-mobile/ota`. Back that folder up: without them no update can be made for that build. The signing
 key is `~/.config/beast-dash-mobile/ota-signing.pem`; without it apps can only be updated through a store.

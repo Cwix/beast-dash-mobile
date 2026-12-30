@@ -1,4 +1,5 @@
 import type {
+  AppVersions,
   CodexModel,
   FileContent,
   FileLocation,
@@ -30,6 +31,7 @@ export type Reply<T> =
 
 export interface Api {
   version(): Promise<Reply<VersionInfo>>;
+  appVersions(): Promise<Reply<AppVersions>>;
   pair(code: string, label: string): Promise<Reply<PairReply>>;
   pairRemove(id: string): Promise<Reply<WriteReply>>;
   events(signal: AbortSignal): Promise<HttpResponse>;
@@ -122,6 +124,7 @@ export function createApi(ports: Pick<Ports, 'http' | 'after'>, server: Pick<Ser
     signInCancel: account => post('auth/cancel', { account }),
     sendFailed: (session, dismiss) => post('auth/retry', { session, dismiss }, NEW_CHAT_MS),
     plans: () => get('plans'),
+    appVersions: () => get('app-update'),
     plan: id => get(`plan/${id.split('/').map(encodeURIComponent).join('/')}`),
     planAnswer: (id, q, text) => post('plan-answer', { id, q, text }),
     watching: (id, session, active) => post('watching', { id, session, active }),
