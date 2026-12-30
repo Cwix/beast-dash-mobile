@@ -14,7 +14,7 @@ import { ctxLevel, ctxMark, ctxPct, fmtTok } from '../core/context'
 import { iconOf, NO_ICONS, type Icons } from '../core/icons'
 import { isBlocked, linkWords } from './chatChrome'
 import { icons, type IconName } from './icons'
-import { Ring } from './Meter'
+import { ContextLine } from './Meter'
 import { Press } from './rows/parts'
 import { color, MONO_ADVANCE, motion, orgColor, radius, space, stateColor, techGlyph, textScale, TOUCH, type, weight } from './rows/tokens'
 
@@ -64,11 +64,11 @@ export function Icon({ name, size, color: tint }: { name: IconName; size: number
   return <Image image={icons[android && name === 'back' ? 'arrow-left' : name]} resizeMode="contain" style={{ tintColor: tint }} layout={{ width: size, height: size }} />
 }
 
-export function RoundButton({ icon, label, onPress, onHold, tint = color.text, fill, ring, selected, disabled }: { icon: IconName; label: string; onPress: () => void; onHold?: () => void; tint?: string; fill?: string; ring?: string; selected?: boolean; disabled?: boolean }) {
+export function RoundButton({ icon, label, onPress, onHold, tint = color.text, fill, selected, disabled }: { icon: IconName; label: string; onPress: () => void; onHold?: () => void; tint?: string; fill?: string; selected?: boolean; disabled?: boolean }) {
   return (
     <Accessible label={label} role="button" selected={selected} disabled={disabled} ripple={color.ripple} style={{ cornerRadius: TOUCH / 2 }}>
       <Press onTap={onPress} onHold={onHold} layout={{ width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center' }}>
-        <View style={{ background: fill, borderColor: ring, cornerRadius: radius.pill }} layout={{ width: 36, height: 36, borderWidth: ring ? 1 : 0, alignItems: 'center', justifyContent: 'center' }}>
+        <View style={{ background: fill, cornerRadius: radius.pill }} layout={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name={icon} size={18} color={tint} />
         </View>
       </Press>
@@ -127,7 +127,7 @@ export function Float({ shape, children, layout, onPress }: { shape: Shape; chil
   return (
     <View gestureRecognizers={gestures} style={{ cornerRadius, boxShadow: shadow(glass ? 0.35 : 0.45) }}>
       {!glass ? (
-        <View style={{ background: color.surface2, borderColor: color.line, cornerRadius }} layout={{ ...content, borderWidth: 1 }}>{children}</View>
+        <View style={{ background: color.surface2, borderColor: color.edge, cornerRadius }} layout={{ ...content, borderWidth: 1 }}>{children}</View>
       ) : composer ? (
         <View layout={content}>
           <View style={{ background: faded(0.45, color.surface), cornerRadius }} layout={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }} />
@@ -258,9 +258,9 @@ const NAME_LENGTH = 18
 const SHORTEST_NAME = 4
 const LIVE_EMS = 4.2
 
-const METER_FIXED = 35
+const METER_FIXED = 45
 const SANS_ADVANCE = 0.5
-const LEVELS = { ok: { ring: color.green, text: color.muted }, warn: { ring: color.amber, text: color.amber }, hot: { ring: color.red, text: color.red } }
+const LEVELS = { ok: color.muted, warn: color.amber, hot: color.red }
 
 export function TitleCapsule({ title, project, runs = null, ctx, link, savedAt, removed = false, onPress }: { title: string; project: Project | null | undefined; runs?: string | null; ctx?: Ctx | null; link: Link; savedAt: number | null; removed?: boolean; onPress?: () => void }) {
   const { words, spoken, blocked, dot } = removed ? { words: 'Removed', spoken: 'Removed', blocked: false, dot: color.dim } : linkLook(link, savedAt)
@@ -278,8 +278,8 @@ export function TitleCapsule({ title, project, runs = null, ctx, link, savedAt, 
   const count = used ? fmtTok(used.used) : ''
   const line = live && runs ? runs.replace(/medium$/, 'med') : words
   const counted = !size || METER_FIXED + (line.length + count.length) * em * SANS_ADVANCE <= size.width
-  const ring = used && <Ring pct={pct ?? 0} mark={ctxMark(used)} tint={level.ring} />
-  const merged = live && !counted ? ring : null
+  const meter = used && <ContextLine pct={pct ?? 0} mark={ctxMark(used)} tint={level} width={counted ? 24 : 14} />
+  const merged = live && !counted ? meter : null
   const label = [onPress ? 'Menu' : null, title, project?.name, runs, context, spoken].filter(Boolean).join(', ')
   return (
     <Accessible label={label} role={onPress ? 'button' : 'text'} ripple={onPress ? color.ripple : undefined} style={{ cornerRadius: cornerOf('capsule') }} layout={{ flex: 1 }}>
@@ -298,8 +298,8 @@ export function TitleCapsule({ title, project, runs = null, ctx, link, savedAt, 
             <Text {...type.capsuleSub} color={blocked ? color.red : color.muted} numberOfLines={1} iosRenderer="core-text" layout={{ flexShrink: 1 }}>{line}</Text>
             {used && counted && (
               <>
-                {ring}
-                <Text {...type.capsuleSub} color={level.text} numberOfLines={1} iosRenderer="core-text">{count}</Text>
+                {meter}
+                <Text {...type.capsuleSub} color={level} numberOfLines={1} iosRenderer="core-text">{count}</Text>
               </>
             )}
           </View>

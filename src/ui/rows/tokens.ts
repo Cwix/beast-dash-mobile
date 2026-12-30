@@ -38,7 +38,6 @@ export const color = {
   onOrange: '#1d1006',
   red: '#fa5f5a',
   redSoft: 'rgba(250,95,90,0.16)',
-  redRing: 'rgba(250,95,90,0.55)',
   redEdge: 'rgba(250,95,90,0.5)',
   cyan: '#56b6f2',
   indigo: '#8f9dff',

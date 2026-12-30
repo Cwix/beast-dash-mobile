@@ -1,7 +1,11 @@
-import { Accessible, BDChrome, Dots, Ring, Shimmer, Spinner, Wave, type AccessibleProps } from 'app-bdchrome'
+import { Accessible, BDChrome, Dots, Shimmer, Spinner, Wave, type AccessibleProps } from 'app-bdchrome'
 import { describe, expect, it, render, waitFor } from 'nitro-ui-harness'
 import { LiquidGlassView } from 'nitro-ui-glass'
 import { TapGestureRecognizer, TextInput, View, type TextInputRef, type ViewSpec } from 'nitro-ui-renderer'
+import { TitleCapsule } from '../../src/ui/kit'
+import { ContextLine } from '../../src/ui/Meter'
+import { color } from '../../src/ui/theme'
+import { createScreen, Tree } from './screen'
 
 const size = (view: ViewSpec | null) => {
   const frame = view!.getFrame()
@@ -131,22 +135,52 @@ describe('Shimmer', () => {
   })
 })
 
-describe('Ring', () => {
-  let ring: ViewSpec | null = null
+describe('ContextLine', () => {
+  let line: ViewSpec | null = null
 
-  const context = (pct: number, mark: number | undefined, color = '#55dba0') => (
+  const context = (pct: number, mark: number | null, width = 24, tint: string = color.muted) => (
     <View layout={{ flex: 1, alignItems: 'flex-start' }}>
-      <Ring color={color} trackColor="#ffffff1c" markColor="#ffffff" pct={pct} mark={mark} layout={{ width: 14, height: 14 }} ref={(view) => { ring = view }} />
+      <View ref={(view) => { line = view }}>
+        <ContextLine pct={pct} mark={mark} width={width} tint={tint} />
+      </View>
     </View>
   )
 
   it('takes every fill, loses its mark and goes away', async () => {
     const { rerender, unmount } = await render(context(0, 80))
-    expect(size(ring)).toEqual({ width: 14, height: 14 })
-    await rerender(context(44, undefined, '#ff0000'))
-    await rerender(context(100, 100))
-    expect(size(ring)).toEqual({ width: 14, height: 14 })
+    expect(size(line)).toEqual({ width: 24, height: 7 })
+    await rerender(context(65, null, 24, color.amber))
+    await rerender(context(100, 100, 14, color.red))
+    expect(size(line)).toEqual({ width: 14, height: 7 })
     await unmount()
+  })
+
+  const capsule = (screen: ReturnType<typeof createScreen>, used: number | null, width = 360) => (
+    <Tree ref={screen.ref}>
+      <View layout={{ width, flexDirection: 'row' }}>
+        <TitleCapsule title="Checkout" project={null} runs="Opus 5.6 · high" ctx={used === null ? null : { used, window: 200_000, compactAt: 167_000 }} link="live" savedAt={null} />
+      </View>
+    </Tree>
+  )
+
+  it('is grey, amber or red in the title, and is not there without a number', async () => {
+    const screen = createScreen()
+    const view = await render(capsule(screen, 40_000))
+    const drawn = () => screen.props(ContextLine).map(({ pct, mark, tint, width }) => ({ pct, mark, tint, width }))
+    await waitFor(() => expect(drawn()).toEqual([{ pct: 20, mark: 84, tint: color.muted, width: 24 }]))
+    await view.rerender(capsule(screen, 130_000))
+    expect(drawn()).toEqual([{ pct: 65, mark: 84, tint: color.amber, width: 24 }])
+    await view.rerender(capsule(screen, 194_000))
+    expect(drawn()).toEqual([{ pct: 97, mark: 84, tint: color.red, width: 24 }])
+    await view.rerender(capsule(screen, null))
+    expect(drawn()).toEqual([])
+  })
+
+  it('takes the place of the link dot when room is short', async () => {
+    const screen = createScreen()
+    await render(capsule(screen, 170_000, 180))
+    await waitFor(() => expect(screen.props(ContextLine).map(({ width }) => width)).toEqual([14]))
+    expect(screen.text()).not.toContain('170k')
   })
 })
 

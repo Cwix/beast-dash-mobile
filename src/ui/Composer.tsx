@@ -221,7 +221,16 @@ export function Composer({ session, chat, outbox, attachments, dictation, media,
               layout={{ flex: 1, height: undefined, minHeight: TOUCH, maxHeight: INPUT_MAX_HEIGHT, paddingHorizontal: demo ? space.md : 6, paddingVertical: (TOUCH - FIELD_LINE) / 2 }}
             />
             {!demo && <MicButton dictation={dictation} />}
-            {working && <Appear><RoundButton icon="stop" label="Stop" tint={color.red} fill={color.redSoft} ring={color.redRing} onPress={stop} /></Appear>}
+            {working && (
+              <Appear>
+                <View>
+                  <RoundButton icon="stop" label="Stop" tint={color.red} fill={color.panel} onPress={stop} />
+                  <View isUserInteractionEnabled={false} layout={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center' }}>
+                    <Spinner color={color.red} size={36} lineWidth={1.5} animating={!BDChrome.reduceMotion()} />
+                  </View>
+                </View>
+              </Appear>
+            )}
             {waiting ? (
               <Accessible label="Cancel" role="button" ripple={color.ripple} style={{ cornerRadius: TOUCH / 2 }}>
                 <Press onTap={attachments.cancelSend} layout={{ height: TOUCH, paddingHorizontal: space.md, alignItems: 'center', justifyContent: 'center' }}>
