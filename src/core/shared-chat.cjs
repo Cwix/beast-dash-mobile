@@ -167,6 +167,26 @@ const SHARED_CHAT = (() => {
   }
   const showLine = (title, id, heights) => `![${title.replace(/[[\]\\`\s]+/g, ' ').trim()}](show:${id}${heights.length ? `?h=${heights.map(fitShow).join(',')}` : ''})`;
 
+  const DEVICE_PAGE = 'https://auth.openai.com/codex/device';
+  const SIGN_IN_PAGE = /^https:\/\/(?:[a-z\d-]+\.)*(?:claude\.com|claude\.ai|anthropic\.com)\/(?:[\w.~-]+\/)*oauth\/authorize\?[^\s\\]*$/i;
+  const loginLive = login => !!login && ['starting', 'waiting', 'checking'].includes(login.state);
+  const signInUrl = (url, codex) => typeof url === 'string' && (codex ? url === DEVICE_PAGE : SIGN_IN_PAGE.test(url)) ? url : '';
+  function codeProblem(code, url) {
+    if (/^https?:/i.test(code)) return 'That is a link, not the code. Copy the code the page shows.';
+    if (/\s/.test(code)) return 'That is not the code. Copy only the code the page shows.';
+    const given = code.split('#')[1], asked = /[?&]state=([^&#]+)/.exec(url || '');
+    if (asked && !given) return 'That is not the whole code. Copy all of it, including the # in the middle.';
+    return asked && given !== asked[1] ? 'This code is from an earlier page. Open the sign-in page again.' : '';
+  }
+  function signInCard(auth, name, chat) {
+    if (!chat || chat.mode !== 'chat' || chat.apiProvider) return null;
+    const account = chat.account || 'personal', a = auth && auth[account];
+    if (!a) return null;
+    const waiting = a.retry || [];
+    if (a.needsLogin) return { kind: loginLive(a.login) ? 'open' : 'expired', account, waiting };
+    return waiting.includes(name) ? { kind: 'retry', account, waiting } : null;
+  }
+
   const LABEL_MAX = 60;
   function middle(text, max) {
     const chars = [...text];
@@ -315,6 +335,6 @@ const SHARED_CHAT = (() => {
     return { columns, gap: PICTURE_GAP, width, height: Math.round(width * 3 / 4), wideFirst: columns === 2 && shown % 2 === 1, shown, more: count - shown };
   }
 
-  return { toolLook, modelName, applyOps, visibleText, commandOf, showsWhole, changeText, networkText, wantOf, eventText, SHOW_WIDTHS, fitShow, showOf, showHeight, showLine, trimLink, iconHost, linkOf, fileOf, fileAddress, isVideo, pictureText, pictureTile, pictureGrid };
+  return { toolLook, modelName, applyOps, visibleText, commandOf, showsWhole, changeText, networkText, wantOf, eventText, SHOW_WIDTHS, fitShow, showOf, showHeight, showLine, trimLink, iconHost, linkOf, fileOf, fileAddress, isVideo, pictureText, pictureTile, pictureGrid, loginLive, signInUrl, codeProblem, signInCard };
 })();
 if (typeof module !== 'undefined') module.exports = SHARED_CHAT;

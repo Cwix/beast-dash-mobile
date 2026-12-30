@@ -13,6 +13,7 @@ import type {
   Ports,
   Server,
   SideReply,
+  SignInStarted,
   ToolDetail,
   TranscriptPage,
   Tree,
@@ -38,6 +39,10 @@ export interface Api {
   chatNew(request: NewChatRequest): Promise<Reply<NewChatReply>>;
   sideOpen(session: string): Promise<Reply<SideReply>>;
   codexModels(account: string): Promise<Reply<{ models: CodexModel[] }>>;
+  signInStart(account: string): Promise<Reply<SignInStarted>>;
+  signInCode(account: string, id: string, code: string): Promise<Reply<WriteReply>>;
+  signInCancel(account: string): Promise<Reply<WriteReply>>;
+  sendFailed(session: string, dismiss?: boolean): Promise<Reply<WriteReply>>;
   plans(): Promise<Reply<{ plans: PlanSummary[] }>>;
   plan(id: string): Promise<Reply<PlanDetail>>;
   planAnswer(id: string, q: string, text: string): Promise<Reply<WriteReply>>;
@@ -110,6 +115,10 @@ export function createApi(ports: Pick<Ports, 'http' | 'after'>, server: Pick<Ser
     chatNew: request => post('chat-new', request, NEW_CHAT_MS),
     sideOpen: session => post('side-open', { session }, NEW_CHAT_MS),
     codexModels: account => post('codex-models', { account }, NEW_CHAT_MS),
+    signInStart: account => post('auth/start', { account }),
+    signInCode: (account, id, code) => post('auth/code', { account, id, code }),
+    signInCancel: account => post('auth/cancel', { account }),
+    sendFailed: (session, dismiss) => post('auth/retry', { session, dismiss }, NEW_CHAT_MS),
     plans: () => get('plans'),
     plan: id => get(`plan/${id.split('/').map(encodeURIComponent).join('/')}`),
     planAnswer: (id, q, text) => post('plan-answer', { id, q, text }),

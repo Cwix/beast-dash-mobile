@@ -170,6 +170,11 @@ async function walk(ports: Pick<Ports, 'http' | 'after'>, server: Pick<Server, '
   await write('push-ios-subscribe', { token: 'ab'.repeat(32), key: Buffer.alloc(32).toString('base64'), env: 'sandbox', label: 'Phone' });
   await write('push-ios-unsubscribe', { token: 'ab'.repeat(32) });
   await api.codexModels('codex');
+  await api.sendFailed(idle, true);
+  const started = await api.signInStart('personal');
+  for (let i = 0; i < 40 && found === 200 && !(await stateOf()).claude.auth?.personal?.login?.url; i++) await new Promise(next => setTimeout(next, 50));
+  await api.signInCode('personal', started.ok ? started.data.login.id : '', 'GOOD');
+  await api.signInCancel('personal');
 
   for (const { name, claude } of state.runtime.sessions) {
     const ask = claude?.ask;
@@ -317,6 +322,10 @@ describe('the routes', () => {
       chatNew: () => api.chatNew({ target: { kind: 'project', id: 'a' }, cwd: 'b', account: 'c', text: 'd', empty: true, model: 'e', effort: 'f' }),
       sideOpen: () => api.sideOpen('a'),
       codexModels: () => api.codexModels('a'),
+      signInStart: () => api.signInStart('a'),
+      signInCode: () => api.signInCode('a', 'b', 'c'),
+      signInCancel: () => api.signInCancel('a'),
+      sendFailed: () => api.sendFailed('a', true),
       plans: () => api.plans(),
       plan: () => api.plan('a/b'),
       planAnswer: () => api.planAnswer('a/b', 'c', 'd'),
@@ -369,6 +378,7 @@ describe('the fixture server', () => {
     const ports = { http, after: () => () => {} };
     void read(await createApi(ports, { url, token: TOKEN }).live('claude-atlas-api', new AbortController().signal));
     await fetch(`${url}/_ask`);
+    await fetch(`${url}/_expire?session=claude-northwind-app-2`);
     const { stop, done } = await walk(ports, { url, token: TOKEN }, 'claude-northwind-app-2');
     await fetch(`${url}/_gone`);
     const wanted = Object.entries(routes).flatMap(([route, { reply, events = {} }]) => (reply === 'bytes' ? [] : reply ? [route] : Object.keys(events).filter(name => name !== 'ping').map(name => `${route} ${name}`)));

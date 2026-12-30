@@ -658,6 +658,29 @@ export interface QuestionOption {
 export interface ClaudeOverview {
   limits?: Record<string, Limits>;
   schedule?: ScheduleJob[];
+  auth?: Record<string, Auth>;
+}
+
+export interface Auth {
+  provider: string;
+  loggedIn: boolean | null;
+  needsLogin: boolean;
+  retry: string[];
+  login: SignInRun | null;
+}
+
+export interface SignInRun {
+  id: string;
+  state: string;
+  url: string | null;
+  deviceCode: string | null;
+  endsAt: number;
+  message: string;
+}
+
+export interface SignInStarted {
+  ok: boolean;
+  login: SignInRun;
 }
 
 export interface Limits {

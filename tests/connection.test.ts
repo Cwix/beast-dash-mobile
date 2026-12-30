@@ -302,6 +302,16 @@ describe('cache', () => {
     expect([...world.store.keys()].filter(key => key.startsWith('cache.chat.'))).toHaveLength(MAX_CHATS);
   });
 
+  test('leaves an open sign-in out of the saved state', () => {
+    const { ports, world } = fake();
+    const auth = { personal: { provider: 'claude', loggedIn: false, needsLogin: true, retry: ['one'], login: { id: 'l', state: 'waiting', url: 'https://page', deviceCode: 'ABCD-1', endsAt: 9, message: '' } } };
+    const open = { ...state, claude: { ...state.claude, auth } };
+    createCache(ports.kv).saveState('https://a', open, 7);
+    expect(world.store.get('cache.state')).not.toMatch(/https:\/\/page|ABCD/);
+    expect(createCache(ports.kv).state('https://a')?.value.claude.auth).toEqual({ personal: { ...auth.personal, login: null } });
+    expect(open.claude.auth.personal.login.id).toBe('l');
+  });
+
   test('forgets the chats of another server', () => {
     const { ports, world } = fake();
     const cache = createCache(ports.kv);
