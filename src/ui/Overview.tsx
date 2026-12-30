@@ -48,10 +48,10 @@ export function untilText(ms: number): string {
 
 export function limitData(label: string, window: LimitWindow | null | undefined, kind: 'session' | 'week', asOf: number | null | undefined, now: number): LimitData[] {
   if (!window) return []
-  if (window.reset) return [{ label, value: 'Reset', pct: null, tint: color.cyan, note: 'next window starts with your next message', outlook: null }]
+  if (window.reset) return [{ label, value: 'Reset', pct: null, tint: color.purple, note: 'next window starts with your next message', outlook: null }]
   const pct = window.pct ?? null
   const severe = window.severity && window.severity !== 'normal'
-  const tint = pct === null ? color.cyan : pct >= 90 || window.severity === 'critical' ? color.red : pct >= 70 || severe ? color.amber : color.cyan
+  const tint = pct === null ? color.purple : pct >= 90 || window.severity === 'critical' ? color.red : pct >= 70 || severe ? color.amber : color.purple
   const left = (window.resetsAt ?? 0) - now
   return [{ label, value: pct === null ? '—' : `${Math.round(pct)}%`, pct, tint, note: left > 0 ? `resets in ${untilText(left)}` : '', outlook: outlookOf(window, kind, asOf, now) }]
 }
@@ -195,7 +195,7 @@ function Tile({ label, pct, detail, times, values, tint, dim }: { label: string;
           </View>
           <Text {...type.caption} color={color.dim} numberOfLines={1} iosRenderer="core-text">{label}</Text>
           <View style={{ opacity: dim ? DIM : 1 }}>
-            <RichText runs={[{ text: value, code: true, bold: true }]} size={NUMBER} lineHeight={NUMBER + 8} color={tint === color.cyan ? color.text : tint} isUserInteractionEnabled={false} />
+            <RichText runs={[{ text: value, code: true, bold: true }]} size={NUMBER} lineHeight={NUMBER + 8} color={tint === color.purple ? color.text : tint} isUserInteractionEnabled={false} />
           </View>
         </View>
         <RichText runs={[{ text: detail, code: true }]} size={type.monoXs.fontSize} lineHeight={type.monoXs.lineHeight} color={dim ? color.dim : color.muted} isUserInteractionEnabled={false} />
@@ -252,7 +252,7 @@ function diskMeter({ mount, used, size }: DiskStats) {
 
 function batteryMeter({ pct, ac, status, minsLeft }: BatteryStats) {
   const draining = !ac || status === 'Discharging'
-  const tint = !draining ? color.cyan : pct <= 10 ? color.red : pct <= 25 ? color.amber : color.cyan
+  const tint = !draining ? color.purple : pct <= 10 ? color.red : pct <= 25 ? color.amber : color.purple
   return <Meter label="Battery" value={`${Math.round(pct)}%`} pct={pct} tint={tint} note={draining && minsLeft ? `${untilText(minsLeft * 60000)} left` : undefined} />
 }
 

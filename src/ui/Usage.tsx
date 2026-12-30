@@ -15,7 +15,7 @@ const FAINT = 0.28
 const RESTING = 0.6
 
 const panel = { background: color.surface, borderColor: color.line, cornerRadius: radius.card }
-const accountTints = [color.cyan, color.purple, color.claude, color.org5, color.org4]
+const accountTints = [color.purple, color.cyan, color.claude, color.org5, color.org4]
 
 const ranges: { key: SpendRange; label: string }[] = [
   { key: 'day', label: 'Today' },
@@ -34,7 +34,7 @@ export function LimitMeter({ label, value, pct, tint, note, outlook }: LimitData
       <View layout={{ gap: 6 }}>
         <View layout={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
           <Text {...type.sub} color={color.muted} numberOfLines={1} iosRenderer="core-text" layout={{ flex: 1 }}>{label}</Text>
-          <RichText runs={[{ text: value, code: true, bold: true }]} size={type.mono.fontSize} lineHeight={type.mono.lineHeight} color={tint === color.cyan ? color.text : tint} isUserInteractionEnabled={false} />
+          <RichText runs={[{ text: value, code: true, bold: true }]} size={type.mono.fontSize} lineHeight={type.mono.lineHeight} color={tint === color.purple ? color.text : tint} isUserInteractionEnabled={false} />
         </View>
         {pct !== null && (
           <View layout={{ height: MARK, justifyContent: 'center' }}>

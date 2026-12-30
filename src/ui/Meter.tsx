@@ -6,7 +6,7 @@ const COLUMNS = 45
 const COLUMN_MS = 4 * 2000
 const FAINT = 0.3
 
-export const levelTint = (value: number, warn: number, hot: number): string => (value > hot ? color.red : value > warn ? color.amber : color.cyan)
+export const levelTint = (value: number, warn: number, hot: number): string => (value > hot ? color.red : value > warn ? color.amber : color.purple)
 
 const within = (pct: number) => Math.min(100, Math.max(0, pct))
 

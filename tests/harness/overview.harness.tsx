@@ -141,7 +141,7 @@ describe('overview', () => {
   })
 
   it('colours a load, a limit and its reset', () => {
-    expect([levelTint(60, 60, 85), levelTint(61, 60, 85), levelTint(86, 60, 85)]).toEqual([color.cyan, color.amber, color.red])
+    expect([levelTint(60, 60, 85), levelTint(61, 60, 85), levelTint(86, 60, 85)]).toEqual([color.purple, color.amber, color.red])
     expect(limitData('5h', { pct: 90, resetsAt: 130 * 60000 }, 'session', 0, 0)[0]).toMatchObject({ label: '5h', value: '90%', pct: 90, tint: color.red, note: 'resets in 2h 10m', outlook: { early: true, reach: 100 } })
     expect(limitData('Week', { pct: 12, severity: 'warning' }, 'week', 0, 0)[0]!.tint).toBe(color.amber)
     expect(limitData('Week', { reset: true, pct: 99 }, 'week', 0, 0)[0]!.value).toBe('Reset')

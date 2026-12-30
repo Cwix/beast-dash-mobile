@@ -8,6 +8,13 @@ export interface Release {
 
 export const RELEASES: [Release, ...Release[]] = [
   {
+    build: 26123008,
+    date: '30 December 2026',
+    items: [
+      { title: 'Purple charts', text: 'The charts and bars in Mission Control are purple for a while. The next update brings the old colour back.' },
+    ],
+  },
+  {
     build: 26123007,
     date: '30 December 2026',
     items: [
