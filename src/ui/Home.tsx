@@ -1,6 +1,6 @@
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Accessible, BDChrome } from 'app-bdchrome'
-import { useIsFocused } from '@react-navigation/core'
+import { useNavigation } from 'nitro-ui-navigation'
 import { Text, useSafeAreaInsets, useWindowScene, View } from 'nitro-ui-renderer'
 import type { Connection, KeyValue, Server } from '../core/contract'
 import type { News } from '../core/news'
@@ -13,6 +13,15 @@ import { Overview, OverviewShown } from './Overview'
 import { Press } from './rows/parts'
 import { textScale, weight } from './rows/tokens'
 import { color, radius, space, type } from './theme'
+
+function useFocused() {
+  const navigation = useNavigation()
+  const subscribe = useCallback((changed: () => void) => {
+    const offs = [navigation.addListener('focus', changed), navigation.addListener('blur', changed)]
+    return () => offs.forEach((off) => off())
+  }, [navigation])
+  return useSyncExternalStore(subscribe, navigation.isFocused)
+}
 
 const FAB = 56
 const TAB_KEY = 'home.tab'
@@ -68,7 +77,7 @@ export function Home({ connection, plans, kv, news, server, onOpen, onNewChat, o
   const large = textScale() > LARGE_TEXT
   const scene = useWindowScene()
   const tight = large || scene.windows[0]!.screen.size.width < NARROW_SCREEN
-  const focused = useIsFocused()
+  const focused = useFocused()
   const state = useSyncExternalStore(connection.subscribe, connection.state)
   const sessions = useSyncExternalStore(connection.subscribe, connection.sessions)
   const link = useSyncExternalStore(connection.subscribe, connection.link)

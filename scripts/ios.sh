@@ -5,10 +5,10 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 [ -n "${BD_LOCKED:-}" ] || exec env BD_LOCKED=1 flock -o /tmp/beast-mobile-ios.lock "$ROOT/scripts/ios.sh" "$@"
 
 case "${1:-}" in
-  harness|release|test|archive|upload) ;;
+  harness|release|test|archive|upload|js) ;;
   shot) [ -n "${2:-}" ] || { echo "Usage: scripts/ios.sh shot <name>" >&2; exit 1; } ;;
   *)
-    echo "Usage: scripts/ios.sh harness|release|test|shot <name>|archive|upload" >&2
+    echo "Usage: scripts/ios.sh harness|release|test|shot <name>|archive|upload|js" >&2
     exit 1
     ;;
 esac
@@ -100,9 +100,19 @@ case "$1" in
     ;;
   upload)
     sign upload
-    TAG="build-$(sed -n 's/^ *versionCode = \([0-9]*\)$/\1/p' "$ROOT/android/app/build.gradle.kts")"
+    keep_base ios "$MAC:$DIR/build/signed/ota"
+    TAG="build-$(version_code)"
     git -C "$ROOT" ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null || git -C "$ROOT" push origin "HEAD:refs/tags/$TAG"
     echo "$TAG: GitHub publishes the release in 15 minutes if nobody did before"
+    ;;
+  js)
+    BASE="$(newest_base ios)"
+    sync
+    remote "mkdir -p $DIR/build && rm -rf $DIR/build/update"
+    rsync -a "$BASE/" "$MAC:$DIR/build/update/base/"
+    remote "cd $DIR && bun run nitro-ui bundle-ota --platform ios --base-dir build/update/base --output-dir build/update/ios --release-id $(version_code)"
+    mkdir -p "$ROOT/build/update"
+    rsync -a --delete "$MAC:$DIR/build/update/ios/" "$ROOT/build/update/ios/"
     ;;
   test)
     sync

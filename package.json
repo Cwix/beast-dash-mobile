@@ -8,7 +8,8 @@
   "patchedDependencies": {
     "nitro-ui-renderer@0.8.0": "patches/nitro-ui-renderer@0.8.0.patch",
     "nitro-networking@0.8.0": "patches/nitro-networking@0.8.0.patch",
-    "nitro-ui-navigation@0.8.0": "patches/nitro-ui-navigation@0.8.0.patch"
+    "nitro-ui-navigation@0.8.0": "patches/nitro-ui-navigation@0.8.0.patch",
+    "nitro-ui-bundler@0.8.0": "patches/nitro-ui-bundler@0.8.0.patch"
   },
   "scripts": {
     "postinstall": "nitro-ui prepare",
@@ -28,13 +29,14 @@
     "app-bdtext": "workspace:*",
     "app-bdviewer": "workspace:*",
     "marked": "18.4.4",
-    "nitro-ui-core": "0.8.0",
-    "nitro-ui-renderer": "0.8.0",
-    "nitro-ui-navigation": "0.8.0",
-    "nitro-ui-glass": "0.8.0",
     "nitro-links": "0.8.0",
     "nitro-mmkv": "0.8.0",
+    "nitro-ota": "0.8.0",
     "nitro-ui-cli": "0.8.0",
+    "nitro-ui-core": "0.8.0",
+    "nitro-ui-glass": "0.8.0",
+    "nitro-ui-navigation": "0.8.0",
+    "nitro-ui-renderer": "0.8.0",
     "react": "19.3.0"
   },
   "devDependencies": {

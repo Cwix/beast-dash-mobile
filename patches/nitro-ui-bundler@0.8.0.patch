@@ -1,0 +1,15 @@
+diff --git a/src/bsdiff.ts b/src/bsdiff.ts
+index 81ea027..23152e2 100644
+--- a/src/bsdiff.ts
++++ b/src/bsdiff.ts
+@@ -324,7 +324,9 @@ export function createBsdiffPatch(
+       }
+ 
+       const seekOffset = matchPos - lenb - (lastPos + lenf)
+-      ctrlRecords.push(lenf, copyLen, seekOffset)
++      const last = ctrlRecords.length - 1
++      if (lenf === 0 && copyLen === 0 && last > 0) ctrlRecords[last] = (ctrlRecords[last] ?? 0) + seekOffset
++      else ctrlRecords.push(lenf, copyLen, seekOffset)
+ 
+       lastScan = scan - lenb
+       lastPos = matchPos - lenb

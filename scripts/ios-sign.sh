@@ -48,6 +48,10 @@ case "${1:-}" in
       DEVELOPMENT_TEAM="$TEAM_ID" \
       CURRENT_PROJECT_VERSION="$BUILD"
     check
+    OBJECTS="$(xcodebuild -showBuildSettings -project "$ROOT/ios/NitroUI.xcodeproj" -scheme NitroUI 2>/dev/null | sed -n 's/^ *OBJROOT = //p' | head -1)"
+    OTA="$OBJECTS/ArchiveIntermediates/NitroUI/IntermediateBuildFilesPath/NitroUI.build/Release-iphoneos/NitroUI.build/DerivedSources/ota"
+    cmp "$OTA/fingerprint.json" "$APP/fingerprint.json"
+    cp -R "$OTA" "$WORK/ota"
     ;;
   upload)
     [ -d "$ARCHIVE" ] || { echo "No archive: run scripts/ios.sh archive first" >&2; exit 1; }

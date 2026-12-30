@@ -52,7 +52,13 @@ case "${1:-}" in
     (cd android && ./gradlew :app:bundleRelease)
     AAB="$ROOT/android/app/build/outputs/bundle/release/app-release.aab"
     jarsigner -verify "$AAB" | grep -q '^jar verified' || { echo "The bundle is not signed" >&2; exit 1; }
+    keep_base android "$ROOT/.nitro/android/runtime-build/generated/nitroUI/framework/release/ota"
     echo "Release bundle: $AAB"
+    ;;
+  js)
+    BASE="$(newest_base android)"
+    rm -rf "$ROOT/build/update/android"
+    bun run nitro-ui bundle-ota --platform android --base-dir "$BASE" --output-dir "$ROOT/build/update/android" --release-id "$(version_code)"
     ;;
   shot)
     [ -n "${2:-}" ] || { echo "Usage: scripts/android.sh shot <name>" >&2; exit 1; }
@@ -62,7 +68,7 @@ case "${1:-}" in
     echo "$OUT"
     ;;
   *)
-    echo "Usage: scripts/android.sh harness|release|bundle|shot <name>" >&2
+    echo "Usage: scripts/android.sh harness|release|bundle|js|shot <name>" >&2
     exit 1
     ;;
 esac

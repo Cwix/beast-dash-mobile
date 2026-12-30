@@ -36,6 +36,7 @@ import { createSignIns } from '../core/signin'
 import { createImages, NO_IMAGES, siteIconLoader, type Images } from '../core/siteIcons'
 import { iconRenderer } from '../platform/icons'
 import { useLinks as usePhoneLinks } from '../platform/link'
+import { checkUpdate, confirmStarted } from '../platform/ota'
 import { copyText, ports } from '../platform/ports'
 import { push, usePush, type PushScreen } from '../platform/push'
 import { viewer, type Viewer } from '../platform/viewer'
@@ -95,10 +96,11 @@ export type Device = {
   report: (report: Report) => Promise<void>
   push: PushController
   usePush: (screen: PushScreen) => void
+  updates?: { started: () => void; check: (server: Server) => void }
 }
 
 const media = new BDMedia()
-const phone: Device = { ports, media, icons: iconRenderer(), viewer, scan: () => media.scanCode(), copy: copyText, report: (report) => sendReport(ports, APP_VERSION, report), push, usePush }
+const phone: Device = { ports, media, icons: iconRenderer(), viewer, scan: () => media.scanCode(), copy: copyText, report: (report) => sendReport(ports, APP_VERSION, report), push, usePush, updates: { started: confirmStarted, check: (server) => void checkUpdate(server).catch(() => {}) } }
 
 const pushOff: PushStatus = { state: 'off', message: '' }
 const demoPush: PushController = {
@@ -772,6 +774,14 @@ function Root({ device, links, navigation, onDisconnected, onDemo, onLeaveDemo }
     }
   }, [store])
 
+  const started = server !== undefined
+  useEffect(() => {
+    if (started) device.updates?.started()
+  }, [started])
+  useEffect(() => {
+    if (server && link === 'live') device.updates?.check(server)
+  }, [server, link])
+
   const replaced = () => {
     links.clear()
     store.end()
@@ -938,7 +948,7 @@ export function App({ device = phone, navigation, useLinks = usePhoneLinks }: {
   const startDemo = () => {
     links.clear()
     const made = createDemo(device.ports)
-    setDemo({ device: { ...device, ports: made.ports, push: demoPush, usePush: () => {} }, close: made.close })
+    setDemo({ device: { ...device, ports: made.ports, push: demoPush, usePush: () => {}, updates: undefined }, close: made.close })
   }
   const leaveDemo = () => {
     demo?.close()

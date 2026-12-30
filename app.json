@@ -2,5 +2,6 @@
   "name": "Beast",
   "harness": {
     "servers": [{ "command": ["bun", "tools/fixtures.js", "8799"], "port": 8799 }]
-  }
+  },
+  "ota": { "enabled": true }
 }

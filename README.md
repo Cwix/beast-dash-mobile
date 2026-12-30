@@ -61,6 +61,23 @@ one from `news.ts` and announces it in Slack.
 Signing keys and `signing.properties` stay outside the repo. Versions, build numbers and the ids that must not change
 are in [CLAUDE.md](CLAUDE.md#fixed-ids).
 
+### Update without a store
+
+A change in JavaScript only reaches installed apps through the dashboard: a dashboard release names the update, every
+dashboard downloads it, and a paired phone takes it from its own dashboard and starts it at the next cold start. The app
+accepts only an update signed with a key from `src/core/updates.ts`, for exactly its native build, and newer than what it
+has. An update that does not start is rolled back.
+
+1. Raise `versionCode` and add the entry to `RELEASES` as for an upload, and commit.
+2. `scripts/update.sh build` bundles Android here and iOS on the Mac, and signs both into `build/update`. It stops when
+   native code, a native package or the static framework changed since the last store build: that needs a store build.
+3. `scripts/update.sh publish` puts the file on GitHub as release `js-<versionCode>`. With `GH` it uses another `gh`.
+4. Copy `build/update/app-update.json` to the root of beast-dashboard, commit it, and release the dashboard.
+
+`scripts/android.sh bundle` and `scripts/ios.sh upload` keep the base files of each store build in
+`~/.local/share/beast-dash-mobile/ota`. Back that folder up: without them no update can be made for that build. The signing
+key is `~/.config/beast-dash-mobile/ota-signing.pem`; without it apps can only be updated through a store.
+
 ## Fixture server
 
 `node tools/fixtures.js [port]` serves made-up chats on `127.0.0.1` (port 8799 by default, pairing code `BEAST234`).

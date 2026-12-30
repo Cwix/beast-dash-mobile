@@ -27,6 +27,7 @@ function Navigator(props: object) {
 mock.module('nitro-ui-core', () => ({ Platform: { OS: 'ios' }, Application: { state: 'active', addOnStateChangedListener: () => ({ remove() {} }) } }))
 mock.module('nitro-ui-glass', () => ({ isLiquidGlassSupported: false, LiquidGlassContainerView: 'View', LiquidGlassView: 'View' }))
 mock.module('nitro-links', () => ({ Linking: {} }))
+mock.module('nitro-ota', () => ({ CallstackOTADriver: class {}, OTA: { configure() {} } }))
 mock.module('nitro-mmkv', () => ({ MMKV: class {} }))
 mock.module('nitro-ui-navigation', () => ({ NavigationContainer: BaseNavigationContainer, useNavigation, createStackNavigator: createNavigatorFactory(Navigator) }))
 mock.module('app-bdmedia', () => ({ BDMedia: class {} }))
