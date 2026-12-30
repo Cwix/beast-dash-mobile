@@ -167,6 +167,27 @@ describe('attachments', () => {
     expect(delivered[1]).toBe('look /p/a.jpg')
   })
 
+  test('a command that takes no file goes out at once and leaves the files for the next message', async () => {
+    const { attachments, uploads, discarded, delivered, deliver } = setup()
+    attachments.add([photo])
+    await attachments.send(() => '/context ', deliver('sent'))
+    expect(delivered).toEqual(['/context'])
+    await uploads[0]!.reply(200, done('/p/a.jpg'))
+    expect(discarded).toEqual([])
+    await attachments.send(() => 'look', deliver('sent'))
+    await attachments.send(() => '/review', deliver('sent'))
+    expect(delivered).toEqual(['/context', 'look /p/a.jpg', '/review'])
+  })
+
+  test('a command of your own takes the files along', async () => {
+    const { attachments, uploads, delivered, deliver } = setup()
+    attachments.add([photo])
+    await uploads[0]!.reply(200, done('/p/a.jpg'))
+    await attachments.send(() => '/review', deliver('sent'))
+    expect(delivered).toEqual(['/review /p/a.jpg'])
+    expect(attachments.list()).toEqual([])
+  })
+
   test('files alone can be sent, nothing at all cannot', async () => {
     const { attachments, uploads, delivered, deliver } = setup()
     expect(await attachments.send(() => '  ', deliver('sent'))).toEqual({ sent: false, reason: 'empty' })
