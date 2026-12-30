@@ -75,6 +75,9 @@ const uploadUrl = (server: Server, session: string, file: PickedFile) => {
 const mentions = (text: string, path: string) =>
   new RegExp(`(?<![\\w/.~-])${path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w/~-]|\\.\\w)`).test(text)
 
+const takesNoFile = (text: string) =>
+  /^\s*\/(clear|compact|model|effort|context|usage|cost|rename|resume|mcp|help|login|logout|status|config|memory|agents|hooks|permissions|doctor|fast|exit)(\s|$)/.test(text)
+
 const messageOf = (text: string, paths: string[]) =>
   [text.trim(), ...paths.filter((path) => !mentions(text, path))].filter(Boolean).join(' ')
 
@@ -196,6 +199,7 @@ export function createAttachments(session: string, deps: AttachmentDeps): Attach
       if (!items.length && !text().trim()) return { sent: false, reason: 'empty' }
       sending = true
       try {
+        if (takesNoFile(text())) return { sent: true, item: await deliver(text().trim()) }
         const done = uploaded()
         notify()
         const result = await done
