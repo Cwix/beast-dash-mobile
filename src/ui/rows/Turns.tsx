@@ -100,7 +100,7 @@ export function Event({ id, data, actions }: { id: string; data: EventRow; actio
       <View layout={{ flexShrink: 1 }}>
         <Words text={data.text} />
       </View>
-      {data.ts ? <Text {...type.sub} color={color.dim} numberOfLines={1} iosRenderer="core-text">{clock(data.ts)}</Text> : null}
+      {data.ts ? <Text {...type.sub} color={color.dim} numberOfLines={1} iosRenderer="core-text" layout={{ flexGrow: 1 }}>{clock(data.ts)}</Text> : null}
     </Press>
   )
 }

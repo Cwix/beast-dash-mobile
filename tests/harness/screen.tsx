@@ -1,5 +1,6 @@
 import { Component, createRef, type ReactNode } from 'react'
 import { expect, waitFor } from 'nitro-ui-harness'
+import type { ViewRef } from 'nitro-ui-renderer'
 
 type Fiber = {
   type: unknown
@@ -50,6 +51,7 @@ export const createScreen = () => {
     text,
     has: (label: string) => button(label) !== undefined,
     props: (component: unknown) => all().filter((fiber) => fiber.type === component).map((fiber) => fiber.memoizedProps!),
+    labels: () => all().filter((fiber) => fiber.type === 'Text').map((fiber) => fiber.stateNode as unknown as ViewRef),
     async tap(label: string, timeout = 5000) {
       const found = await waitFor(() => {
         const one = button(label)

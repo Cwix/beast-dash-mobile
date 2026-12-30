@@ -1,9 +1,9 @@
 import { createRef, type ReactNode } from 'react'
 import type { RichTextRun } from 'app-bdtext'
 import { describe, expect, it, render, waitFor } from 'nitro-ui-harness'
-import { View, type ViewRef } from 'nitro-ui-renderer'
+import { Text, View, type ViewRef } from 'nitro-ui-renderer'
 import { ImageFactory, type Image } from 'nitro-ui-renderer/hybrids'
-import type { Link, Run, Session } from '../../src/core/contract'
+import type { EventRow, Link, Run, Session } from '../../src/core/contract'
 import { blocksOf } from '../../src/core/markdown'
 import { createPulls } from '../../src/core/pulls'
 import { createImages } from '../../src/core/siteIcons'
@@ -13,8 +13,9 @@ import { Tag } from '../../src/ui/kit'
 import type { RowActions } from '../../src/ui/rows/actions'
 import { BlockView } from '../../src/ui/rows/Blocks'
 import { SiteIconsContext, useLinkIcons } from '../../src/ui/rows/linkIcons'
-import { User } from '../../src/ui/rows/Turns'
+import { Event, User } from '../../src/ui/rows/Turns'
 import { Rich } from '../../src/ui/rows/parts'
+import { type } from '../../src/ui/rows/tokens'
 import { color } from '../../src/ui/theme'
 import { createScreen, Tree } from './screen'
 
@@ -205,6 +206,29 @@ describe('an answer', () => {
       expect(Math.abs((await inAnswer(text)).height - (await words('Fix the form')).height)).toBeLessThan(2)
     })
   }
+})
+
+describe('a finished turn', () => {
+  it('shows the whole time next to words of any width', async () => {
+    const ts = new Date(2026, 11, 30, 15, 22).getTime()
+    const time = new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    const screen = createScreen()
+    await render(
+      <Tree ref={screen.ref}>
+        <View layout={{ width: COLUMN, alignItems: 'flex-start' }}>
+          <Text {...type.sub} numberOfLines={1} iosRenderer="core-text">{time}</Text>
+          <View layout={{ alignSelf: 'stretch', paddingHorizontal: 16 }}>
+            {['worked 4s', 'worked 11s', 'worked 1m 2s', 'worked 12m 7s', 'you stopped', 'tests · done'].map((text) => (
+              <Event key={text} id={text} data={{ text, ts } as EventRow} actions={actions} />
+            ))}
+          </View>
+        </View>
+      </Tree>,
+    )
+    const [alone, ...times] = screen.labels().map((label) => label.getFrame().width)
+    expect(times).toHaveLength(6)
+    for (const width of times) expect(width).toBeGreaterThan(alone! - 0.01)
+  })
 })
 
 describe('a chat row', () => {
