@@ -37,6 +37,8 @@ final class PictureViewer: UIViewController, UIScrollViewDelegate, UIGestureReco
   private static let pageGap: CGFloat = 20
 
   private let names: [String]
+  private let links: [String?]
+  private let captions: [String?]
   private let sources: [WeakView]
   private let requests: [URLRequest]
   private let session = URLSession(configuration: .ephemeral)
@@ -50,6 +52,9 @@ final class PictureViewer: UIViewController, UIScrollViewDelegate, UIGestureReco
   private var pages: [PicturePage] = []
   private let titleLabel = UILabel()
   private let counterLabel = UILabel()
+  private let captionLabel = UILabel()
+  private let topShade = ShadeView([0.75, 0.6, 0], at: [0, 0.7, 1])
+  private let bottomShade = ShadeView([0, 0.65, 0.8], at: [0, 0.25, 1])
   private lazy var dismissPan = UIPanGestureRecognizer(target: self, action: #selector(handleDismissPan(_:)))
   private var chromeHidden = false
   private var chromeHiddenBeforeDrag = false
@@ -65,13 +70,18 @@ final class PictureViewer: UIViewController, UIScrollViewDelegate, UIGestureReco
     title: "Save to Photos", image: UIImage(systemName: "square.and.arrow.down"),
     primaryAction: UIAction { [weak self] _ in self?.save() })
   private lazy var copyItem = UIBarButtonItem(
-    title: "Copy", image: UIImage(systemName: "doc.on.doc"),
+    title: "Copy picture", image: UIImage(systemName: "doc.on.doc"),
     primaryAction: UIAction { [weak self] _ in self?.copyPicture() })
+  private lazy var linkItem = UIBarButtonItem(
+    title: "Copy link", image: UIImage(systemName: "link"),
+    primaryAction: UIAction { [weak self] _ in self?.copyLink() })
   private lazy var shareItem = UIBarButtonItem(
     systemItem: .action, primaryAction: UIAction { [weak self] _ in self?.share() })
 
-  init(names: [String], requests: [URLRequest], sources: [WeakView], index: Int) {
+  init(names: [String], links: [String?], captions: [String?], requests: [URLRequest], sources: [WeakView], index: Int) {
     self.names = names
+    self.links = links
+    self.captions = captions
     self.sources = sources
     self.index = index
     self.requests = requests
@@ -124,6 +134,7 @@ final class PictureViewer: UIViewController, UIScrollViewDelegate, UIGestureReco
     let singleTap = UITapGestureRecognizer(target: self, action: #selector(handleSingleTap))
     singleTap.require(toFail: doubleTap)
     pager.addGestureRecognizer(singleTap)
+    configureShades()
     configureChrome()
     updateTitle()
     loadNear()
@@ -180,6 +191,33 @@ final class PictureViewer: UIViewController, UIScrollViewDelegate, UIGestureReco
     }
   }
 
+  private func configureShades() {
+    captionLabel.font = .preferredFont(forTextStyle: .subheadline)
+    captionLabel.adjustsFontForContentSizeCategory = true
+    captionLabel.textColor = .white
+    captionLabel.textAlignment = .center
+    captionLabel.numberOfLines = 3
+    for shown in [topShade, bottomShade, captionLabel] {
+      shown.isUserInteractionEnabled = false
+      shown.translatesAutoresizingMaskIntoConstraints = false
+      shown.alpha = 0
+      view.addSubview(shown)
+    }
+    NSLayoutConstraint.activate([
+      topShade.topAnchor.constraint(equalTo: view.topAnchor),
+      topShade.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+      topShade.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+      topShade.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 32),
+      bottomShade.topAnchor.constraint(equalTo: captionLabel.topAnchor, constant: -64),
+      bottomShade.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+      bottomShade.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+      bottomShade.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+      captionLabel.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 20),
+      captionLabel.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -20),
+      captionLabel.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -12),
+    ])
+  }
+
   private func configureChrome() {
     navigationItem.leftBarButtonItem = UIBarButtonItem(
       systemItem: .close, primaryAction: UIAction { [weak self] _ in self?.close() })
@@ -197,7 +235,7 @@ final class PictureViewer: UIViewController, UIScrollViewDelegate, UIGestureReco
       titles.alignment = .center
       navigationItem.titleView = titles
     }
-    toolbarItems = [saveItem, copyItem, .flexibleSpace(), shareItem]
+    toolbarItems = [copyItem, linkItem, saveItem, .flexibleSpace(), shareItem]
     setContentScrollView(pager, for: .top)
     setContentScrollView(pager, for: .bottom)
   }
@@ -205,12 +243,17 @@ final class PictureViewer: UIViewController, UIScrollViewDelegate, UIGestureReco
   private func setBarsVisible(_ visible: Bool) {
     navigationController?.setNavigationBarHidden(!visible, animated: true)
     navigationController?.setToolbarHidden(!visible, animated: true)
+    UIView.animate(withDuration: 0.2) {
+      for shown in [self.topShade, self.bottomShade, self.captionLabel] { shown.alpha = visible ? 1 : 0 }
+    }
   }
 
   private func updateTitle() {
     updateActions()
     let counter = names.count > 1 ? "\(index + 1) of \(names.count)" : nil
     navigationItem.title = names[index]
+    captionLabel.text = captions[index]
+    linkItem.isHidden = links[index]?.isEmpty ?? true
     if #available(iOS 26.0, *) { navigationItem.subtitle = counter }
     titleLabel.text = names[index]
     counterLabel.text = counter
@@ -472,6 +515,12 @@ final class PictureViewer: UIViewController, UIScrollViewDelegate, UIGestureReco
     confirm(copyItem, "doc.on.doc", said: "Copied")
   }
 
+  private func copyLink() {
+    guard let link = links[index] else { return }
+    UIPasteboard.general.string = link
+    confirm(linkItem, "link", said: "Copied")
+  }
+
   private func confirm(_ item: UIBarButtonItem?, _ symbol: String, said: String) {
     UINotificationFeedbackGenerator().notificationOccurred(.success)
     UIAccessibility.post(notification: .announcement, argument: said)
@@ -515,4 +564,18 @@ final class PictureViewer: UIViewController, UIScrollViewDelegate, UIGestureReco
     UIAccessibility.post(notification: .pageScrolled, argument: "\(index + 1) of \(names.count)")
     return true
   }
+}
+
+private final class ShadeView: UIView {
+  override class var layerClass: AnyClass { CAGradientLayer.self }
+
+  init(_ alphas: [CGFloat], at locations: [NSNumber]) {
+    super.init(frame: .zero)
+    let gradient = layer as? CAGradientLayer
+    gradient?.colors = alphas.map { UIColor(white: 0, alpha: $0).cgColor }
+    gradient?.locations = locations
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { nil }
 }

@@ -11,6 +11,7 @@ import android.os.Build
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowManager
 import android.widget.ImageButton
@@ -23,7 +24,7 @@ import kotlin.math.roundToInt
 
 internal const val GLASS = 0xB31C1C20.toInt()
 private const val GLASS_EDGE = 0x26FFFFFF
-private const val BUTTON = 44
+private const val BUTTON = 48
 
 internal fun View.dp(value: Int): Int = (value * resources.displayMetrics.density).roundToInt()
 
@@ -32,6 +33,9 @@ internal fun View.glass(): GradientDrawable = GradientDrawable().apply {
   setStroke(dp(1), GLASS_EDGE)
   cornerRadius = dp(BUTTON).toFloat()
 }
+
+private fun shade() =
+  intArrayOf(0xCC000000.toInt(), 0xB3000000.toInt(), 0xA6000000.toInt(), 0x99000000.toInt(), Color.TRANSPARENT)
 
 internal fun Activity.coverCutout() {
   if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
@@ -62,11 +66,11 @@ internal class ViewerButton(context: Context, icon: Int, label: String, glass: B
 
 internal class ViewerBar(context: Context, name: String, onClose: () -> Unit) : LinearLayout(context) {
   private val title = line(15f, Color.WHITE).apply { typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL) }
-  private val detail = line(12f, 0xB3FFFFFF.toInt())
+  private val detail = line(12f, 0xE6FFFFFF.toInt())
 
   init {
     gravity = Gravity.CENTER_VERTICAL
-    background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xB3000000.toInt(), Color.TRANSPARENT))
+    background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, shade())
     addView(ViewerButton(context, R.drawable.bd_viewer_close, "Close", true, onClose))
     addView(
       LinearLayout(context).apply {
@@ -81,7 +85,7 @@ internal class ViewerBar(context: Context, name: String, onClose: () -> Unit) : 
     show(name, null)
     ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
       val safe = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-      setPadding(safe.left + dp(16), safe.top + dp(8), safe.right + dp(16), dp(24))
+      setPadding(safe.left + dp(16), safe.top + dp(8), safe.right + dp(16), dp(40))
       insets
     }
   }
@@ -98,5 +102,33 @@ internal class ViewerBar(context: Context, name: String, onClose: () -> Unit) : 
     maxLines = 1
     ellipsize = TextUtils.TruncateAt.MIDDLE
     gravity = Gravity.CENTER
+  }
+}
+
+internal class ViewerFoot(context: Context, tools: View) : LinearLayout(context) {
+  private val caption = TextView(context).apply {
+    textSize = 14f
+    setTextColor(Color.WHITE)
+    maxLines = 3
+    ellipsize = TextUtils.TruncateAt.END
+    gravity = Gravity.CENTER
+  }
+
+  init {
+    orientation = VERTICAL
+    gravity = Gravity.CENTER_HORIZONTAL
+    background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, shade())
+    addView(caption, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = dp(12) })
+    addView(tools, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+    ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
+      val safe = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+      setPadding(safe.left + dp(16), dp(48), safe.right + dp(16), safe.bottom + dp(16))
+      insets
+    }
+  }
+
+  fun show(words: String?) {
+    caption.text = words
+    caption.visibility = if (words.isNullOrEmpty()) GONE else VISIBLE
   }
 }

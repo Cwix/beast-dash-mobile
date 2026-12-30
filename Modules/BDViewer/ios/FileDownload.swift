@@ -4,12 +4,12 @@ internal import NitroModules
 final class FileDownload: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
   private let request: URLRequest
   private let target: URL
-  private let onProgress: any Callback<(Double), Void>
+  private let onProgress: (any Callback<(Double), Void>)?
   private var continuation: CheckedContinuation<URL, Error>?
   private var failure: Error?
   private var reported = Date.distantPast
 
-  init(request: URLRequest, name: String, onProgress: any Callback<(Double), Void>) {
+  init(request: URLRequest, name: String, onProgress: (any Callback<(Double), Void>)?) {
     self.request = request
     self.onProgress = onProgress
     target = FileManager.default.temporaryDirectory
@@ -38,7 +38,7 @@ final class FileDownload: NSObject, URLSessionDownloadDelegate, @unchecked Senda
   ) {
     guard totalBytesExpectedToWrite > 0, Date().timeIntervalSince(reported) >= 0.1 else { return }
     reported = Date()
-    onProgress.callAndForget(Double(totalBytesWritten) / Double(totalBytesExpectedToWrite))
+    onProgress?.callAndForget(Double(totalBytesWritten) / Double(totalBytesExpectedToWrite))
   }
 
   func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {

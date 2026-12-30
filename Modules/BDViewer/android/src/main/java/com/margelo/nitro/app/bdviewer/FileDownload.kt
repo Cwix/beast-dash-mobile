@@ -45,6 +45,16 @@ internal class FileDownload(
   }
 
   fun share(context: Context): Intent {
+    val link = cached(context)
+    val send = Intent(Intent.ACTION_SEND)
+      .setType(mime)
+      .putExtra(Intent.EXTRA_STREAM, link)
+      .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    send.clipData = ClipData.newUri(context.contentResolver, name, link)
+    return Intent.createChooser(send, null)
+  }
+
+  fun cached(context: Context): Uri {
     val file = File(context.cacheDir, "bd-media/${UUID.randomUUID()}/$name")
     file.parentFile?.mkdirs()
     try {
@@ -53,13 +63,7 @@ internal class FileDownload(
       file.delete()
       throw error
     }
-    val link: Uri = FileProvider.getUriForFile(context, "${context.packageName}.bdmedia", file)
-    val send = Intent(Intent.ACTION_SEND)
-      .setType(mime)
-      .putExtra(Intent.EXTRA_STREAM, link)
-      .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    send.clipData = ClipData.newUri(context.contentResolver, name, link)
-    return Intent.createChooser(send, null)
+    return FileProvider.getUriForFile(context, "${context.packageName}.bdmedia", file)
   }
 
   private fun fetch(output: OutputStream) {

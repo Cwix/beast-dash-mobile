@@ -41,6 +41,8 @@ import kotlin.math.min
 internal class PictureSession(
   val names: List<String>,
   val urls: List<String>,
+  val links: List<String?>,
+  val captions: List<String?>,
   val headers: Map<String, String>,
   val sources: List<WeakReference<View>>,
   var index: Int,
@@ -52,9 +54,10 @@ class PictureActivity : Activity() {
   private lateinit var backdrop: View
   private lateinit var pager: ViewPager2
   private lateinit var top: ViewerBar
-  private lateinit var tools: LinearLayout
+  private lateinit var foot: ViewerFoot
   private lateinit var saveButton: ViewerButton
   private lateinit var copyButton: ViewerButton
+  private lateinit var linkButton: ViewerButton
   private lateinit var shareButton: ViewerButton
 
   private val work = Executors.newFixedThreadPool(2)
@@ -110,27 +113,24 @@ class PictureActivity : Activity() {
     top = ViewerBar(this, shown.names[shown.index]) { close() }
     root = FrameLayout(this)
     saveButton = ViewerButton(this, R.drawable.bd_viewer_save, "Save to photos", false, ::save)
-    copyButton = ViewerButton(this, R.drawable.bd_viewer_copy, "Copy", false, ::copyPicture)
+    copyButton = ViewerButton(this, R.drawable.bd_viewer_copy, "Copy picture", false, ::copyPicture)
+    linkButton = ViewerButton(this, R.drawable.bd_viewer_link, "Copy link", false, ::copyLink)
     shareButton = ViewerButton(this, R.drawable.bd_viewer_share, "Share", false, ::share)
-    tools = LinearLayout(this).apply {
+    val tools = LinearLayout(this).apply {
       background = glass()
       setPadding(dp(6), dp(2), dp(6), dp(2))
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) addView(saveButton)
       addView(copyButton)
+      addView(linkButton)
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) addView(saveButton)
       addView(shareButton)
     }
+    foot = ViewerFoot(this, tools)
     root.addView(backdrop, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
     root.addView(pager, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
     root.addView(top, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-    root.addView(tools, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
-    ViewCompat.setOnApplyWindowInsetsListener(tools) { view, insets ->
-      val safe = insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.systemBars())
-      (view.layoutParams as FrameLayout.LayoutParams).bottomMargin = safe.bottom + view.dp(16)
-      view.requestLayout()
-      insets
-    }
+    root.addView(foot, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
     top.alpha = 0f
-    tools.alpha = 0f
+    foot.alpha = 0f
     select(shown.index)
   }
 
@@ -138,6 +138,8 @@ class PictureActivity : Activity() {
     if (position != shown.index) pages[shown.index]?.picture?.resetZoom()
     shown.index = position
     top.show(shown.names[position], if (shown.names.size > 1) "${position + 1} of ${shown.names.size}" else null)
+    foot.show(shown.captions[position])
+    linkButton.visibility = if (shown.links[position].isNullOrEmpty()) View.GONE else View.VISIBLE
     refreshTools()
     ask(position)
     for (near in shown.names.indices) {
@@ -254,7 +256,7 @@ class PictureActivity : Activity() {
 
   private fun showBars(visible: Boolean) {
     barsShown = visible
-    for (bar in listOf(top, tools)) {
+    for (bar in listOf(top, foot)) {
       if (visible) bar.visibility = View.VISIBLE
       bar.animate().alpha(if (visible) 1f else 0f).setDuration(180).withEndAction { if (!visible) bar.visibility = View.INVISIBLE }.start()
     }
@@ -268,7 +270,7 @@ class PictureActivity : Activity() {
     val source = visibleSource()
     val from = if (picture?.drawable != null && source != null) frameOf(source, picture.drawable) else null
     top.animate().alpha(1f).setDuration(240).start()
-    tools.animate().alpha(1f).setDuration(240).start()
+    foot.animate().alpha(1f).setDuration(240).start()
     if (picture == null || source == null || from == null) {
       pager.alpha = 0f
       pager.animate().alpha(1f).setDuration(220).start()
@@ -387,6 +389,12 @@ class PictureActivity : Activity() {
     val link = PictureFiles.shared(this, name, bytes)
     getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newUri(contentResolver, name, link))
     confirm(copyButton, R.drawable.bd_viewer_copy)
+  }
+
+  private fun copyLink() {
+    val link = shown.links[shown.index] ?: return
+    getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Link", link))
+    confirm(linkButton, R.drawable.bd_viewer_link)
   }
 
   private fun share() {
