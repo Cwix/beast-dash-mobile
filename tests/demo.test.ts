@@ -250,7 +250,7 @@ describe('streams', () => {
     expect(first.events[0]!.body).toMatchObject({ state: 'working', turn: { text: '', tools: [] } });
     expect(first.events.filter(event => event.name === 'delta')).toHaveLength(10);
     await advance(60_000);
-    expect(squeeze(first.names()).slice(-3)).toEqual(['delta', 'result', 'state']);
+    expect(squeeze(first.names()).slice(-4)).toEqual(['delta', 'tasks', 'result', 'state']);
     expect(second.names()).toEqual(first.names());
     expect(claudeOf(await stateOf(demo), WORKING).state).toBe('needs-you');
   });

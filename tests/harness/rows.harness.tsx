@@ -25,6 +25,7 @@ const actions: RowActions = {
   editQueued: () => {},
   sendAgain: () => {},
   discard: () => {},
+  stopTask: () => {},
   renderAsk: () => null,
 }
 

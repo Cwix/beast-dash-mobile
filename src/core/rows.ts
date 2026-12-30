@@ -1,4 +1,4 @@
-import type { BackgroundWork, Block, ChatState, Row, RowData, RowKind, RowOf, Step, ToolStep, Turn } from './contract'
+import type { BackgroundWork, Block, ChatState, Row, RowData, RowKind, RowOf, Step, TaskKind, ToolStep, Turn, WorkTask } from './contract'
 import { blocksOf } from './markdown'
 import { isVideo } from './pictures'
 import SHARED_CHAT from './shared-chat.cjs'
@@ -19,6 +19,16 @@ export function backgroundText({ agents, commands }: BackgroundWork): string {
   const running = commands > 1 ? `${commands} commands running` : commands ? 'Command running' : ''
   if (agents) return [`${agents} agent${agents === 1 ? '' : 's'} working`, running].filter(Boolean).join(' · ')
   return running || 'Waiting'
+}
+
+export const TASK_NOUNS: Record<TaskKind, string> = { agent: 'agent', shell: 'command', monitor: 'monitor', task: 'task' }
+
+export function countText(tasks: WorkTask[]): string {
+  const parts = (Object.keys(TASK_NOUNS) as TaskKind[]).flatMap(kind => {
+    const count = tasks.filter(task => task.kind === kind).length
+    return count ? [`${count} ${TASK_NOUNS[kind]}${count === 1 ? '' : 's'}`] : []
+  })
+  return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0] ?? ''
 }
 
 export function groupSummary(tools: ToolStep[]): string {
@@ -179,7 +189,7 @@ export function rowsOf(state: ChatState): Row[] {
   for (const ask of state.asks) out.push(row(`ask:${ask.rid}`, 'ask', { ask, enabled: state.link === 'live', refusable: state.connected }))
   for (const item of state.outbox) if (item.mode === 'queue') out.push(row(`o:${item.id}`, 'outbox', { from: 'outbox', item }))
   for (const item of state.queued) out.push(row(`q:${item.id}`, 'outbox', { from: 'queued', item }))
-  out.push(row('end', 'end', { working: state.working, since: state.since, background: state.background }))
+  out.push(row('end', 'end', { working: state.working, since: state.since, background: state.background, tasks: state.working ? state.tasks : [], toolRunning: state.working && state.toolRunning }))
   return out
 }
 
@@ -222,6 +232,8 @@ export const removedRowsOf = (state: ChatState): Row[] =>
     asks: [],
     working: false,
     background: null,
+    tasks: [],
+    toolRunning: false,
   })
 
 const runsText = (runs: { text: string }[]): string => runs.map(r => r.text).join('')

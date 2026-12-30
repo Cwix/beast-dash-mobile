@@ -21,6 +21,7 @@ const actions: RowActions = {
   editQueued: () => {},
   sendAgain: () => {},
   discard: () => {},
+  stopTask: () => {},
   renderAsk: () => null,
 }
 
@@ -33,6 +34,7 @@ const phone = (answer: () => Promise<WriteOutcome>) => {
       ports: {
         now: Date.now,
         newId: () => `o${++ids}`,
+        after: () => () => {},
         kv: {
           get: key => store.get(key) ?? null,
           set: (key, value) => void store.set(key, value),
@@ -115,6 +117,7 @@ describe('a send that goes wrong on the way', () => {
         ports: {
           now: ports.now,
           newId: ports.newId,
+          after: ports.after,
           kv: {
             get: key => store.get(key) ?? null,
             set: (key, value) => void store.set(key, value),

@@ -91,7 +91,7 @@ const setup = (options: { kv?: Kv; skew?: number } = {}) => {
     running = app;
     known = { ...nothing, ahead: Math.floor((w.clock.now() + (options.skew ?? 0)) / 1000) * 1000 - w.clock.now() };
     const http: typeof w.ports.http = (req) => (app.alive ? w.ports.http(req) : new Promise(() => {}));
-    return createOutbox({ ports: { now: w.clock.now, newId: w.ports.newId, kv }, write: createWrite({ http, after: w.clock.after }, SERVER), link: () => 'live' });
+    return createOutbox({ ports: { now: w.clock.now, newId: w.ports.newId, after: w.clock.after, kv }, write: createWrite({ http, after: w.clock.after }, SERVER), link: () => 'live' });
   };
   const drain = async (outbox: Outbox) => {
     for (let i = 0; i < 60 && (server.inbox.length || server.jobs.some((job) => job.state === 'waiting')); i++) {

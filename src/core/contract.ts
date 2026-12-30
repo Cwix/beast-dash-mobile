@@ -135,6 +135,8 @@ export interface ChatState {
   working: boolean;
   since: number | null;
   background: BackgroundWork | null;
+  tasks: WorkTask[];
+  toolRunning: boolean;
   asks: PendingAsk[];
   queued: QueuedMessage[];
   outbox: OutboxItem[];
@@ -145,6 +147,20 @@ export interface BackgroundWork {
   commands: number;
   since: number | null;
   items: string[];
+}
+
+export type TaskKind = 'agent' | 'shell' | 'monitor' | 'task';
+
+export type TaskStop = { state: 'stopping' } | { state: 'failed'; error: string };
+
+export interface WorkTask {
+  id: string;
+  kind: TaskKind;
+  description: string;
+  progress: string | null;
+  startedAt: number | null;
+  stoppable: boolean;
+  stop: TaskStop | null;
 }
 
 export interface LiveAnswer {
@@ -340,6 +356,8 @@ export interface EndRow {
   working: boolean;
   since: number | null;
   background: BackgroundWork | null;
+  tasks: WorkTask[];
+  toolRunning: boolean;
 }
 
 export interface RowData {
@@ -825,6 +843,8 @@ export interface LiveTask {
   kind?: string | null;
   description?: string | null;
   startedAt?: number | null;
+  progress?: string | null;
+  owed?: boolean;
 }
 
 export type RunnerState = 'starting' | 'working' | 'idle' | 'exited' | (string & {});
@@ -855,6 +875,12 @@ export interface SnapshotEvent {
   error?: string | null;
   stale?: boolean;
   tasks?: LiveTask[];
+  stopTask?: boolean;
+}
+
+export interface TasksEvent {
+  ev: 'tasks';
+  tasks: LiveTask[];
 }
 
 export interface DeltaEvent {
@@ -917,6 +943,7 @@ export interface ResolvedEvent {
 
 export type LiveEvent =
   | SnapshotEvent
+  | TasksEvent
   | DeltaEvent
   | BlockEvent
   | ToolEvent
