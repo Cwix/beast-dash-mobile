@@ -1,5 +1,6 @@
 export { BDChrome } from './BDChrome.nitro'
 export { Accessible, type AccessibleProps } from './Accessible'
+export { Dots, type DotsProps } from './Dots'
 export { Ring, type RingProps } from './Ring'
 export { Shimmer, type ShimmerProps } from './Shimmer'
 export { ShowPage, type ShowPageProps } from './ShowPage'

@@ -118,6 +118,29 @@ final class BDChromeTests: XCTestCase {
         XCTAssertNil(view.dot.path)
     }
 
+    func testDotsMoveOnlyWhenActiveInAWindow() throws {
+        let view = DotsView(frame: CGRect(x: 0, y: 0, width: 26, height: 20))
+        let dots = try XCTUnwrap(view.ring.sublayers) + XCTUnwrap(view.square.sublayers)
+        XCTAssertEqual(dots.count, 7)
+        let moving = { dots.filter { $0.animation(forKey: DotsView.loop) != nil }.count }
+        view.isActive = true
+        XCTAssertEqual(moving(), 0)
+        window.addSubview(view)
+        XCTAssertEqual(moving(), 7)
+        view.isSquare = true
+        XCTAssertNotNil(view.square.animation(forKey: DotsView.swap))
+        XCTAssertEqual(view.square.value(forKeyPath: "transform.scale") as? CGFloat, 1)
+        view.isActive = false
+        XCTAssertEqual(moving(), 0)
+        XCTAssertNil(view.square.animation(forKey: DotsView.swap))
+        view.isSquare = false
+        XCTAssertNil(view.ring.animation(forKey: DotsView.swap))
+        XCTAssertEqual(view.ring.value(forKeyPath: "transform.scale") as? CGFloat, 1)
+        view.isActive = true
+        view.removeFromSuperview()
+        XCTAssertEqual(moving(), 0)
+    }
+
     func testWaveMovesOnlyInAWindow() {
         let view = WaveView(frame: CGRect(x: 0, y: 0, width: 200, height: 60))
         XCTAssertNil(view.link)

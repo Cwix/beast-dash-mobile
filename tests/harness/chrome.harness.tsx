@@ -1,4 +1,4 @@
-import { Accessible, BDChrome, Ring, Shimmer, Spinner, Wave, type AccessibleProps } from 'app-bdchrome'
+import { Accessible, BDChrome, Dots, Ring, Shimmer, Spinner, Wave, type AccessibleProps } from 'app-bdchrome'
 import { describe, expect, it, render, waitFor } from 'nitro-ui-harness'
 import { LiquidGlassView } from 'nitro-ui-glass'
 import { TapGestureRecognizer, TextInput, View, type TextInputRef, type ViewSpec } from 'nitro-ui-renderer'
@@ -146,6 +146,27 @@ describe('Ring', () => {
     await rerender(context(44, undefined, '#ff0000'))
     await rerender(context(100, 100))
     expect(size(ring)).toEqual({ width: 14, height: 14 })
+    await unmount()
+  })
+})
+
+describe('Dots', () => {
+  let dots: ViewSpec | null = null
+
+  const context = (square: boolean, active: boolean, color = '#d97757') => (
+    <View layout={{ flex: 1, alignItems: 'flex-start' }}>
+      <Dots color={color} square={square} active={active} layout={{ width: 26, height: 20 }} ref={(view) => { dots = view }} />
+    </View>
+  )
+
+  it('switches between the ring and the square, running and still, and goes away', async () => {
+    const { rerender, unmount } = await render(context(false, true))
+    expect(size(dots)).toEqual({ width: 26, height: 20 })
+    await rerender(context(true, true))
+    await rerender(context(false, true, '#ff0000'))
+    await rerender(context(true, false))
+    await rerender(context(false, false))
+    expect(size(dots)).toEqual({ width: 26, height: 20 })
     await unmount()
   })
 })
