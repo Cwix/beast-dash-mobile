@@ -93,7 +93,7 @@ const linkTo = (address: string, code = 'ABCD-2345') => `beastdash://pair?addres
 const DRAFT = JSON.stringify({ draft: 'half a message', entries: [], receipts: [], pulls: [] })
 const off: PushStatus = { state: 'off', message: '' }
 
-async function start(saved: Server | null, initialURLs: string[] = [], { apiMin = 1, events, locked = false, scan }: { apiMin?: number; events?: string; locked?: boolean; scan?: Device['scan'] } = {}) {
+async function start(saved: Server | null, initialURLs: string[] = [], { apiMin = 1, events, locked = false, pull, scan }: { apiMin?: number; events?: string; locked?: boolean; pull?: [number, object]; scan?: Device['scan'] } = {}) {
   const box = { saved, locked }
   const kv = new Map<string, string>([['outbox.work', DRAFT], ['kv.keys', JSON.stringify(['outbox.work'])]])
   const requests: HttpRequest[] = []
@@ -119,6 +119,7 @@ async function start(saved: Server | null, initialURLs: string[] = [], { apiMin 
       }
       if (request.url.endsWith('/api/pair')) return reply(...(await answer.pair()))
       if (request.url.endsWith('/api/pair/remove')) return reply(200, { ok: true })
+      if (pull && request.url.includes('/api/pull?')) return reply(...pull)
       if (events && request.url.endsWith('/api/events')) return { ...reply(200, {}), stream: () => new ReadableStream<Uint8Array>({ start: stream => stream.enqueue(new TextEncoder().encode(events)) }) }
       return new Promise(() => {})
     },
@@ -284,6 +285,31 @@ describe('a file of a chat', () => {
     p.navigation.goBack()
     await wait()
     expect(p.screens()).toEqual(['Chats'])
+  })
+})
+
+describe('the menu of a pull request', () => {
+  const LINK = 'https://github.com/acme/shop/pull/12'
+  const held = async (link: string, reply?: [number, object]) => {
+    const p = await start(HOME, [], { pull: reply })
+    p.navigation.navigate('Link', { link })
+    await wait()
+    return p
+  }
+  const asked = (p: Awaited<ReturnType<typeof held>>) => p.requests.filter(({ url }) => url.includes('/api/pull')).map(({ url }) => url)
+
+  test('shows its state, title and author above the actions', async () => {
+    const p = await held(LINK, [200, { repo: 'acme/shop', number: 12, title: 'Add a card', author: 'ann', state: 'merged' }])
+    for (const text of ['acme/shop #12', 'Merged', 'Add a card', 'by ann', LINK, 'Open', 'Copy link', 'Share']) expect(p.says(text) || p.has(text)).toBe(true)
+    expect(asked(p)).toEqual([`${HOME.url}/api/pull?repo=acme%2Fshop&number=12`])
+  })
+
+  test('is the plain menu when the server has no access, and another link asks nothing', async () => {
+    const p = await held(LINK, [404, { error: 'no pull request' }])
+    expect(p.says(LINK)).toBe(true)
+    expect(p.says('acme/shop #12')).toBe(false)
+    expect(asked(p)).toHaveLength(1)
+    expect(asked(await held('https://github.com/acme/shop/issues/12'))).toEqual([])
   })
 })
 

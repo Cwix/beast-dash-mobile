@@ -87,7 +87,7 @@ describe('blocksOf', () => {
   test('gives a link its short name and icon and keeps what was written', () => {
     expect(runs('See https://github.com/a/b/pull/3 and `/x/y/a.ts:7`')).toEqual([
       { text: 'See ' },
-      { text: 'b#3', raw: 'https://github.com/a/b/pull/3', link: 'https://github.com/a/b/pull/3', icon: 'github' },
+      { text: 'b#3', raw: 'https://github.com/a/b/pull/3', link: 'https://github.com/a/b/pull/3', icon: 'github', pull: 'a/b#3' },
       { text: ' and ' },
       { text: 'a.ts:7', raw: '/x/y/a.ts:7', link: '/x/y/a.ts:7', icon: 'file', code: true },
     ])

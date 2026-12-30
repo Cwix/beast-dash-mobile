@@ -559,6 +559,12 @@ const EMPTY = {
   prompts: { prompts: [] }, paths: { items: [] }, subagents: { agents: [] }, worktrees: { items: [] }, history: { items: [] },
 };
 
+const PULLS = ['open', 'draft', 'merged', 'closed'];
+function pullOf(repo, number) {
+  if (!PULLS[number - 1]) return [404, { error: 'no pull request' }];
+  return [200, { repo, number, title: 'Keep the cart when the page is reloaded', author: 'ann', state: PULLS[number - 1] }];
+}
+
 function get(url) {
   const [route, name] = url.pathname.split('/').filter(Boolean).slice(1).map(decodeURIComponent), q = url.searchParams;
   if (route === 'version') return [200, { v: 'fixtures', deviceCache: false, ...api }];
@@ -566,6 +572,7 @@ function get(url) {
   if (route === 'push' && name === 'key') return [200, { key: pushKey, subs: pushSubs.size }];
   if (route === 'paste-image') return [405, { error: 'POST only' }];
   if (route === 'locate-file') return locate(q.get('p') || '');
+  if (route === 'pull') return pullOf(q.get('repo'), Number(q.get('number')));
   if (route === 'read') return content(q.get('path') || '');
   if (route === 'tree') return tree(q.get('path') || '');
   if (route === 'state') return [200, { ...state, stats: lastStats, statsHistory }];

@@ -11,6 +11,7 @@ import type {
   PlanDetail,
   PlanSummary,
   Ports,
+  Pull,
   Server,
   SideReply,
   ToolDetail,
@@ -51,6 +52,7 @@ export interface Api {
   showUrl(id: string): string;
   iconUrl(icon: string): string;
   siteIconUrl(host: string): string;
+  pull(repo: string, number: number): Promise<Reply<Pull>>;
   headers(): Record<string, string>;
 }
 
@@ -123,6 +125,7 @@ export function createApi(ports: Pick<Ports, 'http' | 'after'>, server: Pick<Ser
     showUrl: id => address(`show/${encodeURIComponent(id)}`),
     iconUrl: icon => `${root}${icon}`,
     siteIconUrl: host => address('site-icon', { host }),
+    pull: (repo, number) => get('pull', { repo, number }),
     headers,
   };
 }

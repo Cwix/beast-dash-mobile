@@ -61,6 +61,10 @@
     "POST chat-new": { "body": ["target", "cwd", "account", "text", "empty", "model", "effort"], "reply": "NewChat" },
     "POST side-open": { "body": ["session"], "reply": "SideChat" },
     "POST codex-models": { "body": ["account"], "reply": "CodexModels" },
+    "POST auth/start": { "body": ["account"], "reply": "SignInStarted" },
+    "POST auth/code": { "body": ["account", "id", "code"], "reply": "Done" },
+    "POST auth/cancel": { "body": ["account"], "reply": "Done" },
+    "POST auth/retry": { "body": ["session", "dismiss"], "reply": "Done" },
     "GET plans": { "reply": "Plans" },
     "GET plan/:repo/:topic": { "reply": "PlanDetail" },
     "POST plan-answer": { "body": ["id", "q", "text"], "reply": "Done" },
@@ -82,7 +86,8 @@
     "GET tree/:id": { "query": ["path"], "reply": "Tree" },
     "GET download/:id": { "query": ["path", "inline"], "reply": "bytes" },
     "GET icon/:project": { "reply": "bytes" },
-    "GET site-icon": { "query": ["host"], "reply": "bytes" }
+    "GET site-icon": { "query": ["host"], "reply": "bytes" },
+    "GET pull": { "query": ["repo", "number"], "reply": "Pull" }
   },
   "errors": {
     "401": "NotPaired",
@@ -175,7 +180,10 @@
     },
     "Question": { "question": "string", "header?": "string", "options": "Option[]", "multiSelect?": "boolean" },
     "Option": { "label": "string", "description?": "string" },
-    "Overview": { "limits": "Limits{}", "schedule": "Job[]" },
+    "Overview": { "limits": "Limits{}", "schedule": "Job[]", "auth?": "Auth{}" },
+    "Auth": { "provider": "string", "loggedIn": "boolean|null", "needsLogin": "boolean", "retry": "string[]", "login": "SignIn|null" },
+    "SignIn": { "id": "string", "state": "string", "url": "string|null", "deviceCode": "string|null", "endsAt": "number", "message": "string" },
+    "SignInStarted": { "ok": "true", "login": "SignIn" },
     "Limits": { "plan": "string|null", "session": "LimitWindow|null", "weekly": "LimitWindow|null", "scoped": "ScopedWindow[]", "error": "string|null", "stale": "boolean" },
     "LimitWindow": { "pct": "number|null", "resetsAt": "number|null", "reset?": "boolean", "severity": "string|null" },
     "ScopedWindow": { "name": "string", "pct": "number|null", "resetsAt": "number|null", "reset?": "boolean", "severity": "string|null" },
@@ -336,6 +344,7 @@
 
     "Scheduled": { "ok": "true", "job": "Job" },
     "NewChat": { "ok": "true", "name": "string", "sent?": "boolean" },
+    "Pull": { "repo": "string", "number": "number", "title": "string", "author": "string|null", "state": "'open'|'draft'|'merged'|'closed'" },
     "SideChat": { "ok": "true", "name": "string" },
     "CodexModels": { "models": "CodexModel[]" },
     "CodexModel": { "id": "string", "name": "string", "isDefault": "boolean", "efforts": "string[]" },

@@ -5,7 +5,9 @@ import { View, type ViewRef } from 'nitro-ui-renderer'
 import { ImageFactory, type Image } from 'nitro-ui-renderer/hybrids'
 import type { Link, Run, Session } from '../../src/core/contract'
 import { blocksOf } from '../../src/core/markdown'
+import { createPulls } from '../../src/core/pulls'
 import { createImages } from '../../src/core/siteIcons'
+import { PullsContext } from '../../src/ui/pulls'
 import { chatData, ChatRow } from '../../src/ui/Chats'
 import { Tag } from '../../src/ui/kit'
 import type { RowActions } from '../../src/ui/rows/actions'
@@ -131,6 +133,37 @@ describe('a link in a message that is already on screen', () => {
     arrive()
     await waitFor(() => expect(shown[0]?.icon?.color).toBeUndefined())
     expect(shown[0]?.icon?.image).toBeDefined()
+    await unmount()
+  })
+})
+
+describe('a link to a pull request that is already on screen', () => {
+  it('gets the colour of its state when that arrives, and one still being written asks nothing', async () => {
+    let arrive = () => {}
+    const asked: number[] = []
+    const pulls = createPulls(() => ({
+      pull: (repo, number) => {
+        asked.push(number)
+        return new Promise((resolve) => { arrive = () => resolve({ ok: true, status: 200, data: { repo, number, title: 'Add a card', author: 'ann', state: 'merged' } }) })
+      },
+    }))
+    const link: Run[] = [
+      { text: 'b#3', link: 'https://github.com/a/b/pull/3', pull: 'a/b#3', icon: 'github' },
+      { text: 'b#4', link: 'https://github.com/a/b/pull/4', pull: 'a/b#4', icon: 'github', typing: true },
+    ]
+    let shown: RichTextRun[] = []
+    function Seen() {
+      shown = useLinkIcons(link)
+      return null
+    }
+    const { unmount } = await render(<PullsContext.Provider value={pulls}><Seen /></PullsContext.Provider>)
+    await waitFor(() => expect(shown[0]?.icon?.image).toBeDefined())
+    const plain = shown[0]?.icon?.color
+    expect(plain).toBe(shown[1]?.icon?.color)
+    await waitFor(() => expect(asked).toEqual([3]))
+    arrive()
+    await waitFor(() => expect(shown[0]?.icon?.color).not.toBe(plain))
+    expect(shown[1]?.icon?.color).toBe(plain)
     await unmount()
   })
 })

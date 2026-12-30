@@ -242,6 +242,7 @@ export interface Run {
   raw?: string;
   icon?: 'github' | 'gitlab' | 'globe' | 'site' | 'file' | 'photo' | 'play';
   host?: string;
+  pull?: string;
   typing?: boolean;
 }
 
@@ -1179,6 +1180,14 @@ export interface CodexModel {
   name: string;
   isDefault: boolean;
   efforts: string[];
+}
+
+export interface Pull {
+  repo: string;
+  number: number;
+  title: string;
+  author: string | null;
+  state: 'open' | 'draft' | 'merged' | 'closed';
 }
 
 export interface SideReply {

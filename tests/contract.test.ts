@@ -170,6 +170,7 @@ async function walk(ports: Pick<Ports, 'http' | 'after'>, server: Pick<Server, '
   await write('push-ios-subscribe', { token: 'ab'.repeat(32), key: Buffer.alloc(32).toString('base64'), env: 'sandbox', label: 'Phone' });
   await write('push-ios-unsubscribe', { token: 'ab'.repeat(32) });
   await api.codexModels('codex');
+  await api.pull('acme/shop', 1);
 
   for (const { name, claude } of state.runtime.sessions) {
     const ask = claude?.ask;
@@ -333,6 +334,7 @@ describe('the routes', () => {
       showUrl: () => ports.http({ method: 'GET', url: api.showUrl('a') }),
       iconUrl: () => ports.http({ method: 'GET', url: api.iconUrl('/api/icon/a?v=1') }),
       siteIconUrl: () => ports.http({ method: 'GET', url: api.siteIconUrl('a.com') }),
+      pull: () => api.pull('a/b', 1),
       headers: () => api.headers(),
     };
     for (const call of Object.values(every)) await call();

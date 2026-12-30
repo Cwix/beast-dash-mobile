@@ -1,6 +1,7 @@
 import { getDefaults, Lexer, Tokenizer, type Token, type Tokens } from 'marked'
 import type { Block, ImageBlock, Run } from './contract'
 import { isPicture, isVideo } from './pictures'
+import { pullKey } from './pulls'
 import SHARED_CHAT from './shared-chat.cjs'
 
 const LIST_DEPTH = 8
@@ -300,13 +301,13 @@ function mapRuns(b: Block, change: (runs: Run[]) => Run[]): Block {
   return b
 }
 
-function lookOf(link: string, text: string): Pick<Run, 'text' | 'icon' | 'host'> | null {
+function lookOf(link: string, text: string): Pick<Run, 'text' | 'icon' | 'host' | 'pull'> | null {
   if (isPath(link)) {
     const { path, label } = SHARED_CHAT.fileOf(link, text)
     return { text: label, icon: isPicture(path) ? 'photo' : isVideo(path) ? 'play' : 'file' }
   }
   const web = SHARED_CHAT.linkOf(link, text)
-  return web && { text: web.label, icon: web.icon, ...(web.icon === 'site' ? { host: SHARED_CHAT.iconHost(web.host)! } : {}) }
+  return web && { text: web.label, icon: web.icon, ...(web.icon === 'site' ? { host: SHARED_CHAT.iconHost(web.host)! } : {}), ...(web.kind === 'pull' ? { pull: pullKey(web) } : {}) }
 }
 
 function labelled(runs: Run[]): Run[] {

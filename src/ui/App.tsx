@@ -30,6 +30,8 @@ import { sendReport, type Report } from '../core/report'
 import { createSaves } from '../core/saves'
 import { showLoader } from '../core/shows'
 import { createSides } from '../core/side'
+import { createPulls, pullKey } from '../core/pulls'
+import SHARED_CHAT from '../core/shared-chat.cjs'
 import { createImages, NO_IMAGES, siteIconLoader, type Images } from '../core/siteIcons'
 import { iconRenderer } from '../platform/icons'
 import { useLinks as usePhoneLinks } from '../platform/link'
@@ -52,6 +54,7 @@ import { NewChat } from './NewChat'
 import { Plan } from './Plan'
 import { Questions } from './Questions'
 import { openLink } from './rows/actions'
+import { PullsContext, usePull } from './pulls'
 import { SiteIconsContext } from './rows/linkIcons'
 import { FilesContext, type Files as FileActions } from './rows/parts'
 import { Settings } from './Settings'
@@ -160,6 +163,7 @@ export function createStore({ ports: base, media, icons: renderer }: Device) {
   const dictations = new Map<string, Dictation>()
   const icons: Icons<Image> = renderer ? createIcons(scoped, (on) => createApi(scoped, on), renderer) : NO_ICONS
   const siteIcons: Images<Image> = renderer ? createImages(siteIconLoader(scoped, apiNow, renderer)) : NO_IMAGES
+  const pulls = createPulls(apiNow)
   connection.subscribe(() => {
     const state = connection.state()
     if (server && state) icons.sync(server, state.projects ?? [], connection.link() === 'live')
@@ -171,6 +175,7 @@ export function createStore({ ports: base, media, icons: renderer }: Device) {
     connection,
     icons,
     siteIcons,
+    pulls,
     write,
     outbox,
     asks,
@@ -186,6 +191,7 @@ export function createStore({ ports: base, media, icons: renderer }: Device) {
       sides.clear()
       finds.close()
       siteIcons.clear()
+      pulls.clear()
     },
     chatOf(name: string, on: Server) {
       const known = chats.get(name)
@@ -379,6 +385,8 @@ function LinkRoute({ store, server, device, onLeaveDemo, link }: Screen & { link
   const navigation = useNavigation<StackNavigationProp<Routes>>()
   const files = useContext(FilesContext)
   const [file] = useState(() => (isWebLink(link) ? null : filePath(link, store.connection.state())))
+  const web = SHARED_CHAT.linkOf(link)
+  const pull = usePull(web ? pullKey(web) : undefined)
   const after = useRef(() => {})
   useEffect(() => () => void setTimeout(after.current), [])
   const close = (then = () => {}) => {
@@ -398,7 +406,7 @@ function LinkRoute({ store, server, device, onLeaveDemo, link }: Screen & { link
   const actions = file
     ? [open, copy('Copy path', 'copy', file.path), ...(onLeaveDemo ? [] : [copy('Copy link', 'link', fileLink(server, file))])]
     : [open, copy('Copy link', 'link', link), { label: 'Share', icon: 'share' as const, onPress: () => close(() => device.viewer?.shareText(link)) }]
-  return <LinkMenu address={file ? file.path : link} actions={actions} />
+  return <LinkMenu address={file ? file.path : link} actions={actions} pull={pull} />
 }
 
 function PictureRoute({ store, server, device, onLeaveDemo, link }: Screen & { link: string }) {
@@ -786,6 +794,7 @@ function Root({ device, links, navigation, onDisconnected, onDemo, onLeaveDemo }
 
   return (
     <IconsContext.Provider value={store.icons}>
+      <PullsContext.Provider value={store.pulls}>
       <SiteIconsContext.Provider value={store.siteIcons}>
         <Files
           store={store}
@@ -863,6 +872,7 @@ function Root({ device, links, navigation, onDisconnected, onDemo, onLeaveDemo }
           </NavigationContainer>
         </Files>
       </SiteIconsContext.Provider>
+      </PullsContext.Provider>
     </IconsContext.Provider>
   )
 }
