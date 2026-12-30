@@ -105,23 +105,26 @@ final class HybridBDViewer: HybridBDViewerSpec {
 
 private weak var shareSheet: UIActivityViewController?
 
-private func share(_ item: Any, temporary file: URL? = nil, presented: ((Bool) -> Void)? = nil) {
+private func share(_ item: Any, temporary file: URL? = nil, finished: ((Bool) -> Void)? = nil) {
   let folder = file?.deletingLastPathComponent()
   onTopController { top in
     guard let presenter = top else {
       if let folder { try? FileManager.default.removeItem(at: folder) }
-      presented?(false)
+      finished?(false)
       return
     }
     let sheet = UIActivityViewController(activityItems: [item], applicationActivities: nil)
     sheet.popoverPresentationController?.sourceView = presenter.view
     sheet.popoverPresentationController?.sourceRect = CGRect(x: presenter.view.bounds.midX, y: presenter.view.bounds.midY, width: 0, height: 0)
     sheet.popoverPresentationController?.permittedArrowDirections = []
-    sheet.completionWithItemsHandler = { activity, done, _, _ in
-      if let folder, done || activity == nil { try? FileManager.default.removeItem(at: folder) }
+    sheet.completionWithItemsHandler = { [weak sheet] activity, done, _, _ in
+      guard done || activity == nil else { return }
+      sheet?.completionWithItemsHandler = nil
+      if let folder { try? FileManager.default.removeItem(at: folder) }
+      finished?(true)
     }
     shareSheet = sheet
-    presenter.present(sheet, animated: true) { presented?(true) }
+    presenter.present(sheet, animated: true)
   }
 }
 

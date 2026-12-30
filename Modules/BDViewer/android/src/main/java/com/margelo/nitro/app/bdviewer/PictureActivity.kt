@@ -386,9 +386,18 @@ class PictureActivity : Activity() {
   private fun copyPicture() {
     val bytes = originals[shown.index] ?: return
     val name = shown.names[shown.index]
-    val link = PictureFiles.shared(this, name, bytes)
-    getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newUri(contentResolver, name, link))
-    confirm(copyButton, R.drawable.bd_viewer_copy)
+    work.execute {
+      val link = runCatching { PictureFiles.shared(this, name, bytes) }.getOrNull()
+      runOnUiThread {
+        if (ended) return@runOnUiThread
+        if (link == null) {
+          say("Couldn't copy the picture")
+        } else {
+          getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newUri(contentResolver, name, link))
+          confirm(copyButton, R.drawable.bd_viewer_copy)
+        }
+      }
+    }
   }
 
   private fun copyLink() {
@@ -400,13 +409,22 @@ class PictureActivity : Activity() {
   private fun share() {
     val bytes = originals[shown.index] ?: return
     val name = shown.names[shown.index]
-    val link = PictureFiles.shared(this, name, bytes)
-    val send = Intent(Intent.ACTION_SEND)
-      .setType(PictureFiles.mimeOf(name))
-      .putExtra(Intent.EXTRA_STREAM, link)
-      .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    send.clipData = ClipData.newUri(contentResolver, name, link)
-    startActivity(Intent.createChooser(send, null))
+    work.execute {
+      val link = runCatching { PictureFiles.shared(this, name, bytes) }.getOrNull()
+      runOnUiThread {
+        if (ended) return@runOnUiThread
+        if (link == null) {
+          say("Couldn't share the picture")
+        } else {
+          val send = Intent(Intent.ACTION_SEND)
+            .setType(PictureFiles.mimeOf(name))
+            .putExtra(Intent.EXTRA_STREAM, link)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+          send.clipData = ClipData.newUri(contentResolver, name, link)
+          startActivity(Intent.createChooser(send, null))
+        }
+      }
+    }
   }
 
   private fun confirm(button: ViewerButton, icon: Int) {

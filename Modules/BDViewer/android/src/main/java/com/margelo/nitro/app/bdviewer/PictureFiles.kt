@@ -25,6 +25,7 @@ internal object PictureFiles {
 
   fun load(url: String, headers: Map<String, String>): ByteArray? = runCatching {
     val link = URL(url).openConnection() as HttpURLConnection
+    link.instanceFollowRedirects = false
     link.connectTimeout = 15_000
     link.readTimeout = 30_000
     for ((name, value) in headers) link.setRequestProperty(name, value)

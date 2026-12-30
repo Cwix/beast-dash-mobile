@@ -32,6 +32,15 @@ final class PictureNavigation: UINavigationController {
   override var childForHomeIndicatorAutoHidden: UIViewController? { topViewController }
 }
 
+private final class NoRedirects: NSObject, URLSessionTaskDelegate {
+  func urlSession(
+    _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void
+  ) {
+    completionHandler(nil)
+  }
+}
+
 final class PictureViewer: UIViewController, UIScrollViewDelegate, UIGestureRecognizerDelegate {
   static weak var current: PictureViewer?
   private static let pageGap: CGFloat = 20
@@ -41,7 +50,7 @@ final class PictureViewer: UIViewController, UIScrollViewDelegate, UIGestureReco
   private let captions: [String?]
   private let sources: [WeakView]
   private let requests: [URLRequest]
-  private let session = URLSession(configuration: .ephemeral)
+  private let session = URLSession(configuration: .ephemeral, delegate: NoRedirects(), delegateQueue: nil)
   private var placeholders: [UIImage?] = []
   private var originals: [Int: Data] = [:]
   private var asked: Set<Int> = []

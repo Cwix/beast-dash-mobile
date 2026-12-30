@@ -469,7 +469,7 @@ function PictureRoute({ store, server, device, onLeaveDemo, link }: Screen & { l
     ...(onLeaveDemo || path.startsWith('~') ? [] : [copy('Copy link', 'link', fileLink(server, { path }))]),
     copy('Copy path', 'copy', path),
     { label: 'Save', icon: 'download', value: saved, onPress: save.start },
-    run('Share', 'share', () => files.sharePicture(link), "Couldn't share it"),
+    run('Share', 'share', () => files.sharePicture(link).then(close), "Couldn't share it"),
   ]
   return <LinkMenu address={path} actions={actions} problem={save.now?.state === 'failed' ? "Couldn't save it" : problem} />
 }
