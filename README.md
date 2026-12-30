@@ -50,6 +50,18 @@ The version stays the same, so users learn about an update from **What's new**. 
 add an entry with the same number at the top of `RELEASES` in `src/core/news.ts` (a test compares them), in words a user
 understands. Put the same text into the release notes of Google Play.
 
+`scripts/release.sh` does the steps below in the right order, together with the dashboard next to this folder:
+
+| Command | What it does |
+|---|---|
+| `scripts/release.sh status` | what is not on the phones yet, and whether JavaScript is enough or the stores are needed |
+| `scripts/release.sh ota` | checks, builds, signs and publishes the JavaScript update, then releases the dashboard that names it |
+| `scripts/release.sh store` | when native code changed: archive and bundle, TestFlight for every tester group, and the AAB for Google Play |
+| `scripts/release.sh stores` | after `store`, once testers can install both: the dashboard release that sends phones to the stores |
+
+Before `ota` and `stores`, write the new version at the top of `docs/guide/whats-new.md` in the dashboard. A server change
+the app needs goes out in that same dashboard release. When the dashboard part stops, fix it and run `bin/release.sh` there.
+
 | Platform | Steps |
 |---|---|
 | iOS | `scripts/ios.sh archive`, then `scripts/ios.sh upload`, which sends that archive to TestFlight |
