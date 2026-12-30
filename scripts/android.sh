@@ -6,6 +6,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
 export PATH="$HOME/.bun/bin:$ANDROID_HOME/platform-tools:$PATH"
+export PYTHONDONTWRITEBYTECODE=1
 APP_ID=com.milanblaz.beastdash
 SERIAL=
 AVD=medium_phone
@@ -57,6 +58,9 @@ case "${1:-}" in
     ;;
   js)
     BASE="$(newest_base android)"
+    # The build of mbedtls leaves Python caches in the package, and the fingerprint of the store build counts them.
+    find node_modules/.bun/nitro-networking@*/node_modules/nitro-networking -name __pycache__ -type d -prune -exec rm -r {} +
+    [ ! -d "$BASE/nitro-networking" ] || cp -a "$BASE/nitro-networking/." node_modules/.bun/nitro-networking@*/node_modules/nitro-networking/
     rm -rf "$ROOT/build/update/android"
     bun run nitro-ui bundle-ota --platform android --base-dir "$BASE" --output-dir "$ROOT/build/update/android" --release-id "$(version_code)"
     ;;
