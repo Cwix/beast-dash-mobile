@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { Reply } from '../src/core/api';
 import { asksOf } from '../src/core/ask';
-import { FRAME, SETTLE_AFTER, WATCH_EVERY, createChat, streamOver, type ChatEvidence, type ChatOutbox, type StreamOptions } from '../src/core/chat';
+import { FRAME, OLDER_TURNS, SETTLE_AFTER, WATCH_EVERY, createChat, streamOver, type ChatEvidence, type ChatOutbox, type StreamOptions } from '../src/core/chat';
 import type { ChatState, DashState, Link, LiveEvent, PastPage, PendingAsk, Phase, Ports, ScheduleJob, Server, Session, SnapshotEvent, Step, ToolStep, TranscriptPage, Turn } from '../src/core/contract';
 import { createOutbox } from '../src/core/outbox';
 import { backgroundText, rowsOf } from '../src/core/rows';
@@ -538,6 +538,26 @@ describe('/clear', () => {
     }
     expect(w.chat.state().sessionId).toBe('s3');
     expect(w.chat.state().turns.filter(turn => turn.id === 'u1')).toHaveLength(1);
+  });
+
+  test('a conversation that grew and ended unseen can be read to its start', async () => {
+    const all = Array.from({ length: 30 }, (_, i) => user(`u${i}`, `Question ${i}`, START - 60_000 + i));
+    const w = world({ saved: { sessionId: 's1', file: '/p/s1.jsonl', turns: all.slice(0, 3), total: 3 } });
+    w.server.past = from => {
+      const end = from.before ? all.findIndex(turn => turn.id === from.before) : all.length;
+      const start = Math.max(0, end - OLDER_TURNS);
+      return ok({ turns: all.slice(start, end), more: start > 0, file: '/p/s1.jsonl' });
+    };
+    w.write([user('n1', 'New', START - 1_000)], { sessionId: 's2', file: '/p/s2.jsonl', past: true });
+    w.chat.open();
+    w.send(snapshot({ sessionId: 's2' }));
+    await w.advance(1_000);
+    expect(w.chat.state().older).toBe('more');
+    await w.chat.older();
+    await w.chat.older();
+    await w.advance(FRAME);
+    expect(w.chat.state().turns.map(turn => turn.id)).toEqual([...all.map(turn => turn.id), 'new-s2', 'n1']);
+    expect(w.chat.state().older).toBe('none');
   });
 
   test('a chat opened after /clear starts with the divider and keeps it when it is used', async () => {

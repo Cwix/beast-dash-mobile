@@ -451,7 +451,7 @@ export function createChat(name: string, parts: ChatParts): Chat {
       const ending = sidOf({ file: last.data.file, sessionId: sid }) === sid ? last.data.turns : [];
       const skipped = await readSkipped(sid, next, ending);
       if (!skipped.ok) return skipped;
-      if (ending.length) history = withPage(history, { sessionId: sid, turns: ending, more: history.more });
+      if (ending.length) history = withPage(history, { sessionId: sid, turns: ending, more: history.more || last.data.more });
       for (const part of skipped.data) history = withPage(history, { sessionId: part.sid, turns: part.turns, more: history.more });
       const over = [sid, ...skipped.data.map(part => part.sid)];
       if (live.turn && over.includes(live.turn.sessionId ?? '')) live = endTurn(live, Infinity);
