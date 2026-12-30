@@ -200,7 +200,6 @@ export function Avatar({ project, size, state, live }: { project: Project | null
   const tint = live ? orgColor(project?.org) : color.dim
   const { corner, glyph } = avatarSizes[size]
   const side = project?.icon ? size - 4 : Math.round(size * 0.56)
-  const needsYou = live && (state?.tint === stateColor.permission || state?.tint === stateColor.needsYou)
   return (
     <View layout={{ width: size, height: size }}>
       <View style={{ background: mix(tint, color.bg, image ? 0.1 : 0.18), cornerRadius: corner, opacity: image && !live ? 0.45 : 1 }} layout={{ width: size, height: size, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }}>
@@ -211,7 +210,7 @@ export function Avatar({ project, size, state, live }: { project: Project | null
         )}
       </View>
       {state && (
-        <View style={{ background: needsYou ? color.surface3 : color.surface, cornerRadius: radius.pill }} layout={{ position: 'absolute', right: -5, bottom: -5, width: 16, height: 16, alignItems: 'center', justifyContent: 'center' }}>
+        <View style={{ background: color.surface, cornerRadius: radius.pill }} layout={{ position: 'absolute', right: -5, bottom: -5, width: 16, height: 16, alignItems: 'center', justifyContent: 'center' }}>
           {live && state.tint === stateColor.working ? (
             <Accessible label="Working" role="image">
               <Spinner color={color.cyan} size={14} lineWidth={2} animating />
