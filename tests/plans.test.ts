@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { Reply } from '../src/core/api';
-import type { Link, OutboxItem, PlanDetail, PlanEvent, PlanSummary, Session } from '../src/core/contract';
-import { ANSWER_HOLD_MS, MAX_ANSWER, QUEUE_HOLD_MS, answersMessage, createPlans, makePlanMessage } from '../src/core/plans';
+import type { DashState, Link, OutboxItem, PlanDetail, PlanEvent, PlanSummary, Session } from '../src/core/contract';
+import { ANSWER_HOLD_MS, MAX_ANSWER, QUEUE_HOLD_MS, answersMessage, continuePlan, createPlans, makePlanMessage, planRunOf, updatePlan, updatePlanMessage } from '../src/core/plans';
 
 const ID = 'shop/offline';
 const CHAT = 'claude-shop';
@@ -24,6 +24,7 @@ function world({ sessions = [] as Session[], link = 'live' as Link, kept = new M
     plans: [planOf([CHAT], 'q1', 'q2')],
     wait: null as Promise<void> | null,
     answer: ok({ ok: true }) as Reply<{ ok: boolean }>,
+    auto: ok({ ok: true }) as Reply<{ ok: boolean; told?: boolean }>,
     item: { state: 'sent', mode: 'now', error: null } as Pick<OutboxItem, 'state' | 'mode' | 'error'>,
     down: false,
     move: (id: string): Reply<{ ok: boolean; id: string }> => ok({ ok: true, id: `moved ${id}` }),
@@ -41,6 +42,7 @@ function world({ sessions = [] as Session[], link = 'live' as Link, kept = new M
         return plan ? ok(plan as PlanDetail) : refused(404, 'no such plan');
       }),
       planAnswer: (id, q, text) => reply(`answer ${id} ${q} ${text}`, () => server.answer),
+      planAuto: (session, topic, on) => reply(`auto ${session} ${topic} ${on}`, () => server.auto),
       planArchive: id => reply(`archive ${id}`, () => server.move(id)),
       planRestore: id => reply(`restore ${id}`, () => server.move(id)),
     },
@@ -467,4 +469,74 @@ describe('answering', () => {
 test('a new plan asks for a go, and carries the note on one line', () => {
   expect(makePlanMessage(' \n ')).toEndWith('wait for my go before starting work.');
   expect(makePlanMessage('Offline\n cart ')).toEndWith('before starting work. Note: Offline cart');
+});
+
+describe('a plan that runs by itself', () => {
+  const plan = { ...planOf([CHAT]), complete: false, finished: false, total: 5, done: 2, now: { id: 'T3' } } as unknown as PlanSummary;
+  const stateOf = (claude: object) => ({ claude }) as unknown as DashState;
+
+  test('is turned on and off for its chat, and says when Claude could not be told', async () => {
+    const w = world({ sessions: [chat()] });
+    await settle();
+    expect(await w.plans.auto(CHAT, 'offline', true)).toEqual({ ok: true, note: null });
+    w.server.auto = ok({ ok: true, told: false });
+    expect(await w.plans.auto(CHAT, 'offline', false)).toEqual({ ok: true, note: expect.stringContaining('could not be told') });
+    w.server.auto = refused(404, 'this chat has no such plan');
+    expect(await w.plans.auto(CHAT, 'offline', true)).toEqual({ ok: false, error: 'this chat has no such plan' });
+    expect(w.calls.filter(call => call.startsWith('auto'))).toEqual(['auto claude-shop offline true', 'auto claude-shop offline false', 'auto claude-shop offline true']);
+  });
+
+  test('is not asked for without a connection', async () => {
+    const w = world({ link: 'offline' as Link });
+    expect((await w.plans.auto(CHAT, 'offline', true)).ok).toBe(false);
+    expect(w.calls.some(call => call.startsWith('auto'))).toBe(false);
+  });
+
+  test('is read from the state of the dashboard', () => {
+    expect(planRunOf(stateOf({ planAuto: { [CHAT]: { topic: 'offline', tries: 0 } } }), [chat('working')], plan, CHAT)).toMatchObject({ on: true, possible: true, clearing: false, text: 'Working on T3 · 3 steps left' });
+    expect(planRunOf(stateOf({ planAuto: { [CHAT]: { topic: 'offline', tries: 5 } } }), [chat()], plan, CHAT)).toMatchObject({ on: true, stuck: true });
+    expect(planRunOf(stateOf({ schedule: [{ session: CHAT, prompts: ['/clear', 'x'], state: 'waiting' }] }), [chat('working')], plan, CHAT)).toMatchObject({ on: false, auto: null, clearing: true });
+    expect(planRunOf(stateOf({}), [], plan, CHAT)).toMatchObject({ on: false, possible: false });
+    expect(planRunOf(null, [chat()], plan, CHAT).auto).toBeNull();
+  });
+
+  test('clear and continue is one job that waits until Claude is free', async () => {
+    const jobs: unknown[] = [];
+    const write = async (path: string, body: unknown) => { jobs.push([path, body]); return { kind: 'ok' as const, reply: { ok: true } }; };
+    expect(await continuePlan(write, 'live', CHAT, 'offline', 'id-1')).toEqual({ ok: true });
+    expect((await continuePlan(write, 'offline' as Link, CHAT, 'offline', 'id-2')).ok).toBe(false);
+    expect(jobs).toEqual([['schedule', { session: CHAT, prompts: ['/clear', 'Continue the plan offline: run plan use offline, then plan show, and carry on with it.'], whenFree: true, msgId: 'id-1' }]]);
+  });
+
+  test('the chat that the plan was opened from comes before the first one', async () => {
+    const other = { ...chat(), name: 'claude-shop-2' } as Session;
+    const w = world({ sessions: [chat(), other] });
+    w.server.plans = [planOf([CHAT, 'claude-shop-2', 'claude-gone'])];
+    await settle();
+    expect(w.plans.chatOf(ID)).toBe(CHAT);
+    expect(w.plans.chatOf(ID, 'claude-shop-2')).toBe('claude-shop-2');
+    expect(w.plans.chatOf(ID, 'claude-gone')).toBe(CHAT);
+  });
+
+  test('a change of the plan that fails leaves only what was in the box', async () => {
+    const text = updatePlanMessage('offline', 'Add a test');
+    const box = (state: OutboxItem['state'], after: string) => {
+      let draft = after;
+      return { draft: () => draft, setDraft: (_: string, value: string) => { draft = value; }, send: async () => ({ state, text, error: state === 'failed' ? 'No room' : null }) as OutboxItem };
+    };
+    const typed = box('failed', `${text}\nMy own words`);
+    expect(await updatePlan(typed, CHAT, 'offline', 'Add a test', 'now')).toEqual({ ok: false, error: 'No room' });
+    expect(typed.draft()).toBe('My own words');
+    const empty = box('failed', text);
+    await updatePlan(empty, CHAT, 'offline', 'Add a test', 'now');
+    expect(empty.draft()).toBe('');
+    const unsure = await updatePlan(box('unconfirmed', ''), CHAT, 'offline', 'Add a test', 'now');
+    expect(unsure).toMatchObject({ ok: true, note: expect.stringContaining('Not confirmed') });
+    expect(await updatePlan(box('sent', ''), CHAT, 'offline', 'Add a test', 'now')).toEqual({ ok: true, note: null });
+  });
+
+  test('a change of the plan carries the note on one line', () => {
+    expect(updatePlanMessage('offline', ' Add\n a test ')).toEndWith(' Note: Add a test');
+    expect(updatePlanMessage('offline', ' ')).not.toContain('Note:');
+  });
 });

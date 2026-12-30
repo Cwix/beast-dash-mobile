@@ -1,12 +1,14 @@
 import { useEffect, useState, useSyncExternalStore, type ComponentProps } from 'react'
 import { Accessible, Spinner } from 'app-bdchrome'
 import { RichText } from 'app-bdtext'
-import { ScrollView, ScrollViewContent, Text, useSafeAreaInsets, View } from 'nitro-ui-renderer'
+import { ScrollView, ScrollViewContent, Text, useKeyboardInset, useSafeAreaInsets, View } from 'nitro-ui-renderer'
 import type { Connection, PlanDetail, PlanPhase, PlanQuestion, PlanTask, PlanTaskStatus } from '../core/contract'
 import { blocksOf } from '../core/markdown'
+import type { Write } from '../core/outbox'
 import type { Plans } from '../core/plans'
 import { Icon, IconButton, PillButton, SectionLabel, TITLE_INSET, TopItems } from './kit'
 import { Bar } from './Meter'
+import { PlanRun } from './PlanRun'
 import { isFinished, Notice, planData, planTitle } from './Plans'
 import { BlockView } from './rows/Blocks'
 import { Press } from './rows/parts'
@@ -136,8 +138,9 @@ function Head({ plan }: { plan: PlanDetail }) {
   )
 }
 
-export function Plan({ id, connection, plans, actions, onBack, onQuestions }: { id: string; connection: Connection; plans: Plans; actions: Actions; onBack: () => void; onQuestions: (question?: string) => void }) {
+export function Plan({ id, chat, connection, plans, write, outbox, newId, actions, onBack, onQuestions }: { id: string; chat?: string; connection: Connection; plans: Plans; write: Write; outbox: ComponentProps<typeof PlanRun>['outbox']; newId: () => string; actions: Actions; onBack: () => void; onQuestions: (question?: string) => void }) {
   const safe = useSafeAreaInsets()
+  const keyboard = useKeyboardInset()
   const link = useSyncExternalStore(connection.subscribe, connection.link)
   const plan = useSyncExternalStore(plans.subscribe, () => plans.detail(id))
   const failed = useSyncExternalStore(plans.subscribe, () => plans.error(id))
@@ -157,7 +160,7 @@ export function Plan({ id, connection, plans, actions, onBack, onQuestions }: { 
   }, [current])
 
   return (
-    <View style={{ background: color.bg }} layout={{ flex: 1 }}>
+    <View style={{ background: color.bg }} layout={{ flex: 1, paddingBottom: keyboard }}>
       <ScrollView layout={{ flex: 1 }} contentInsetAdjustmentBehavior="never">
         <ScrollViewContent layout={{ paddingTop: safe.top + TITLE_INSET, paddingLeft: safe.left + space.md, paddingRight: safe.right + space.md, paddingBottom: safe.bottom + space.xl, gap: space.sm }}>
           {!plan && !live && <Notice words="No connection to the server" />}
@@ -176,6 +179,7 @@ export function Plan({ id, connection, plans, actions, onBack, onQuestions }: { 
                   <PillButton title={left === 0 ? 'Look at the answers' : left < plan.waiting.length ? `Continue, ${left} left` : left === 1 ? 'Answer the question' : `Answer ${left} questions`} kind="primary" size={44} onPress={() => onQuestions()} />
                 </>
               )}
+              <PlanRun plan={plan} chat={chat} connection={connection} plans={plans} write={write} outbox={outbox} newId={newId} />
               <SectionLabel title="Phases" inset={space.xs} />
               {plan.phases.map((phase) => (
                 <Phase

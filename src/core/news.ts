@@ -8,6 +8,15 @@ export interface Release {
 
 export const RELEASES: [Release, ...Release[]] = [
   {
+    build: 26123014,
+    date: '30 December 2026',
+    items: [
+      { title: 'Run a plan to the end', text: 'Open a plan and turn on Run to the end. Claude clears the chat and continues step by step without questions. The chat says so over the message box and has Turn off.' },
+      { title: 'Clear and continue, and Edit plan', text: 'Start the next part of a plan with a clean context, or write what should change and Claude updates the plan.' },
+      { title: 'Type while a file uploads', text: 'What you write after Send stays in the box for the next message.' },
+    ],
+  },
+  {
     build: 26123013,
     date: '30 December 2026',
     items: [

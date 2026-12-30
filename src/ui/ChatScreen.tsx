@@ -12,7 +12,7 @@ import { isCodex, runsOn } from '../core/model'
 import { dashboardUrl, loginName } from '../core/newchat'
 import type { Outbox, WriteResult } from '../core/outbox'
 import { pictureLoader } from '../core/pictures'
-import { planOf, type Plans } from '../core/plans'
+import { planOf, planRunOf, type Plans } from '../core/plans'
 import { picturesOf, removedRowsOf, rowsOf } from '../core/rows'
 import type { Sides } from '../core/side'
 import { signInCard, type SignIns } from '../core/signin'
@@ -25,6 +25,7 @@ import { Chip, Composer, Measured } from './Composer'
 import { KeyboardInset } from './KeyboardInset'
 import { Appear, Banner, DemoMark, Icon, IconButton, NextCapsule, PillButton, TitleCapsule, TOP_INSET, TopItems } from './kit'
 import { nextWaiting } from './next'
+import { PlanRunLine } from './PlanRun'
 import { rowRenderers, type RowActions } from './rows'
 import { openLink } from './rows/actions'
 import { SignInNotice } from './SignIn'
@@ -379,6 +380,7 @@ export function ChatScreen({ name, ports, server, connection, plans, chat, api, 
     Keyboard.dismiss()
     if (plan) onQuestions(plan.id)
   }
+  const run = planRunOf(dash, sessions, plan, name, state.working)
   const card = signIn && !removed ? signInCard(dash, session) : null
   const aside = side && !removed && side.sides.allowed(name) ? side : undefined
   const openAside = (question: string) => {
@@ -466,8 +468,9 @@ export function ChatScreen({ name, ports, server, connection, plans, chat, api, 
                 setNotice(null)
                 setFollowing(true)
               }}
-              above={card && (
-                <SignInNotice
+              above={<>
+                {run.auto && <PlanRunLine plans={plans} name={name} run={run} topic={run.auto.topic} live={state.link === 'live'} again={!!plan} />}
+                {card && <SignInNotice
                   key={`${card.account}:${card.kind}`}
                   signIns={signIn!.signIns}
                   session={name}
@@ -478,8 +481,8 @@ export function ChatScreen({ name, ports, server, connection, plans, chat, api, 
                     Keyboard.dismiss()
                     signIn!.open(account)
                   }}
-                />
-              )}
+                />}
+              </>}
             />
           )}
         </View>

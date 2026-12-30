@@ -46,6 +46,26 @@ declare namespace SHARED_CHAT {
     by: string | null;
   }
 
+  interface PlanRunChat {
+    state?: string | null;
+    mode?: string | null;
+    unseen?: boolean | null;
+  }
+
+  interface PlanRunJob {
+    session: string;
+    prompts: string[];
+    state: string;
+  }
+
+  interface PlanRun {
+    on: boolean;
+    stuck: boolean;
+    stopping: boolean;
+    line: string;
+    text: string;
+  }
+
   interface Size {
     width: number;
     height: number;
@@ -106,6 +126,18 @@ declare const SHARED_CHAT: {
   showOf(src: string): { id: string; heights: number[] } | null;
   showHeight(heights: number[], width: number): number;
   MAKE_PLAN: string;
+  planContinue(topic: string): string;
+  planUpdate(topic: string): string;
+  planClearing<T extends SHARED_CHAT.PlanRunJob>(jobs: T[] | null | undefined, name: string): T | null;
+  planRunsIn(plan: { sessions: string[]; complete: boolean; finished: boolean; total: number; done: number }, name: string, claude: SHARED_CHAT.PlanRunChat | null | undefined): boolean;
+  planRun(at: {
+    plan: { total: number; done: number; now: { id: string } | null } | null | undefined;
+    name: string;
+    claude: SHARED_CHAT.PlanRunChat | null | undefined;
+    auto: { tries: number; stopping?: boolean } | null | undefined;
+    jobs: SHARED_CHAT.PlanRunJob[] | null | undefined;
+    busy: boolean;
+  }): SHARED_CHAT.PlanRun;
   PACE_LEN: { session: number; week: number };
   pace(window: SHARED_CHAT.PaceWindow | null | undefined, length: number, asOf: number | null | undefined, now: number): SHARED_CHAT.Pace | null;
   trimLink(raw: string): string;

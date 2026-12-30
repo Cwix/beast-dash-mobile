@@ -105,13 +105,21 @@ export function Composer({ session, chat, outbox, attachments, dictation, media,
     input.current?.blur()
   }, [input, listening])
 
-  const deliver = (message: string, mode: SendMode) => (answers ? answers.send(session, message, (whole) => post(whole, mode)) : post(message, mode))
+  const typedAfter = (said: string) => {
+    const draft = outbox.draft(latest.current.session)
+    const rest = draft.startsWith(said) ? draft.slice(said.length) : ''
+    return /^\s/.test(rest) || !/\S$/.test(said) ? rest.trimStart() : ''
+  }
+  const wordsOf = (said: string) => (typedAfter(said) ? said : outbox.draft(latest.current.session))
 
-  const post = async (message: string, mode: SendMode) => {
+  const deliver = (message: string, mode: SendMode, said: string) => (answers ? answers.send(session, message, (whole) => post(whole, mode, said)) : post(message, mode, said))
+
+  const post = async (message: string, mode: SendMode, said: string) => {
     const from = latest.current
-    const typed = outbox.draft(from.session)
+    const typed = wordsOf(said)
+    const rest = typedAfter(said)
     const composed = message !== typed.trim()
-    if (composed) outbox.setDraft(from.session, message)
+    if (rest || composed) outbox.setDraft(from.session, rest || message)
     onSend?.()
     const item = await from.chat.send(message, mode)
     if (item.state === 'failed') {
@@ -121,25 +129,26 @@ export function Composer({ session, chat, outbox, attachments, dictation, media,
     return item
   }
 
-  const handOver = async (message: string, mode: SendMode): Promise<OutboxItem> => {
-    outbox.setDraft(session, '')
+  const handOver = async (message: string, mode: SendMode, said: string): Promise<OutboxItem> => {
+    outbox.setDraft(session, typedAfter(said))
     onAside?.(message.replace(ASIDE, '').trim())
     return { id: '', session, text: message, mode, state: 'sent', at: 0, error: null }
   }
 
   const send = (mode: SendMode) => {
+    const said = outbox.draft(session)
     if (!canSend(outbox.draft(session), attachments.list().length)) {
       if (staged === 0) return
       BDChrome.haptic(mode === 'now' ? 'light' : 'medium')
       setNotice(null)
-      deliver('', mode).catch((failure: unknown) => setNotice(failure instanceof Error ? failure.message : 'Not sent'))
+      deliver('', mode, said).catch((failure: unknown) => setNotice(failure instanceof Error ? failure.message : 'Not sent'))
       return
     }
     if (onAside === null && SIDE_ONLY.test(outbox.draft(session))) return setNotice('Side chats are not available in this chat')
     BDChrome.haptic(mode === 'now' ? 'light' : 'medium')
     setNotice(null)
     const aside = !!onAside && ASIDE.test(outbox.draft(session))
-    attachments.send(() => outbox.draft(latest.current.session), (message) => (aside ? handOver(message, mode) : deliver(message, mode))).then(
+    attachments.send(() => wordsOf(said), (message) => (aside ? handOver(message, mode, said) : deliver(message, mode, said))).then(
       (result) => {
         if (result.sent) return
         if (result.reason === 'busy') setNotice('Still sending the last message')

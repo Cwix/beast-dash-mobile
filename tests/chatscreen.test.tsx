@@ -3,6 +3,7 @@ import { realpathSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import type { ComponentProps, ReactNode } from 'react'
 import { createAttachments, type Attachment } from '../src/core/attachments'
+import type { PlanTurned } from '../src/core/plans'
 import type { ChatState, OutboxItem, Server } from '../src/core/contract'
 import { createFinds } from '../src/core/find'
 import type { SendAgain } from '../src/core/signin'
@@ -128,7 +129,7 @@ function mount(element: ReactNode) {
 const S = 'claude-demo'
 const item = (more: Partial<OutboxItem> = {}) => ({ id: '1', text: 'hi', mode: 'now', state: 'sent', error: null, ...more }) as OutboxItem
 
-function phone({ state: first, waiting = 0, demo = false, draft = '', attached = 0, uploads = false, removed = false, questions = [], answers = 0, auth, claude, codex = false }: { auth?: Record<string, unknown>; claude?: Record<string, unknown>; codex?: boolean; state?: Partial<ChatState>; waiting?: number; demo?: boolean; draft?: string; attached?: number; uploads?: boolean; removed?: boolean; questions?: string[]; answers?: number } = {}) {
+function phone({ state: first, waiting = 0, demo = false, draft = '', attached = 0, uploads = false, removed = false, questions = [], answers = 0, auth, claude, planAuto, codex = false }: { planAuto?: Record<string, unknown>; auth?: Record<string, unknown>; claude?: Record<string, unknown>; codex?: boolean; state?: Partial<ChatState>; waiting?: number; demo?: boolean; draft?: string; attached?: number; uploads?: boolean; removed?: boolean; questions?: string[]; answers?: number } = {}) {
   const listeners = new Set<(session: string) => void>()
   const changed = () => {
     for (const listener of [...listeners]) listener(S)
@@ -148,9 +149,10 @@ function phone({ state: first, waiting = 0, demo = false, draft = '', attached =
     send: mock(async (_: string, __: string) => item()),
     stop: mock(async () => {}), older: mock(async () => {}), cancel: mock(nothing), back: mock(nothing), menu: mock(nothing), next: mock((_: string) => {}), questions: mock((_: string) => {}), retry: mock(nothing), leave: mock(nothing), copy: mock((_: string) => {}),
     signIn: mock((_: string) => {}), sendAgain: mock(async (_: string[]) => ({ ok: true }) as SendAgain), dismiss: mock(async (_: string) => ({ ok: true }) as SendAgain),
+    auto: mock(async (_: string, __: string, ___: boolean): Promise<PlanTurned> => ({ ok: true, note: null })),
   }
   const settings = { accountLabels: { personal: 'Personal' }, accounts: codex ? [{ id: 'personal', provider: 'codex' }] : [] }
-  const dash = auth ? { projects: [], settings, claude: { auth } } : removed ? { projects: [] } : null
+  const dash = planAuto ? { projects: [], settings, claude: { planAuto: { [S]: { topic: 'cart', tries: 0, ...planAuto } } } } : auth ? { projects: [], settings, claude: { auth } } : removed ? { projects: [] } : null
   const sessions = [...(removed ? [] : [{ name: S, ...(claude && { claude: { mode: 'chat', account: 'personal', state: 'idle', ...claude } }) }]), ...Array.from({ length: waiting }, (_, i) => ({ name: `other-${i}`, claude: { state: 'permission' } }))]
   const planned = [{ id: 'other/plan', sessions: ['other'], archived: null, waiting: [{ id: 'q1' }] }, { id: 'shop/cart', sessions: [S], topic: 'cart', archived: null, waiting: questions.map(id => ({ id })) }]
   const finds = createFinds()
@@ -158,7 +160,7 @@ function phone({ state: first, waiting = 0, demo = false, draft = '', attached =
   let spoken = nothing
   let staged = answers
   const plans = {
-    subscribe, list: () => planned, answered: (id: string) => (id === 'shop/cart' ? staged : 0), discard: () => { staged = 0; changed() },
+    subscribe, list: () => planned, answered: (id: string) => (id === 'shop/cart' ? staged : 0), discard: () => { staged = 0; changed() }, auto: calls.auto,
     send: (_: string, message: string, deliver: (whole: string) => Promise<OutboxItem>) => deliver(staged ? ['ANSWERS', message].filter(Boolean).join(' ') : message),
   }
   const quiet = { phase: 'idle', startedAt: null, note: null, error: null, canRetry: false }
@@ -476,6 +478,31 @@ describe('a side chat that opens while its first message uploads', () => {
     expect(s.side.send.mock.calls[0]![0]).toContain('/tmp/a.png')
   })
 
+  test('what is typed after Send stays for the next message', async () => {
+    const s = sheet(async () => item())
+    s.tap()
+    s.outbox.setDraft(blank, 'Look\nAnd the next one')
+    await s.uploaded()
+    expect(s.waiting.send.mock.calls[0]![0]).toBe('Look /tmp/a.png')
+    expect(s.outbox.draft(blank)).toBe('And the next one')
+  })
+
+  test('a last word that was finished after Send goes whole', async () => {
+    const s = sheet(async () => item())
+    s.tap()
+    s.outbox.setDraft(blank, 'Looks good')
+    await s.uploaded()
+    expect(s.waiting.send.mock.calls[0]![0]).toBe('Looks good /tmp/a.png')
+  })
+
+  test('a text that was changed after Send goes as it is now', async () => {
+    const s = sheet(async () => item())
+    s.tap()
+    s.outbox.setDraft(blank, 'See this')
+    await s.uploaded()
+    expect(s.waiting.send.mock.calls[0]![0]).toBe('See this /tmp/a.png')
+  })
+
   test('a side chat that is gone leaves the words without the file path in the next box', async () => {
     const s: ReturnType<typeof sheet> = sheet(async () => {
       s.ends()
@@ -659,6 +686,32 @@ test('a narrow title leaves the project name out and keeps the link state', () =
   } finally {
     capsuleWidth = 390
   }
+})
+
+describe('a plan that runs by itself', () => {
+  test('is said above the message box and can be turned off there', async () => {
+    const p = phone({ planAuto: {}, claude: { state: 'working' } })
+    expect(p.says('Running to the end')).toBe(true)
+    p.calls.auto.mockResolvedValueOnce({ ok: false, error: 'No answer' })
+    p.tap('Turn off')
+    await wait()
+    p.flush()
+    expect(p.calls.auto.mock.calls).toEqual([[S, 'cart', false]])
+    expect(p.says('No answer')).toBe(true)
+  })
+
+  test('says when it is stuck, and starts again', () => {
+    const p = phone({ planAuto: { tries: 5 }, claude: {} })
+    expect(p.says('Stuck after 5 tries')).toBe(true)
+    p.tap('Try again')
+    expect(p.calls.auto.mock.calls).toEqual([[S, 'cart', true]])
+  })
+
+  test('that stops has nothing left to turn off', () => {
+    const p = phone({ planAuto: { stopping: true }, claude: { state: 'working' } })
+    expect(p.says('Stops after this step')).toBe(true)
+    expect(p.names()).not.toContain('Turn off')
+  })
 })
 
 describe('a login that expired', () => {

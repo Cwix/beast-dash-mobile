@@ -84,7 +84,7 @@ export type Routes = {
   Pair: undefined
   File: FileTarget
   Link: { link: string; tile?: boolean }
-  Plan: { id: string }
+  Plan: { id: string; chat?: string }
   Questions: { id: string; start?: string; chat?: string }
   SignIn: { account: string; chat?: string }
 }
@@ -150,6 +150,7 @@ export function createStore({ ports: base, media, icons: renderer }: Device) {
       plans: () => apiNow().plans(),
       plan: (id) => apiNow().plan(id),
       planAnswer: (id, q, text) => apiNow().planAnswer(id, q, text),
+      planAuto: (session, topic, on) => apiNow().planAuto(session, topic, on),
       planArchive: (id) => apiNow().planArchive(id),
       planRestore: (id) => apiNow().planRestore(id),
     },
@@ -380,7 +381,7 @@ function MenuRoute({ store, server, device, onLeaveDemo, name }: Screen & { name
           if (navigation.isFocused()) navigation.pop(2)
         }}
         plan={plan}
-        onPlan={() => plan && navigation.replace('Plan', { id: plan.id })}
+        onPlan={() => plan && navigation.replace('Plan', { id: plan.id, chat: name })}
         onMakePlan={plans && session.claude?.mode === 'chat' && session.claude.state !== 'ended' ? (note) => {
           void store.outbox.send(name, makePlanMessage(note), working ? 'queue' : 'now')
           navigation.goBack()
@@ -617,10 +618,10 @@ function DownloadsRoute({ store, server, path }: Screen & Routes['Downloads']) {
   )
 }
 
-function PlanRoute({ store, server, device, id }: Screen & { id: string }) {
+function PlanRoute({ store, server, device, id, chat }: Screen & Routes['Plan']) {
   const navigation = useNavigation<StackNavigationProp<Routes>>()
   const [actions] = useState(() => ({ copy: device.copy, loadImage: pictureLoader(store.ports, createApi(store.ports, server), store.connection) }))
-  return <Plan id={id} connection={store.connection} plans={store.plans} actions={actions} onBack={navigation.goBack} onQuestions={(start) => navigation.navigate('Questions', { id, start })} />
+  return <Plan id={id} chat={chat} connection={store.connection} plans={store.plans} write={store.write} outbox={store.outbox} newId={store.ports.newId} actions={actions} onBack={navigation.goBack} onQuestions={(start) => navigation.navigate('Questions', { id, start })} />
 }
 
 function QuestionsRoute({ store, server, device, id, start, chat }: Screen & Routes['Questions']) {
@@ -895,7 +896,7 @@ function Root({ device, links, navigation, onDisconnected, onDemo, onLeaveDemo }
                 {() => <ChatsRoute {...screen} news={news} updates={updates} />}
               </Stack.Screen>
               <Stack.Screen name="Plan">
-                {({ route }) => <PlanRoute key={route.params.id} {...screen} id={route.params.id} />}
+                {({ route }) => <PlanRoute key={route.params.id} {...screen} {...route.params} />}
               </Stack.Screen>
               <Stack.Screen name="Questions">
                 {({ route }) => <QuestionsRoute key={route.params.id} {...screen} {...route.params} />}

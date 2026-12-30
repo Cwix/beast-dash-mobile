@@ -49,6 +49,7 @@ export interface Api {
   plans(): Promise<Reply<{ plans: PlanSummary[] }>>;
   plan(id: string): Promise<Reply<PlanDetail>>;
   planAnswer(id: string, q: string, text: string): Promise<Reply<WriteReply>>;
+  planAuto(session: string, topic: string, on: boolean): Promise<Reply<{ ok: boolean; told?: boolean }>>;
   planArchive(id: string): Promise<Reply<{ ok: boolean; id: string }>>;
   planRestore(id: string): Promise<Reply<{ ok: boolean; id: string }>>;
   watching(id: string, session: string | null, active: boolean): Promise<Reply<WriteReply>>;
@@ -129,6 +130,7 @@ export function createApi(ports: Pick<Ports, 'http' | 'after'>, server: Pick<Ser
     appVersions: () => get('app-update'),
     plan: id => get(`plan/${id.split('/').map(encodeURIComponent).join('/')}`),
     planAnswer: (id, q, text) => post('plan-answer', { id, q, text }),
+    planAuto: (session, topic, on) => post('plan-auto', { session, topic, on }),
     planArchive: id => post('plan-archive', { id }),
     planRestore: id => post('plan-restore', { id }),
     watching: (id, session, active) => post('watching', { id, session, active }),

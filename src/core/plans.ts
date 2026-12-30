@@ -1,5 +1,7 @@
 import type { Api, Reply } from './api';
-import type { Connection, OutboxItem, PlanDetail, PlanQuestion, PlanSummary, Ports, Session } from './contract';
+import type { Connection, DashState, Link, OutboxItem, PlanDetail, PlanQuestion, PlanSummary, Ports, SendMode, Session } from './contract';
+import { menuWrite } from './newchat';
+import type { Outbox, Write, WriteResult } from './outbox';
 import SHARED_CHAT from './shared-chat.cjs';
 
 export const MAX_ANSWER = 2000;
@@ -12,13 +14,15 @@ const PLACES_KEY = 'plans.places';
 const RECORD = 'Record each answer above with plan answer <qN> "<that answer>" --plan <its plan>, then carry on with the plan.';
 const NOT_LIVE = 'No connection to the server';
 const NOT_CONFIRMED = 'Not confirmed. Look in the chat before you send it again.';
+const NOT_TOLD = 'Claude could not be told. The plan stops when this turn ends.';
 const NOT_RECORDED = 'Sent, but the plan still waits for this answer. Look in the chat before you send it again.';
 
 export type PlanAnswered = { ok: true } | { ok: false; error: string };
 export type PlanMoved = { ok: true; id: string } | { ok: false; error: string };
+export type PlanTurned = { ok: true; note: string | null } | { ok: false; error: string };
 
 export interface PlansDeps {
-  api: Pick<Api, 'plans' | 'plan' | 'planAnswer' | 'planArchive' | 'planRestore'>;
+  api: Pick<Api, 'plans' | 'plan' | 'planAnswer' | 'planAuto' | 'planArchive' | 'planRestore'>;
   connection: Pick<Connection, 'link' | 'sessions' | 'subscribe' | 'onPlan' | 'retry'>;
   ports: Pick<Ports, 'now' | 'after' | 'kv'>;
 }
@@ -31,10 +35,11 @@ export interface Plans {
   open(id: string): void;
   close(id: string): void;
   refresh(): Promise<void>;
-  chatOf(id: string): string | null;
+  chatOf(id: string, from?: string): string | null;
   answered(id: string): number;
   save(id: string): Promise<PlanAnswered>;
   send(session: string, text: string, deliver: (message: string) => Promise<OutboxItem>): Promise<OutboxItem>;
+  auto(session: string, topic: string, on: boolean): Promise<PlanTurned>;
   archive(id: string): Promise<PlanMoved>;
   unarchive(archivedId: string): Promise<PlanMoved>;
   discard(id: string): void;
@@ -49,7 +54,37 @@ const isCommand = (text: string) => /^\s*(?:!|\/[\w:-]+(?:\s|$))/.test(text);
 
 export const planOf = (plans: PlanSummary[] | null, session: string): PlanSummary | undefined => plans?.find(plan => !plan.archived && plan.sessions.includes(session));
 
-export const makePlanMessage = (note: string): string => (oneLine(note) ? `${SHARED_CHAT.MAKE_PLAN} Note: ${oneLine(note)}` : SHARED_CHAT.MAKE_PLAN);
+const withNote = (text: string, note: string) => (oneLine(note) ? `${text} Note: ${oneLine(note)}` : text);
+
+export const makePlanMessage = (note: string): string => withNote(SHARED_CHAT.MAKE_PLAN, note);
+
+export const updatePlanMessage = (topic: string, note: string): string => withNote(SHARED_CHAT.planUpdate(topic), note);
+
+export async function updatePlan(outbox: Pick<Outbox, 'send' | 'draft' | 'setDraft'>, session: string, topic: string, note: string, mode: SendMode): Promise<PlanTurned> {
+  const item = await outbox.send(session, updatePlanMessage(topic, note), mode);
+  if (item.state !== 'failed') return { ok: true, note: item.state === 'unconfirmed' ? NOT_CONFIRMED : null };
+  outbox.setDraft(session, `\n${outbox.draft(session)}\n`.replace(`\n${item.text}\n`, () => '\n').slice(1, -1));
+  return { ok: false, error: item.error ?? 'Not sent' };
+}
+
+export const continuePlan = (write: Write, link: Link, session: string, topic: string, msgId: string): Promise<WriteResult> =>
+  menuWrite(write, link, 'schedule', { session, prompts: ['/clear', SHARED_CHAT.planContinue(topic)], whenFree: true, msgId });
+
+export const liveChatsOf = (plan: PlanSummary, sessions: Session[]): Session[] =>
+  plan.sessions.flatMap(name => sessions.filter(session => session.name === name && session.claude?.mode === 'chat' && session.claude.state !== 'ended'));
+
+export function planRunOf(state: DashState | null, sessions: Session[], plan: PlanSummary | null | undefined, name: string, busy = false) {
+  const claude = sessions.find(session => session.name === name)?.claude;
+  const auto = state?.claude?.planAuto?.[name] ?? null;
+  const jobs = state?.claude?.schedule;
+  return {
+    ...SHARED_CHAT.planRun({ plan, name, claude, auto, jobs, busy }),
+    auto,
+    claude,
+    clearing: SHARED_CHAT.planClearing(jobs, name) !== null,
+    possible: !!plan && SHARED_CHAT.planRunsIn(plan, name, claude),
+  };
+}
 
 export function answersMessage(topic: string, answers: { question: PlanQuestion; text: string }[], text: string): string {
   return [...answers.flatMap(one => [`> Plan ${topic}, ${one.question.id}: ${oneLine(one.question.q)}`, one.text]), RECORD, text.trim()].filter(Boolean).join('\n\n');
@@ -192,10 +227,10 @@ export function createPlans({ api, connection, ports }: PlansDeps): Plans {
     lastLink = link;
   };
 
-  const chatOf = (plan: PlanSummary): Session | undefined =>
-    plan.sessions
-      .map(name => connection.sessions().find(session => session.name === name))
-      .find(session => session?.claude?.mode === 'chat' && session.claude.state !== 'ended');
+  const chatOf = (plan: PlanSummary, from?: string): Session | undefined => {
+    const live = liveChatsOf(plan, connection.sessions());
+    return live.find(session => session.name === from) ?? live[0];
+  };
 
   const known = (id: string): PlanSummary | null => shown.list?.find(one => one.id === id) ?? shown.details.get(id) ?? null;
 
@@ -286,6 +321,15 @@ export function createPlans({ api, connection, ports }: PlansDeps): Plans {
     return reply.ok ? { ok: true, id: reply.data.id } : { ok: false, error: reply.error };
   };
 
+  const auto = async (session: string, topic: string, on: boolean): Promise<PlanTurned> => {
+    if (connection.link() !== 'live') return { ok: false, error: NOT_LIVE };
+    const own = details;
+    const reply = await api.planAuto(session, topic, on);
+    if (reply.ok) return { ok: true, note: reply.data.told === false ? NOT_TOLD : null };
+    if (own === details && reply.failure === 'unpaired') connection.retry();
+    return { ok: false, error: reply.error };
+  };
+
   const archive = async (id: string): Promise<PlanMoved> => {
     const mtime = places.get(id)?.was ?? known(id)?.mtime;
     const own = details;
@@ -332,9 +376,9 @@ export function createPlans({ api, connection, ports }: PlansDeps): Plans {
       else opened.delete(id);
     },
     refresh,
-    chatOf(id) {
+    chatOf(id, from) {
       const plan = known(id);
-      return (plan?.topic && chatOf(plan)?.name) || null;
+      return (plan?.topic && chatOf(plan, from)?.name) || null;
     },
     answered(id) {
       const plan = known(id);
@@ -342,6 +386,7 @@ export function createPlans({ api, connection, ports }: PlansDeps): Plans {
     },
     save,
     send,
+    auto,
     archive,
     unarchive,
     discard(id) {

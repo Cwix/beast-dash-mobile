@@ -166,6 +166,23 @@ describe('the demo without a server', () => {
     expect(requests).toEqual([])
   }, 90000)
 
+  it('runs a plan to the end from its screen and turns it off in the chat', async () => {
+    const { screen, navigation, requests, open } = await start()
+    await open('Scale recipes by servings', 'claude-recipe-box')
+    await screen.tap('Menu', 10000)
+    await new Promise((opened) => setTimeout(opened, 1000))
+    await screen.tap('Plan', 10000)
+    await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('Plan'), SLOW)
+    await screen.tap('Run to the end, off', 10000)
+    await waitFor(() => expect(screen.has('Run to the end, on')).toBe(true), SLOW)
+    await screen.tap('Back')
+    await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('Chat'), SLOW)
+    await waitFor(() => expect(screen.text()).toContain('Running to the end'), SLOW)
+    await screen.tap('Turn off')
+    await waitFor(() => expect(screen.text()).not.toContain('Running to the end'), SLOW)
+    expect(requests).toEqual([])
+  }, 90000)
+
   it('takes the permission that a chat asks for', async () => {
     const { screen, requests, open } = await start()
     await open('Add due dates to tasks', 'claude-todo-api')

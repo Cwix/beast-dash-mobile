@@ -412,6 +412,22 @@ describe('measurements, plans and side chats', () => {
     expect(dataOf(await api.plan(WAITING)).waiting).toHaveLength(1);
   });
 
+  test('a plan runs to the end until it is turned off', async () => {
+    const { demo, api, advance } = world();
+    const events = await open(demo, '/api/events');
+    const last = (path: string) => events.events.flatMap(event => event.body.ops ?? []).findLast(([at]: [string[]]) => at.join() === path)?.[1];
+    const { sessions, topic } = dataOf(await api.plan(RUNNING));
+    expect(await api.planAuto(sessions[0]!, 'nothing', true)).toMatchObject({ ok: false, status: 404 });
+    expect(dataOf(await api.planAuto(sessions[0]!, topic!, true)).ok).toBe(true);
+    await flush();
+    expect(last('claude,planAuto')).toEqual({ [sessions[0]!]: { topic, tries: 0 } });
+    await advance(90_000);
+    expect((await turnsOf(api, sessions[0]!)).findLast(turn => turn.role === 'user')!.text).toBe(`Continue the plan ${topic}: run plan use ${topic}, then plan show, and carry on with it.`);
+    await api.planAuto(sessions[0]!, topic!, false);
+    await flush();
+    expect(last('claude,planAuto')).toEqual({});
+  });
+
   test('a plan is answered through its chat', async () => {
     const { demo, api, advance } = world();
     const events = await open(demo, '/api/events');

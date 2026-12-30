@@ -690,7 +690,14 @@ export interface ClaudeOverview {
   limits?: Record<string, Limits>;
   usage?: Usage;
   schedule?: ScheduleJob[];
+  planAuto?: Record<string, PlanAuto>;
   auth?: Record<string, Auth>;
+}
+
+export interface PlanAuto {
+  topic: string;
+  tries: number;
+  stopping?: boolean;
 }
 
 export type Usage = { days: string[] } & Record<string, unknown>;

@@ -453,6 +453,14 @@ const WRITES = {
     if (/[\u0000-\u001f\u007f]/.test(b.text)) return [400, { ok: false, error: 'answer must be one line without control characters' }];
     return answerPlan(plan, b.q) ? [200, { ok: true, id: plan.id }] : [409, { ok: false, error: `no open question ${b.q}` }];
   },
+  'plan-auto'(b) {
+    const plan = plans.find(p => p.topic === b.topic && p.sessions.includes(b.session));
+    if (b.on && !plan) return [404, { error: 'this chat has no such plan' }];
+    if (b.on) state.claude.planAuto[b.session] = { session: b.session, id: plan.id, topic: plan.topic, at: Date.now(), firedAt: Date.now(), tries: 0 };
+    else delete state.claude.planAuto[b.session];
+    pushState(true);
+    return [200, { ok: true, ...(!b.on && { told: true }) }];
+  },
   'plan-archive'(b) {
     const plan = planOf(b.id);
     if (!plan) return [404, { ok: false, error: 'no such plan' }];

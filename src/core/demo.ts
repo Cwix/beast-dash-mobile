@@ -9,6 +9,7 @@ import type {
   PendingRequest,
   Ports,
   Runtime,
+  PlanAuto,
   ScheduleJob,
   Server,
   Session,
@@ -23,6 +24,7 @@ import type { Beat, Call, SeedAsk, SeedChat } from './demo/data';
 import { detailOf, planId, seedPlans, summaryOf, type SeedPlan } from './demo/plans';
 import { STATS_MS, historyAt, statsAt } from './demo/stats';
 import { usageAt } from './demo/usage';
+import SHARED_CHAT from './shared-chat.cjs';
 
 export const DEMO_SERVER: Server = { url: 'https://demo.invalid', token: 'demo', deviceId: 'demo', name: 'Demo' };
 
@@ -116,12 +118,13 @@ export function createDemo(base: DemoBase): Demo {
   const plans = seedPlans(startedAt);
   const archive = new Map<string, { plan: SeedPlan; at: number }>();
   const jobs: ScheduleJob[] = [];
+  const runs: Record<string, PlanAuto> = {};
   const dash = {
     host: { version: VERSION, hostname: 'demo', home: HOME, devRoot: DEV_ROOT, startedAt, accounts: ['personal'] },
     settings: { serverName: 'Demo', accountLabels: { personal: 'Personal' } },
     projects: demoProjects(),
     runtime: { ts: startedAt, sessions, sides },
-    claude: { ...usageAt(startedAt), schedule: jobs },
+    claude: { ...usageAt(startedAt), schedule: jobs, planAuto: runs },
   };
 
   const publish = (path: (string | number)[], value: unknown) => {
@@ -335,7 +338,7 @@ export function createDemo(base: DemoBase): Demo {
     if (!job) return;
     Object.assign(job, { state: 'sent', sentAt: base.now(), idx: job.prompts.length });
     publishJobs();
-    say(room, job.prompts.join('\n\n'));
+    say(room, job.prompts.filter((prompt, i) => i > 0 || prompt !== '/clear' || job.prompts.length === 1).join('\n\n'));
   };
 
   const seedRoom = (seed: SeedChat) => {
@@ -687,6 +690,22 @@ export function createDemo(base: DemoBase): Demo {
       if (!String(body.text ?? '').trim()) return [400, { ok: false, error: 'answer must be 1-2000 characters' }];
       return answerPlan(plan, String(body.q)) ? [200, { ok: true, id: planId(plan) }] : [409, { ok: false, error: `no open question ${body.q}` }];
     },
+    'plan-auto': body =>
+      inChat(body, room => {
+        const waiting = jobs.findIndex(one => one.session === room.name && one.state === 'waiting' && one.prompts[0] === '/clear');
+        if (waiting >= 0) jobs.splice(waiting, 1);
+        if (body.on === true) {
+          const plan = plans.find(one => one.topic === body.topic && one.sessions.includes(room.name));
+          if (!plan) return [404, { error: 'this chat has no such plan' }];
+          runs[room.name] = { topic: plan.topic, tries: 0 };
+          writes.schedule!({ session: room.name, prompts: ['/clear', SHARED_CHAT.planContinue(plan.topic)] }, new URLSearchParams(), 0);
+        } else {
+          delete runs[room.name];
+          publishJobs();
+        }
+        publish(['claude', 'planAuto'], runs);
+        return [200, { ok: true }];
+      }),
     'plan-archive': body => {
       const plan = plans.find(one => planId(one) === body.id);
       if (!plan) return [404, { ok: false, error: 'no such plan' }];
