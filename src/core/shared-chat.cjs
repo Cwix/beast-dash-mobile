@@ -147,6 +147,19 @@ const SHARED_CHAT = (() => {
     }
   }
 
+  const SETUP = /^(?:cd|export|source|sleep|set|unset|mkdir|\.)\s|^\w+=\S*$/;
+  function taskText(text) {
+    const whole = String(text || '').trim();
+    if (!/[;|>]|&&|^cd\s/.test(whole)) return whole;
+    const steps = whole.split(/\s*(?:&&|\|\||;|\n)\s*/).filter(Boolean);
+    const step = steps.find(one => !SETUP.test(one)) || steps[0] || whole;
+    return step.split(/\s+(?:\d?>|&>|\|)/)[0].replace(/^(?:\w+=\S*\s+)+/, '').trim() || whole;
+  }
+  function tasksText(tasks) {
+    const first = tasks.find(task => task.holds) || tasks[0];
+    return { text: first ? taskText(first.description) : '', more: Math.max(0, tasks.length - 1) };
+  }
+
   function eventText(text) {
     const done = /^Background command "([^]+)" completed(?: \(exit code 0\))?$/.exec(text);
     return done ? `${done[1]} · done` : text;
@@ -167,6 +180,26 @@ const SHARED_CHAT = (() => {
   }
   const showLine = (title, id, heights) => `![${title.replace(/[[\]\\`\s]+/g, ' ').trim()}](show:${id}${heights.length ? `?h=${heights.map(fitShow).join(',')}` : ''})`;
 
+  const DEVICE_PAGE = 'https://auth.openai.com/codex/device';
+  const SIGN_IN_PAGE = /^https:\/\/(?:[a-z\d-]+\.)*(?:claude\.com|claude\.ai|anthropic\.com)\/(?:[\w.~-]+\/)*oauth\/authorize\?[^\s\\]*$/i;
+  const loginLive = login => !!login && ['starting', 'waiting', 'checking'].includes(login.state);
+  const signInUrl = (url, codex) => typeof url === 'string' && (codex ? url === DEVICE_PAGE : SIGN_IN_PAGE.test(url)) ? url : '';
+  function codeProblem(code, url) {
+    if (/^https?:/i.test(code)) return 'That is a link, not the code. Copy the code the page shows.';
+    if (/\s/.test(code)) return 'That is not the code. Copy only the code the page shows.';
+    const given = code.split('#')[1], asked = /[?&]state=([^&#]+)/.exec(url || '');
+    if (asked && !given) return 'That is not the whole code. Copy all of it, including the # in the middle.';
+    return asked && given !== asked[1] ? 'This code is from an earlier page. Open the sign-in page again.' : '';
+  }
+  function signInCard(auth, name, chat) {
+    if (!chat || chat.mode !== 'chat' || chat.apiProvider) return null;
+    const account = chat.account || 'personal', a = auth && auth[account];
+    if (!a) return null;
+    const waiting = a.retry || [];
+    if (a.needsLogin) return { kind: loginLive(a.login) ? 'open' : 'expired', account, waiting };
+    return waiting.includes(name) ? { kind: 'retry', account, waiting } : null;
+  }
+
   const LABEL_MAX = 60;
   function middle(text, max) {
     const chars = [...text];
@@ -184,11 +217,11 @@ const SHARED_CHAT = (() => {
     return raw.slice(0, end);
   }
 
-  const PRIVATE_NAME = /(?:^|\.)(?:local|localhost|localdomain|internal|intranet|private|corp|home|lan|test|example|invalid|onion|home\.arpa|ts\.net)$/;
+  const ICON_SITES = new Set(['amazon.com', 'anthropic.com', 'apple.com', 'appstoreconnect.apple.com', 'arxiv.org', 'atlassian.com', 'atlassian.net', 'aws.amazon.com', 'bitbucket.org', 'calendar.google.com', 'caniuse.com', 'chatgpt.com', 'claude.ai', 'claude.com', 'cloudflare.com', 'codepen.io', 'coolify.io', 'dev.to', 'developer.android.com', 'developer.apple.com', 'developer.mozilla.org', 'discord.com', 'docker.com', 'docs.google.com', 'drive.google.com', 'expo.dev', 'facebook.com', 'figma.com', 'google.com', 'graphql.org', 'hetzner.com', 'huggingface.co', 'instagram.com', 'jira.com', 'jsdelivr.com', 'kotlinlang.org', 'learn.microsoft.com', 'linear.app', 'linkedin.com', 'loom.com', 'mail.google.com', 'maps.google.com', 'medium.com', 'meet.google.com', 'microsoft.com', 'mongodb.com', 'netlify.com', 'news.ycombinator.com', 'nextjs.org', 'nodejs.org', 'notion.so', 'npmjs.com', 'openai.com', 'paypal.com', 'play.google.com', 'postgresql.org', 'posthog.com', 'prisma.io', 'pypi.org', 'python.org', 'react.dev', 'reactnative.dev', 'reddit.com', 'redis.io', 'sentry.io', 'slack.com', 'spotify.com', 'sqlite.org', 'stackoverflow.com', 'stripe.com', 'supabase.com', 'swift.org', 't3.chat', 't3.gg', 'tailscale.com', 'tailwindcss.com', 'telegram.org', 'trello.com', 'twitter.com', 'typescriptlang.org', 'unpkg.com', 'vercel.com', 'vimeo.com', 'whatsapp.com', 'wikipedia.org', 'x.com', 'youtube.com']);
   function iconHost(host) {
-    const name = String(host).toLowerCase().replace(/\.$/, '');
-    if (name.length > 253 || !/^(?:[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?\.)+[a-z](?:[a-z\d-]{0,61}[a-z\d])$/.test(name)) return null;
-    return PRIVATE_NAME.test(name) ? null : name;
+    const labels = String(host).toLowerCase().replace(/\.$/, '').split('.');
+    if (labels.length > 10 || !labels.every(label => /^[a-z\d-]{1,63}$/.test(label))) return null;
+    return labels.map((_, i) => labels.slice(i).join('.')).find(name => ICON_SITES.has(name)) || null;
   }
 
   function addressOf(url) {
@@ -226,7 +259,7 @@ const SHARED_CHAT = (() => {
     const at = addressOf(url);
     if (!at) return null;
     const known = GITHUB_HOSTS.includes(at.host) && !at.port ? githubOf(at.rest) : null;
-    const named = addressOf(text), bare = !text || sameAddress(text, url) || (!!named && named.host !== at.host);
+    const named = addressOf(text?.replace(/[*_`~]/g, '').trim()), bare = !text || sameAddress(text, url) || (!!named && named.host !== at.host);
     return {
       kind: known ? known.kind : 'web',
       label: !bare ? text : known ? known.label : shortAddress(at),
@@ -254,7 +287,9 @@ const SHARED_CHAT = (() => {
   const pictureAlt = (alt, path) => (alt || '').replace(/[[\]\\`*\s]+/g, ' ').trim() || fileBase(path).replace(/[[\]\\]+/g, ' ');
 
   function picturesAlone(line) {
-    const text = line.replace(/[\s.:]+$/, ''), found = [];
+    let end = line.length;
+    while (end && /[\s.:]/.test(line[end - 1])) end--;
+    const text = line.slice(0, end), found = [];
     PICTURE_ALONE.lastIndex = 0;
     while (PICTURE_ALONE.lastIndex < text.length) {
       const m = PICTURE_ALONE.exec(text);
@@ -315,6 +350,6 @@ const SHARED_CHAT = (() => {
     return { columns, gap: PICTURE_GAP, width, height: Math.round(width * 3 / 4), wideFirst: columns === 2 && shown % 2 === 1, shown, more: count - shown };
   }
 
-  return { toolLook, modelName, applyOps, visibleText, commandOf, showsWhole, changeText, networkText, wantOf, eventText, SHOW_WIDTHS, fitShow, showOf, showHeight, showLine, trimLink, iconHost, linkOf, fileOf, fileAddress, isVideo, pictureText, pictureTile, pictureGrid };
+  return { toolLook, modelName, applyOps, visibleText, commandOf, showsWhole, changeText, networkText, wantOf, taskText, tasksText, eventText, SHOW_WIDTHS, fitShow, showOf, showHeight, showLine, trimLink, iconHost, linkOf, fileOf, fileAddress, isVideo, pictureText, pictureTile, pictureGrid, loginLive, signInUrl, codeProblem, signInCard };
 })();
 if (typeof module !== 'undefined') module.exports = SHARED_CHAT;

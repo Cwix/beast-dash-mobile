@@ -306,7 +306,7 @@ function lookOf(link: string, text: string): Pick<Run, 'text' | 'icon' | 'host'>
     return { text: label, icon: isPicture(path) ? 'photo' : isVideo(path) ? 'play' : 'file' }
   }
   const web = SHARED_CHAT.linkOf(link, text)
-  return web && { text: web.label, icon: web.icon, ...(web.icon === 'site' ? { host: web.host } : {}) }
+  return web && { text: web.label, icon: web.icon, ...(web.icon === 'site' ? { host: SHARED_CHAT.iconHost(web.host)! } : {}) }
 }
 
 function labelled(runs: Run[]): Run[] {
@@ -387,20 +387,22 @@ function grouped(blocks: Block[]): Block[] {
   return out
 }
 
+const fromHome = (path: string): string => path.replace(/^\/(?:home|Users)\/[^/]+\//, '~/')
+
 export function blocksOf(text: string, whole = false, shown?: Set<string>): Block[] {
   const clean = text.replace(/\r\n?/g, '\n').replace(/\0/g, '')
   const tiled = new Set(shown)
-  const source = shown && !whole ? SHARED_CHAT.pictureText(clean, path => path, shown).text : clean
+  const source = shown && !whole ? SHARED_CHAT.pictureText(clean, fromHome, shown).text : clean
   const blocks = sections(source).flatMap(section => (whole ? rich(section, true) : parse(section)))
   for (const { src } of blocks.flatMap(tilesIn)) {
-    tiled.add(src)
-    shown?.add(src)
+    tiled.add(fromHome(src))
+    shown?.add(fromHome(src))
   }
   return grouped(blocks.flatMap(b => {
     const named = written(b)
       .flatMap(r => (r.link && isWebLink(r.link) ? [] : r.link && isMediaPath(r.link) ? [r.link] : r.text.match(MEDIA_PATH) ?? []))
-      .filter(path => !tiled.has(path) && tiled.add(path))
-    for (const path of named) shown?.add(path)
+      .filter(path => !tiled.has(fromHome(path)) && tiled.add(fromHome(path)))
+    for (const path of named) shown?.add(fromHome(path))
     return [b, ...named.map((src): Block => ({ kind: 'image', src, alt: src.split('/').pop()! }))]
   }))
 }

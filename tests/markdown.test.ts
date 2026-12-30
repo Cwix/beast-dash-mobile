@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { Block, Run } from '../src/core/contract'
-import { blocksOf, isWebLink, shownRuns, stillTyped } from '../src/core/markdown'
+import { blocksOf, isWebLink, shownRuns, stillTyped, tilesIn } from '../src/core/markdown'
 
 const text = (runs: Run[]) => runs.map(r => r.text).join('')
 const kinds = (blocks: Block[]) => blocks.map(b => b.kind)
@@ -91,11 +91,12 @@ describe('blocksOf', () => {
       { text: ' and ' },
       { text: 'a.ts:7', raw: '/x/y/a.ts:7', link: '/x/y/a.ts:7', icon: 'file', code: true },
     ])
-    expect(runs('[the **docs** page](https://example.com)')).toEqual([
-      { text: 'the ', link: 'https://example.com', icon: 'site', host: 'example.com' },
-      { text: 'docs', bold: true, link: 'https://example.com' },
-      { text: ' page', link: 'https://example.com' },
+    expect(runs('[the **docs** page](https://docs.npmjs.com)')).toEqual([
+      { text: 'the ', link: 'https://docs.npmjs.com', icon: 'site', host: 'npmjs.com' },
+      { text: 'docs', bold: true, link: 'https://docs.npmjs.com' },
+      { text: ' page', link: 'https://docs.npmjs.com' },
     ])
+    expect(runs('[web](https://example.com)')).toEqual([{ text: 'web', link: 'https://example.com', icon: 'globe' }])
     expect(runs('[a](/x/a.png) [b](/x/b.mp4)').map(r => r.icon)).toEqual(['photo', undefined, 'play'])
   })
 
@@ -105,7 +106,7 @@ describe('blocksOf', () => {
       { text: '/x/y/a.ts:7', code: true },
       { text: 'notes' },
     ])
-    expect(shownRuns(written, () => false).at(-1)).toMatchObject({ text: 'web', link: 'https://example.com', icon: 'site' })
+    expect(shownRuns(written, () => false).at(-1)).toMatchObject({ text: 'web', link: 'https://example.com', icon: 'globe' })
     expect(shownRuns(written, () => true)[1]).toEqual({ text: 'a.ts:7', raw: '/x/y/a.ts:7', link: '/x/y/a.ts:7', icon: 'file' })
   })
 
@@ -166,6 +167,14 @@ describe('blocksOf', () => {
     ])
   })
 
+  test('shows a picture once when its path is written from ~ and in full', () => {
+    const source = '![shot](~/x/a.png)\n\nSaved as /home/demo/x/a.png.'
+    const tiles = (shown?: Set<string>) => blocksOf(source, false, shown).flatMap(tilesIn).map(b => b.src)
+    expect(tiles()).toEqual(['~/x/a.png'])
+    expect(tiles(new Set())).toEqual(['~/x/a.png'])
+    expect(blocksOf('![a](~/x/a.png)\n\n![a](/home/demo/x/a.png)', false, new Set()).flatMap(tilesIn)).toHaveLength(1)
+  })
+
   test('shows a video the same way as a picture', () => {
     expect(only('The recording is ~/Downloads/demo.mp4 and [the raw one](/tmp/raw.mov).', 'image')).toEqual([
       { kind: 'image', src: '~/Downloads/demo.mp4', alt: 'demo.mp4', rest: [{ kind: 'image', src: '/tmp/raw.mov', alt: 'raw.mov' }] },
@@ -175,7 +184,7 @@ describe('blocksOf', () => {
   test('does not load a remote image by itself', () => {
     const source = '![logo](https://example.com/logo.png)'
     expect(only(source, 'image')).toEqual([])
-    expect(runs(source)).toEqual([{ text: 'logo', link: 'https://example.com/logo.png', icon: 'site', host: 'example.com' }])
+    expect(runs(source)).toEqual([{ text: 'logo', link: 'https://example.com/logo.png', icon: 'globe' }])
   })
 
   test('gives each list item its own block with depth, number and check', () => {

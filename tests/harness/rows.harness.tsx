@@ -114,7 +114,7 @@ describe('a link in a message that is already on screen', () => {
     const image = ImageFactory.createBlankImage(64, 64, false, { r: 0, g: 1, b: 0 })
     let arrive = () => {}
     const sites = createImages<Image>(() => new Promise((resolve) => { arrive = () => resolve(image) }))
-    const link: Run[] = [{ text: 'example', link: 'https://example.com', host: 'example.com', icon: 'site' }]
+    const link: Run[] = [{ text: 'npm', link: 'https://npmjs.com', host: 'npmjs.com', icon: 'site' }]
     let shown: RichTextRun[] = []
     function Seen() {
       shown = useLinkIcons(link)
