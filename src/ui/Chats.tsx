@@ -9,8 +9,8 @@ import { dashboardUrl, killChat } from '../core/newchat'
 import { iconOf } from '../core/icons'
 import type { Write } from '../core/outbox'
 import { isBlocked, linkWords } from './chatChrome'
-import { Avatar, Banner, Icon, SectionLabel, Tag, TITLE_INSET, useNow, useRowFill } from './kit'
-import { listOrder, needsYou, stateOf } from './next'
+import { Avatar, Banner, SectionLabel, Tag, TITLE_INSET, useNow, useRowFill } from './kit'
+import { isWorking, listOrder, needsYou, stateOf } from './next'
 import { openLink } from './rows/actions'
 import { techGlyph, textScale, weight } from './rows/tokens'
 import { cornersOf, Outline, swipeData, SwipeRow, useSwipes, withLeaving, type Removals, type SwipeActions, type SwipeData } from './Swipe'
@@ -68,7 +68,7 @@ type Items = {
   title: Record<string, never>
   empty: { loaded: boolean }
   org: { name: string }
-  chat: ChatData & SwipeData
+  chat: ChatData & SwipeData & { working: boolean }
 }
 
 const askText = (ask: PendingRequest) => {
@@ -160,6 +160,7 @@ export function chatItems({ sessions, projects, loaded, link, savedAt, now, swip
       key: session.name,
       data: {
         ...chatData(session, projects, { link, savedAt, now, open, first, last: chats[i + 1]?.org !== org }),
+        working: isWorking(session),
         ...swipeData(session.name, { swiped, removals, leaving: !sessions.includes(session), grab, swipe, remove }),
       },
     })
@@ -244,7 +245,7 @@ const renderers: ListRenderers<Items> = {
   ),
   org: ({ item }) => <SectionLabel title={item.data.name} />,
   chat: ({ item }) => (
-    <SwipeRow {...item.data} action="Kill">
+    <SwipeRow {...item.data} action="Kill" question={item.data.working ? 'Stop it?' : undefined} icon="power" tint={color.red}>
       <ChatRow {...item.data} bare />
     </SwipeRow>
   ),
@@ -255,7 +256,7 @@ const createSource = () =>
     isContentEqualByType: { banner: sameItem, title: sameItem, empty: sameItem, org: sameItem, chat: sameItem },
   })
 
-export function Chats({ connection, server, write, onOpen }: { connection: Connection; server: Server; write: Write; onOpen: (name: string) => void }) {
+export function Chats({ shown, connection, server, write, onOpen }: { shown: boolean; connection: Connection; server: Server; write: Write; onOpen: (name: string) => void }) {
   const safe = useSafeAreaInsets()
   const state = useSyncExternalStore(connection.subscribe, connection.state)
   const sessions = useSyncExternalStore(connection.subscribe, connection.sessions)
@@ -263,7 +264,7 @@ export function Chats({ connection, server, write, onOpen }: { connection: Conne
   const savedAt = useSyncExternalStore(connection.subscribe, connection.savedAt)
   const [source] = useState(createSource)
   const now = useNow(5000)
-  const { closes, ...swipes } = useSwipes({ items: sessions, idOf: nameOf, onOpen, onRemove: ({ name }) => killChat(write, link, name) })
+  const { closes, onScroll, ...swipes } = useSwipes({ items: sessions, shown, idOf: nameOf, onOpen, onRemove: ({ name }) => killChat(write, link, name) })
 
   useLayoutEffect(() => {
     source.replaceData(
@@ -286,6 +287,7 @@ export function Chats({ connection, server, write, onOpen }: { connection: Conne
     <List
       dataSource={source}
       renderers={renderers}
+      onScroll={onScroll}
       contentPadding={{ top: safe.top + TITLE_INSET, bottom: BOTTOM_INSET, left: safe.left, right: safe.right }}
       layout={{ flex: 1 }}
     />

@@ -78,6 +78,11 @@ export function needsYou(claude: ClaudeInfo): boolean {
   return tint === stateColor.permission || tint === stateColor.needsYou
 }
 
+export const isWorking = (session: Session) => {
+  const { tint } = stateOf(session.claude!)
+  return tint === stateColor.working || tint === stateColor.background
+}
+
 export function nextWaiting(sessions: Session[], projects: Project[], except?: string): { count: number; name: string | null } {
   const ordered = listOrder(sessions, projects)
   const from = ordered.findIndex((session) => session.name === except) + 1

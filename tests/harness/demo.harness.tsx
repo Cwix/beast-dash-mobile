@@ -10,7 +10,7 @@ import { createScreen, Tree } from './screen'
 
 const off: PushStatus = { state: 'off', message: '' }
 const SLOW = { timeout: 30000 }
-const TALL = 1500
+const TALL = 2400
 
 const deviceWith = (requests: string[], reports: Report[]): Device => {
   const stored = new Map<string, string>()
@@ -125,9 +125,28 @@ describe('the demo without a server', () => {
     expect(requests).toEqual([])
   }, 90000)
 
+  it('asks once more before it kills a chat that Claude works in, and forgets it when the row closes', async () => {
+    const { screen } = await start()
+    const row = () => screen.props(SwipeRow).find((props) => props.title === 'Add a weekly forecast')
+    row()!.swipe(true)
+    await waitFor(() => expect(row()!.swiped).toBe(true))
+    await screen.tap('Kill Add a weekly forecast')
+    await waitFor(() => expect(screen.has('Stop it?')).toBe(true))
+    expect(row()!.busy).toBe(false)
+    await screen.tap('Mission Control')
+    await waitFor(() => expect(row()!.swiped).toBe(false))
+    await screen.tap('Chats')
+    row()!.swipe(true)
+    await waitFor(() => expect(row()!.swiped).toBe(true))
+    await screen.tap('Kill Add a weekly forecast')
+    await screen.tap('Stop it? Add a weekly forecast')
+    await waitFor(() => expect(row()).toBeUndefined(), SLOW)
+  }, 90000)
+
   it('archives a plan from the overview after a swipe, and Undo brings it back', async () => {
     const { screen, requests } = await start(TALL)
-    await screen.tap('Overview')
+    await screen.tap('Mission Control')
+    await screen.tap('Plans')
     const title = 'Reminders by email'
     const plans = () => screen.props(SwipeRow).filter((props) => props.action === 'Archive')
     const row = () => plans().find((props) => props.title === title)

@@ -8,7 +8,7 @@ import type { Updates } from '../core/updates'
 import type { Write } from '../core/outbox'
 import type { Plans as PlanStore } from '../core/plans'
 import { Chats } from './Chats'
-import { BottomFade, DemoMark, Float, Icon, IconButton, LiveCapsule, NextCapsule, TopItems } from './kit'
+import { Appear, BottomFade, DemoMark, Float, Icon, IconButton, LiveCapsule, NextCapsule, TopItems } from './kit'
 import type { IconName } from './icons'
 import { nextWaiting } from './next'
 import { Overview, OverviewShown } from './Overview'
@@ -142,7 +142,7 @@ export function Home({ connection, plans, kv, news, updates, server, write, onOp
         <Overview connection={connection} plans={plans} server={server} onOpen={onOpen} onPlan={onPlan} onArchived={(title, id) => setArchived({ words: `Archived ${title}`, id })} onSignIn={onSignIn} onAllChats={() => show('chats')} />
       </OverviewShown.Provider>
     ),
-    chats: () => <Chats connection={connection} server={server} write={write} onOpen={onOpen} />,
+    chats: () => <Chats shown={focused && tab === 'chats'} connection={connection} server={server} write={write} onOpen={onOpen} />,
   }
 
   return (
@@ -173,7 +173,11 @@ export function Home({ connection, plans, kv, news, updates, server, write, onOp
       </TopItems>
       <BottomFade />
       <View layout={{ position: 'absolute', left: safe.left + space.md, bottom: safe.bottom + space.md, alignItems: 'flex-start', gap: space.sm }}>
-        {archived && <UndoBar {...archived} width={scene.windows[0]!.screen.size.width - safe.left - safe.right - 2 * space.md} onUndo={undo} />}
+        {archived && (
+          <Appear key={archived.id}>
+            <UndoBar {...archived} width={scene.windows[0]!.screen.size.width - safe.left - safe.right - 2 * space.md} onUndo={undo} />
+          </Appear>
+        )}
         {(update === 'ready' || update === 'store') && (
           <Accessible label={update === 'ready' ? 'An update is ready' : 'A new version is in the store'} role="button" ripple={color.ripple} style={{ cornerRadius: radius.pill }}>
             <Float shape="capsule" onPress={onUpdates} layout={{ gap: 6, paddingLeft: 14, paddingRight: space.sm }}>

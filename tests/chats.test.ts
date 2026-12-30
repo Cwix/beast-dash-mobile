@@ -158,7 +158,7 @@ describe('chat list items', () => {
   })
 
   test('a row follows the finger to the left as far as the button, and stays open past the half or after a flick', () => {
-    expect([swipeOffset(0, 40), swipeOffset(0, -30), swipeOffset(0, -300), swipeOffset(-88, 30)]).toEqual([0, -30, -88, -58])
+    expect([swipeOffset(0, 40), swipeOffset(0, -30), swipeOffset(0, -300), swipeOffset(-88, 30)]).toEqual([0, -30, -130.4, -58])
     expect([staysOpen(-40, 0), staysOpen(-50, 0), staysOpen(-20, -600), staysOpen(-60, 600)]).toEqual([false, true, true, false])
   })
 

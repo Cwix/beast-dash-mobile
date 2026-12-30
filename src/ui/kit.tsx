@@ -491,7 +491,7 @@ export function useRowFill() {
   return { fill: down ? color.fill : undefined, holds: android ? [] : [hold] }
 }
 
-const TRAVEL = 20
+const TRAVEL = 18
 
 function Switch({ on }: { on: boolean }) {
   const thumb = useRef<ViewRef>(null)
@@ -505,8 +505,8 @@ function Switch({ on }: { on: boolean }) {
     shown.current = true
   }, [on])
   return (
-    <View style={{ background: on ? color.accent : color.off, cornerRadius: radius.pill }} layout={{ width: 48, height: 28, padding: 3 }}>
-      <View ref={thumb} style={{ background: color.primary, cornerRadius: radius.pill }} layout={{ width: 22, height: 22 }} />
+    <View style={{ background: on ? color.accent : faded(0.32, color.off), cornerRadius: radius.pill }} layout={{ width: 56, height: 28, padding: 2 }}>
+      <View ref={thumb} style={{ background: color.primary, cornerRadius: radius.pill }} layout={{ width: 34, height: 24 }} />
     </View>
   )
 }

@@ -207,6 +207,7 @@ export function createAttachments(session: string, deps: AttachmentDeps): Attach
           notify()
           return { sent: false, reason: result }
         }
+        if (takesNoFile(text())) return { sent: true, item: await deliver(text().trim()) }
         const included = items
         const message = messageOf(text(), included.flatMap((item) => (item.path ? [item.path] : [])))
         if (!message) return { sent: false, reason: 'empty' }

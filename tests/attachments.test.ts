@@ -179,6 +179,19 @@ describe('attachments', () => {
     expect(delivered).toEqual(['/context', 'look /p/a.jpg', '/review'])
   })
 
+  test('a text that became a built-in command while it waited leaves the files too', async () => {
+    const { attachments, uploads, delivered, deliver } = setup()
+    attachments.add([photo])
+    let text = 'look'
+    const sent = attachments.send(() => text, deliver('sent'))
+    await tick()
+    text = '/clear'
+    await uploads[0]!.reply(200, done('/p/a.jpg'))
+    expect(await sent).toMatchObject({ sent: true })
+    expect(delivered).toEqual(['/clear'])
+    expect(attachments.list().length).toBe(1)
+  })
+
   test('a command of your own takes the files along', async () => {
     const { attachments, uploads, delivered, deliver } = setup()
     attachments.add([photo])

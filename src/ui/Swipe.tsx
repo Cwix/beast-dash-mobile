@@ -1,12 +1,18 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Accessible, BDChrome } from 'app-bdchrome'
-import { GestureRecognizerState, PanGestureRecognizer, Text, View, type ViewRef, type ViewSpec } from 'nitro-ui-renderer'
+import { GestureRecognizerState, PanGestureRecognizer, Text, View, type ScrollEvent, type ViewRef, type ViewSpec } from 'nitro-ui-renderer'
+import type { IconName } from './icons'
+import { Icon } from './kit'
 import { Press } from './rows/parts'
 import { color, motion, radius, space, type } from './theme'
 
 const ACTION_WIDTH = 88
+const ACTION_INSET = 6
+const ACTION_SCALE = 0.6
+const PULL = 0.2
 const FLING_SECONDS = 0.1
 const LEAVE_MS = 350
+const SCROLL_SLOP = 12
 const DROP_MS = 5000
 const DOTS = [0, 1, 2]
 const DOT_CYCLE = 1200
@@ -31,7 +37,10 @@ export type SwipeData = {
   remove: () => void
 }
 
-export const swipeOffset = (from: number, dx: number): number => Math.max(-ACTION_WIDTH, Math.min(0, from + dx))
+export function swipeOffset(from: number, dx: number): number {
+  const x = Math.min(0, from + dx)
+  return x < -ACTION_WIDTH ? -ACTION_WIDTH + (x + ACTION_WIDTH) * PULL : x
+}
 
 export const staysOpen = (offset: number, velocity: number): boolean => offset + velocity * FLING_SECONDS < -ACTION_WIDTH / 2
 
@@ -75,8 +84,9 @@ export function swipeData<T>(id: string, { swiped, removals, leaving, grab, swip
   }
 }
 
-export function useSwipes<T>({ items, idOf, onOpen, onRemove }: {
+export function useSwipes<T>({ items, shown, idOf, onOpen, onRemove }: {
   items: T[]
+  shown: boolean
   idOf: (item: T) => string
   onOpen: (id: string) => void
   onRemove: (item: T) => Promise<{ ok: true } | { ok: false; error: string }>
@@ -85,6 +95,7 @@ export function useSwipes<T>({ items, idOf, onOpen, onRemove }: {
   const [removals, setRemovals] = useState<Removals<T>>(() => new Map())
   const leaving = leavingOf(items, removals, idOf).map(idOf).join('\n')
   const left = useRef('')
+  const top = useRef({ now: 0, opened: 0 })
   const latest = useRef({ swiped, removals, items, onOpen, onRemove })
   latest.current = { swiped, removals, items, onOpen, onRemove }
 
@@ -104,7 +115,13 @@ export function useSwipes<T>({ items, idOf, onOpen, onRemove }: {
     latest.current.onOpen(id)
   }
   const grab = (id: string) => setSwiped((known) => (known === id ? known : null))
+  const onScroll = ({ contentOffset }: ScrollEvent) => {
+    top.current.now = contentOffset.y
+    const { swiped: open, removals: known } = latest.current
+    if (open && !known.get(open)?.busy && Math.abs(contentOffset.y - top.current.opened) > SCROLL_SLOP) setSwiped(null)
+  }
   const swipe = (id: string, to: boolean) => {
+    if (to) top.current.opened = top.current.now
     setSwiped((known) => (to ? id : known === id ? null : known))
     if (to) forget(id)
   }
@@ -131,6 +148,10 @@ export function useSwipes<T>({ items, idOf, onOpen, onRemove }: {
   }
 
   useEffect(() => {
+    if (!shown) setSwiped(null)
+  }, [shown])
+
+  useEffect(() => {
     if (!leaving) return
     const timer = setTimeout(() => setRemovals((known) => new Map([...known].filter(([id]) => !leaving.split('\n').includes(id)))), LEAVE_MS)
     return () => clearTimeout(timer)
@@ -142,7 +163,7 @@ export function useSwipes<T>({ items, idOf, onOpen, onRemove }: {
     return closing
   }
 
-  return { swiped, removals, open, grab, swipe, remove, closes }
+  return { swiped, removals, open, grab, swipe, remove, closes, onScroll }
 }
 
 export const cornersOf = (first: boolean, last: boolean) => ({
@@ -188,16 +209,21 @@ function WaitDots({ tint }: { tint: string }) {
   )
 }
 
-export function SwipeRow({ action: word, title, live, first, last, id, swiped, busy, leaving, grab, swipe, remove, children }: SwipeData & {
+export function SwipeRow({ action: word, question, icon, tint, title, live, first, last, id, swiped, busy, leaving, grab, swipe, remove, children }: SwipeData & {
   action: string
+  question?: string
+  icon: IconName
+  tint: string
   title: string
   live: boolean
   first: boolean
   last: boolean
   children: ReactNode
 }) {
+  const [asked, setAsked] = useState(false)
   const row = useRef<ViewRef>(null)
   const action = useRef<ViewRef>(null)
+  const button = useRef<ViewRef>(null)
   const placed = useRef<string | null>(null)
   const start = useRef(0)
   const goal = useRef<number | null>(null)
@@ -205,7 +231,12 @@ export function SwipeRow({ action: word, title, live, first, last, id, swiped, b
   const pan = useMemo(() => new PanGestureRecognizer(), [])
   const place = (x: number) => {
     row.current?.setTranslation(x, 0, 0)
-    action.current?.setTranslation(ACTION_WIDTH + x, 0, 0)
+    action.current?.setTranslation(leaving ? ACTION_WIDTH + x : Math.max(0, ACTION_WIDTH + x), 0, 0)
+    if (!button.current) return
+    const shown = Math.min(1, -x / ACTION_WIDTH)
+    const size = ACTION_SCALE + (1 - ACTION_SCALE) * shown
+    button.current.opacity = shown
+    button.current.setScale(size, size, 1)
   }
   const jump = (x: number) => {
     spring.current?.stopAnimation(true)
@@ -243,6 +274,16 @@ export function SwipeRow({ action: word, title, live, first, last, id, swiped, b
     if (open) BDChrome.haptic('light')
     swipe(open)
   }
+  useEffect(() => setAsked(false), [id, swiped])
+  const press = () => {
+    if (!question || asked) {
+      remove()
+      return
+    }
+    BDChrome.haptic('warning')
+    setAsked(true)
+  }
+  const label = question && asked ? question : word
   useLayoutEffect(() => {
     const x = swiped ? -ACTION_WIDTH : 0
     const same = placed.current === id
@@ -263,10 +304,16 @@ export function SwipeRow({ action: word, title, live, first, last, id, swiped, b
     <View gestureRecognizers={[pan]} layout={{ paddingHorizontal: space.md }}>
       <View style={{ background: color.surface, ...cornersOf(first, last) }} layout={{ overflow: 'hidden' }}>
         <View ref={action} layout={{ position: 'absolute', top: 0, right: 0, bottom: 0, width: ACTION_WIDTH }}>
-          <Accessible label={`${word} ${title}`} role="button" hidden={!swiped} disabled={busy} layout={{ flex: 1 }}>
-            <Press onTap={swiped && !busy ? remove : undefined} layout={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-              {busy ? <WaitDots tint={color.cyan} /> : <Text {...type.rowTitle} color={color.red} numberOfLines={1} iosRenderer="core-text">{word}</Text>}
-              <View style={{ background: color.line }} layout={{ position: 'absolute', left: 0, top: space.md, bottom: space.md, width: 1 }} />
+          <Accessible label={`${label} ${title}`} role="button" hidden={!swiped} disabled={busy} layout={{ flex: 1 }}>
+            <Press onTap={swiped && !busy ? press : undefined} layout={{ flex: 1, padding: ACTION_INSET }}>
+              <View ref={button} style={{ background: tint, cornerRadius: radius.card - ACTION_INSET }} layout={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2 }}>
+                {busy ? <WaitDots tint={color.text} /> : (
+                  <>
+                    <Icon name={icon} size={18} color={color.text} />
+                    <Text {...type.caption} color={color.text} numberOfLines={1} iosRenderer="core-text">{label}</Text>
+                  </>
+                )}
+              </View>
               {!last && <View style={{ background: color.line }} layout={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 1 }} />}
             </Press>
           </Accessible>

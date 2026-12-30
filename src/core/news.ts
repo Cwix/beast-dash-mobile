@@ -8,6 +8,16 @@ export interface Release {
 
 export const RELEASES: [Release, ...Release[]] = [
   {
+    build: 26123010,
+    date: '30 December 2026',
+    items: [
+      { title: 'Swipe a chat to end it', text: 'Swipe a chat to the left and tap Kill. When Claude is still working in it, the button asks once more. The conversation stays in the history on the server.' },
+      { title: 'Swipe a plan to archive it', text: 'In Mission Control, swipe a plan to the left and tap Archive. Undo stays on the screen for a moment.' },
+      { title: 'Real switches', text: 'Notifications and automatic sending turn on and off with a switch.' },
+      { title: 'Your files stay attached', text: 'A built-in command like /compact no longer takes the attached files off your message.' },
+    ],
+  },
+  {
     build: 26123009,
     date: '30 December 2026',
     items: [

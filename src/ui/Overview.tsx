@@ -11,7 +11,7 @@ import { outlookOf, spendOf, type SpendRange } from '../core/usage'
 import { ageText, bannerOf, chatData, ChatRow, type ChatData } from './Chats'
 import { Banner, Group, GroupRow, SectionLabel, TITLE_INSET, useNow } from './kit'
 import { Columns, levelTint, Meter } from './Meter'
-import { listOrder, needsYou, stateOf } from './next'
+import { isWorking, listOrder, needsYou, stateOf } from './next'
 import { isRunning, Notice, planData, PlanRow, planTitle, type NoticeData, type PlanData } from './Plans'
 import { openLink } from './rows/actions'
 import { weight } from './rows/tokens'
@@ -69,11 +69,6 @@ function accountData(account: string, limits: Limits, state: DashState, live: bo
 }
 
 const planIdOf = (plan: PlanSummary) => plan.id
-
-const isWorking = (session: Session) => {
-  const { tint } = stateOf(session.claude!)
-  return tint === stateColor.working || tint === stateColor.background
-}
 
 type SignInData = {
   rows: { account: string; words: string; chat: string | null }[]
@@ -373,7 +368,7 @@ const renderers: ListRenderers<Items> = {
   ),
   spend: ({ item }) => <SpendCard {...item.data} />,
   plan: ({ item }) => (
-    <SwipeRow {...item.data} action="Archive">
+    <SwipeRow {...item.data} action="Archive" icon="folder" tint={color.accent}>
       <PlanRow {...item.data} bare />
     </SwipeRow>
   ),
@@ -408,8 +403,9 @@ export function Overview({ connection, plans, server, onOpen, onPlan, onArchived
   const [plansOpen, setPlansOpen] = useState(false)
   const [range, setRange] = useState<SpendRange>('week')
   const now = useNow(5000)
-  const { closes, open: openPlan, ...swipes } = useSwipes({
+  const { closes, onScroll, open: openPlan, ...swipes } = useSwipes({
     items: list ?? [],
+    shown: useContext(OverviewShown),
     idOf: planIdOf,
     onOpen: onPlan,
     onRemove: async (plan) => {
@@ -449,6 +445,7 @@ export function Overview({ connection, plans, server, onOpen, onPlan, onArchived
     <List
       dataSource={source}
       renderers={renderers}
+      onScroll={onScroll}
       contentPadding={{ top: safe.top + TITLE_INSET, bottom: BOTTOM_INSET, left: safe.left, right: safe.right }}
       layout={{ flex: 1 }}
     />
