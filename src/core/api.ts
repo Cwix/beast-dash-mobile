@@ -46,6 +46,8 @@ export interface Api {
   plans(): Promise<Reply<{ plans: PlanSummary[] }>>;
   plan(id: string): Promise<Reply<PlanDetail>>;
   planAnswer(id: string, q: string, text: string): Promise<Reply<WriteReply>>;
+  planArchive(id: string): Promise<Reply<{ ok: boolean; id: string }>>;
+  planRestore(id: string): Promise<Reply<{ ok: boolean; id: string }>>;
   watching(id: string, session: string | null, active: boolean): Promise<Reply<WriteReply>>;
   claudeSeen(session: string): Promise<Reply<{ ok: boolean; seenAt?: number }>>;
   locate(path: string): Promise<Reply<FileLocation>>;
@@ -122,6 +124,8 @@ export function createApi(ports: Pick<Ports, 'http' | 'after'>, server: Pick<Ser
     plans: () => get('plans'),
     plan: id => get(`plan/${id.split('/').map(encodeURIComponent).join('/')}`),
     planAnswer: (id, q, text) => post('plan-answer', { id, q, text }),
+    planArchive: id => post('plan-archive', { id }),
+    planRestore: id => post('plan-restore', { id }),
     watching: (id, session, active) => post('watching', { id, session, active }),
     claudeSeen: session => post('claude-seen', { session }),
     locate: path => get('locate-file', { p: path }),

@@ -158,6 +158,7 @@ async function walk(ports: Pick<Ports, 'http' | 'after'>, server: Pick<Server, '
   const { plans } = good(await api.plans());
   for (const { id } of plans) good(await api.plan(id));
   for (const { id, waiting } of plans) for (const { id: q } of waiting) await api.planAnswer(id, q, 'Yes');
+  good(await api.planRestore(good(await api.planArchive(plans[0]!.id)).id));
   good(await api.watching('phone-1', idle, true));
   good(await api.claudeSeen(idle));
   expect(await call(`paste-image?ext=jpg&session=${idle}`, new ArrayBuffer(12))).toBe(200);
@@ -332,6 +333,8 @@ describe('the routes', () => {
       plans: () => api.plans(),
       plan: () => api.plan('a/b'),
       planAnswer: () => api.planAnswer('a/b', 'c', 'd'),
+      planArchive: () => api.planArchive('a/b'),
+      planRestore: () => api.planRestore('a/b'),
       watching: () => api.watching('a', 'b', true),
       claudeSeen: () => api.claudeSeen('a'),
       locate: () => api.locate('a'),

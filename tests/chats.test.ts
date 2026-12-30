@@ -1,6 +1,6 @@
 import { describe, expect, mock, test } from 'bun:test'
 import type { ClaudeInfo, Link, Project, Session } from '../src/core/contract'
-import type { Kill } from '../src/ui/Chats'
+import type { Removal } from '../src/ui/Swipe'
 
 mock.module('nitro-ui-core', () => ({ Platform: { OS: 'ios' } }))
 mock.module('app-bdchrome', () => ({ Accessible: null, Spinner: null, BDChrome: { osVersion: () => 26, fontScale: () => 1, reduceTransparency: () => false } }))
@@ -25,7 +25,9 @@ mock.module('nitro-ui-renderer', () => ({
   View: null,
 }))
 
-const { chatItems, dotLift, sameItem, settledKills, staysOpen, swipeOffset } = await import('../src/ui/Chats')
+const { chatItems, sameItem } = await import('../src/ui/Chats')
+const { dotLift, settledRemovals, staysOpen, swipeOffset } = await import('../src/ui/Swipe')
+const nameOf = (session: Session) => session.name
 
 const NOW = 1_000_000_000
 
@@ -47,8 +49,8 @@ const sessions = [
   chat('done', 'h', { state: 'needs-you', lastMessage: 'All done.' }),
 ]
 
-const build = (over: { sessions?: Session[]; link?: Link; savedAt?: number | null; loaded?: boolean; swiped?: string; kills?: ReadonlyMap<string, Kill> } = {}) =>
-  chatItems({ sessions, projects, loaded: true, link: 'live', savedAt: null, now: NOW, swiped: null, kills: new Map(), open: () => {}, grab: () => {}, swipe: () => {}, kill: () => {}, retry: () => {}, browser: () => {}, ...over })
+const build = (over: { sessions?: Session[]; link?: Link; savedAt?: number | null; loaded?: boolean; swiped?: string; removals?: ReadonlyMap<string, Removal<Session>> } = {}) =>
+  chatItems({ sessions, projects, loaded: true, link: 'live', savedAt: null, now: NOW, swiped: null, removals: new Map(), open: () => {}, grab: () => {}, swipe: () => {}, remove: () => {}, retry: () => {}, browser: () => {}, ...over })
 
 const rowOf = (items: ReturnType<typeof build>, key: string) => {
   const found = items.find((item) => item.type === 'chat' && item.key === key)
@@ -111,9 +113,9 @@ describe('chat list items', () => {
     const at = sessions.findIndex((session) => session.name === 'ask')
     const rest = sessions.filter((session) => session.name !== 'ask')
     const keys = (items: ReturnType<typeof build>) => items.map((item) => item.key)
-    const kills = new Map([['ask', { busy: true, error: '', session: sessions[at], before: sessions.slice(0, at).map((session) => session.name) }]])
-    expect(rowOf(build({ kills }), 'ask')).toMatchObject({ busy: true, leaving: false })
-    const leaving = build({ sessions: rest, kills })
+    const removals = new Map([['ask', { busy: true, error: '', item: sessions[at], before: sessions.slice(0, at).map((session) => session.name) }]])
+    expect(rowOf(build({ removals }), 'ask')).toMatchObject({ busy: true, leaving: false })
+    const leaving = build({ sessions: rest, removals })
     expect(keys(leaving)).toEqual(keys(build()))
     expect(rowOf(leaving, 'ask')).toMatchObject({ busy: true, leaving: true })
     expect(keys(build({ sessions: rest }))).not.toContain('ask')
@@ -121,25 +123,25 @@ describe('chat list items', () => {
 
   test('chats killed together leave from their own places, whichever was killed first', () => {
     const [a, b, c, d] = ['a', 'b', 'c', 'd'].map((name) => ({ ...sessions[0]!, name }))
-    const killA: [string, Kill] = ['a', { busy: true, error: '', session: a, before: [] }]
-    const killB: [string, Kill] = ['b', { busy: true, error: '', session: b, before: ['a'] }]
-    const names = (left: typeof sessions, kills: Parameters<typeof build>[0]) =>
-      build({ sessions: left, ...kills }).flatMap((item) => (item.type === 'chat' ? [item.key] : []))
-    expect(names([c!, d!], { kills: new Map([killB, killA]) })).toEqual(['a', 'b', 'c', 'd'])
-    expect(names([c!, d!], { kills: new Map([killB]) })).toEqual(['b', 'c', 'd'])
+    const killA: [string, Removal<Session>] = ['a', { busy: true, error: '', item: a, before: [] }]
+    const killB: [string, Removal<Session>] = ['b', { busy: true, error: '', item: b, before: ['a'] }]
+    const names = (left: typeof sessions, removals: Parameters<typeof build>[0]) =>
+      build({ sessions: left, ...removals }).flatMap((item) => (item.type === 'chat' ? [item.key] : []))
+    expect(names([c!, d!], { removals: new Map([killB, killA]) })).toEqual(['a', 'b', 'c', 'd'])
+    expect(names([c!, d!], { removals: new Map([killB]) })).toEqual(['b', 'c', 'd'])
   })
 
   test('a chat that comes back under a killed name starts clean', () => {
     const busy = new Map([['ask', { busy: true, error: '' }]])
     const rest = sessions.filter((session) => session.name !== 'ask')
-    expect(settledKills(sessions, busy)).toBe(busy)
-    const gone = settledKills(rest, busy)
+    expect(settledRemovals(sessions, busy, nameOf)).toBe(busy)
+    const gone = settledRemovals(rest, busy, nameOf)
     expect(gone.get('ask')).toMatchObject({ busy: true, gone: true })
-    expect(settledKills(rest, gone)).toBe(gone)
-    expect(settledKills(sessions, gone).size).toBe(0)
+    expect(settledRemovals(rest, gone, nameOf)).toBe(gone)
+    expect(settledRemovals(sessions, gone, nameOf).size).toBe(0)
     const failed = new Map([['ask', { busy: false, error: 'Not confirmed' }]])
-    expect(settledKills(sessions, failed)).toBe(failed)
-    expect(settledKills(rest, failed).size).toBe(0)
+    expect(settledRemovals(sessions, failed, nameOf)).toBe(failed)
+    expect(settledRemovals(rest, failed, nameOf).size).toBe(0)
   })
 
   test('a waiting dot rises once in each round and rests in between', () => {
@@ -149,7 +151,7 @@ describe('chat list items', () => {
   test('a swipe opens only its row, and a failed kill leaves its error there', () => {
     const before = build()
     const open = build({ swiped: 'idle' })
-    const failed = build({ kills: new Map([['idle', { busy: false, error: 'Not live' }]]) })
+    const failed = build({ removals: new Map([['idle', { busy: false, error: 'Not live' }]]) })
     expect(open.filter((item, i) => !sameItem(before[i]!, item)).map((item) => item.key)).toEqual(['idle'])
     expect(rowOf(open, 'idle')).toMatchObject({ swiped: true, busy: false, error: '' })
     expect(rowOf(failed, 'idle')).toMatchObject({ swiped: false, error: 'Not live' })

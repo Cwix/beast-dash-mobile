@@ -130,6 +130,7 @@ function answerEvents() {
 const resultEvent = ms => ({ ev: 'result', subtype: 'success', reason: 'completed', ms, tools: answer.filter(x => x.k === 'tool').length, text: answer.at(-1).text, truncated: false, isError: false, end: 'turn', interrupted: false, wake: null });
 
 const plans = load('plans.json');
+const archivedPlans = new Map();
 const planOf = id => plans.find(p => p.id === id);
 const iso = at => at ? new Date(at).toISOString() : null;
 
@@ -451,6 +452,21 @@ const WRITES = {
     if (!text || text.length > 2000) return [400, { ok: false, error: 'answer must be 1-2000 characters' }];
     if (/[\u0000-\u001f\u007f]/.test(b.text)) return [400, { ok: false, error: 'answer must be one line without control characters' }];
     return answerPlan(plan, b.q) ? [200, { ok: true, id: plan.id }] : [409, { ok: false, error: `no open question ${b.q}` }];
+  },
+  'plan-archive'(b) {
+    const plan = planOf(b.id);
+    if (!plan) return [404, { ok: false, error: 'no such plan' }];
+    const [repo, topic] = plan.id.split('/'), id = `${repo}/_archive/${iso(Date.now()).slice(0, 10)}-${topic}`;
+    plans.splice(plans.indexOf(plan), 1);
+    archivedPlans.set(id, plan);
+    return [200, { ok: true, id }];
+  },
+  'plan-restore'(b) {
+    const plan = archivedPlans.get(b.id);
+    if (!plan) return [404, { ok: false, error: 'no such plan' }];
+    archivedPlans.delete(b.id);
+    plans.push(plan);
+    return [200, { ok: true, id: plan.id }];
   },
   'push-subscribe'({ subscription: s }) {
     if (!isText(s?.endpoint) || !isText(s.keys?.p256dh) || !isText(s.keys?.auth)) return [400, { ok: false, error: 'bad subscription' }];

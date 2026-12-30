@@ -11,9 +11,10 @@ import { ageText, bannerOf, chatData, ChatRow, type ChatData } from './Chats'
 import { Banner, Group, GroupRow, SectionLabel, TITLE_INSET, useNow } from './kit'
 import { Columns, levelTint, Meter } from './Meter'
 import { listOrder, needsYou, stateOf } from './next'
-import { isRunning, Notice, planData, PlanRow, type NoticeData, type PlanData } from './Plans'
+import { isRunning, Notice, planData, PlanRow, planTitle, type NoticeData, type PlanData } from './Plans'
 import { openLink } from './rows/actions'
 import { weight } from './rows/tokens'
+import { swipeData, SwipeRow, useSwipes, withLeaving, type Removals, type SwipeActions, type SwipeData } from './Swipe'
 import { color, radius, space, stateColor, type } from './theme'
 
 const BOTTOM_INSET = 150
@@ -68,6 +69,8 @@ function accountData(account: string, limits: Limits, state: DashState, live: bo
   return { name: loginName(state, account), plan: limits.plan ?? '', meters, error: meters.length === 0 ? limits.error ?? 'No data' : '', dim: !live || Boolean(limits.stale) }
 }
 
+const planIdOf = (plan: PlanSummary) => plan.id
+
 const isWorking = (session: Session) => {
   const { tint } = stateOf(session.claude!)
   return tint === stateColor.working || tint === stateColor.background
@@ -96,11 +99,11 @@ type Items = {
   counts: { working: number; waiting: number; done: number; live: boolean }
   all: { open: () => void }
   notice: NoticeData
-  plan: PlanData
+  plan: PlanData & SwipeData & { live: boolean }
   account: AccountData
 }
 
-export function overviewItems({ connection, link, state, sessions, savedAt, plans, plansError, now, open, openPlan, openAll, signIn, browser }: {
+export function overviewItems({ connection, link, state, sessions, savedAt, plans, plansError, swiped, removals, now, open, openPlan, openAll, signIn, grab, swipe, remove, browser }: {
   connection: Connection
   link: Link
   state: DashState | null
@@ -108,13 +111,15 @@ export function overviewItems({ connection, link, state, sessions, savedAt, plan
   savedAt: number | null
   plans: PlanSummary[] | null
   plansError: string | null
+  swiped: string | null
+  removals: Removals<PlanSummary>
   now: number
   open: (name: string) => void
   openPlan: (id: string) => void
   openAll: () => void
   signIn: (account: string) => void
   browser?: () => void
-}): ListItem<Items>[] {
+} & SwipeActions): ListItem<Items>[] {
   const live = link === 'live'
   const projects = state?.projects ?? []
   const items: ListItem<Items>[] = []
@@ -155,13 +160,24 @@ export function overviewItems({ connection, link, state, sessions, savedAt, plan
   if (limits.length > 0) items.push({ type: 'section', key: 'section:limits', data: { title: 'Limits' } })
   for (const [account, one] of limits) items.push({ type: 'account', key: `account:${account}`, data: accountData(account, one, state!, live, now) })
 
-  const asking = plans?.filter((plan) => plan.waiting.length > 0) ?? []
-  const running = plans?.filter((plan) => isRunning(plan) && plan.waiting.length === 0) ?? []
+  const all = withLeaving(plans?.filter((plan) => !plan.archived) ?? [], removals, planIdOf)
+  const asking = all.filter((plan) => plan.waiting.length > 0)
+  const running = all.filter((plan) => isRunning(plan) && plan.waiting.length === 0)
   const shown = [...asking, ...running.slice(0, PLANS_SHOWN)]
   const failed = plans === null && live ? plansError : null
   if (shown.length > 0 || failed) items.push({ type: 'section', key: 'section:plans', data: { title: 'Plans' } })
   if (failed) items.push({ type: 'notice', key: 'plans-error', data: { words: failed } })
-  shown.forEach((plan, i) => items.push({ type: 'plan', key: `plan:${plan.id}`, data: planData(plan, { open: openPlan, first: i === 0, last: i === shown.length - 1 }) }))
+  shown.forEach((plan, i) =>
+    items.push({
+      type: 'plan',
+      key: `plan:${plan.id}`,
+      data: {
+        ...planData(plan, { open: openPlan, first: i === 0, last: i === shown.length - 1 }),
+        ...swipeData(plan.id, { swiped, removals, leaving: !plans?.includes(plan), grab, swipe, remove }),
+        live,
+      },
+    }),
+  )
   return items
 }
 
@@ -334,7 +350,11 @@ const renderers: ListRenderers<Items> = {
     </View>
   ),
   notice: ({ item }) => <Notice {...item.data} />,
-  plan: ({ item }) => <PlanRow {...item.data} />,
+  plan: ({ item }) => (
+    <SwipeRow {...item.data} action="Archive">
+      <PlanRow {...item.data} bare />
+    </SwipeRow>
+  ),
   account: ({ item }) => <Account {...item.data} />,
 }
 
@@ -345,12 +365,13 @@ const createSource = () =>
     isContentEqualByType: { banner: same, title: same, tiles: same, meters: same, section: same, chat: same, counts: same, all: same, notice: same, plan: same, account: same, signins: same },
   })
 
-export function Overview({ connection, plans, server, onOpen, onPlan, onSignIn, onAllChats }: {
+export function Overview({ connection, plans, server, onOpen, onPlan, onArchived, onSignIn, onAllChats }: {
   connection: Connection
   plans: PlanStore
   server: Server
   onOpen: (name: string) => void
   onPlan: (id: string) => void
+  onArchived: (title: string, archivedId: string) => void
   onSignIn: (account: string) => void
   onAllChats: () => void
 }) {
@@ -363,6 +384,16 @@ export function Overview({ connection, plans, server, onOpen, onPlan, onSignIn, 
   const plansError = useSyncExternalStore(plans.subscribe, () => plans.error())
   const [source] = useState(createSource)
   const now = useNow(5000)
+  const { closes, open: openPlan, ...swipes } = useSwipes({
+    items: list ?? [],
+    idOf: planIdOf,
+    onOpen: onPlan,
+    onRemove: async (plan) => {
+      const result = await plans.archive(plan.id)
+      if (result.ok) onArchived(planTitle(plan), result.id)
+      return result
+    },
+  })
 
   useLayoutEffect(() => {
     source.replaceData(
@@ -376,11 +407,13 @@ export function Overview({ connection, plans, server, onOpen, onPlan, onSignIn, 
         plansError,
         now,
         open: onOpen,
-        openPlan: onPlan,
+        openPlan,
+        ...swipes,
         openAll: onAllChats,
         signIn: onSignIn,
         browser: server.url === DEMO_SERVER.url ? undefined : () => openLink(dashboardUrl(server)),
       }),
+      closes(),
     )
   })
 

@@ -142,6 +142,8 @@ export function createStore({ ports: base, media, icons: renderer }: Device) {
       plans: () => apiNow().plans(),
       plan: (id) => apiNow().plan(id),
       planAnswer: (id, q, text) => apiNow().planAnswer(id, q, text),
+      planArchive: (id) => apiNow().planArchive(id),
+      planRestore: (id) => apiNow().planRestore(id),
     },
     connection,
     ports: scoped,

@@ -13,12 +13,13 @@ import { nextWaiting } from './next'
 import { Overview, OverviewShown } from './Overview'
 import { Press } from './rows/parts'
 import { textScale, weight } from './rows/tokens'
-import { color, radius, space, type } from './theme'
+import { color, radius, space, TOUCH, type } from './theme'
 
 const FAB = 56
 const TAB_KEY = 'home.tab'
 const LARGE_TEXT = 1.2
 const NARROW_SCREEN = 380
+const UNDO_MS = 8000
 
 const tabs = [
   { key: 'overview', label: 'Overview', icon: 'gauge' },
@@ -46,6 +47,21 @@ function TabItem({ label, icon, selected, count, onPress }: { label: string; ico
         <Text {...type.monoXs} fontWeight={weight('semibold')} color={selected ? color.text : color.dim} numberOfLines={1} iosRenderer="core-text" textAlign="center" layout={{ alignSelf: 'stretch' }}>{label}</Text>
       </Press>
     </Accessible>
+  )
+}
+
+function UndoBar({ words, id, width, onUndo }: { words: string; id: string; width: number; onUndo: (id: string) => void }) {
+  return (
+    <Float shape="capsule" layout={{ maxWidth: width, paddingLeft: 14 }}>
+      <Accessible label={words} role="text" layout={{ flexShrink: 1 }}>
+        <Text {...type.callout} color={color.text} numberOfLines={1} iosRenderer="core-text">{words}</Text>
+      </Accessible>
+      <Accessible label="Undo" role="button" ripple={color.ripple} style={{ cornerRadius: radius.pill }}>
+        <Press onTap={() => onUndo(id)} layout={{ minHeight: TOUCH, paddingHorizontal: 14, justifyContent: 'center' }}>
+          <Text {...type.callout} fontWeight={weight('semibold')} color={color.accent} numberOfLines={1} iosRenderer="core-text">Undo</Text>
+        </Press>
+      </Accessible>
+    </Float>
   )
 }
 
@@ -77,6 +93,7 @@ export function Home({ connection, plans, kv, news, server, write, onOpen, onNew
   const savedAt = useSyncExternalStore(connection.subscribe, connection.savedAt)
   const updated = useSyncExternalStore(news.subscribe, news.unread) && !onLeaveDemo
   const [tab, setTab] = useState<HomeTab>(() => tabs.find((one) => one.key === kv.get(TAB_KEY))?.key ?? 'overview')
+  const [archived, setArchived] = useState<{ words: string; id: string } | null>(null)
   const [seen, setSeen] = useState<ReadonlySet<HomeTab>>(() => new Set([tab]))
 
   const show = (next: HomeTab) => {
@@ -84,6 +101,20 @@ export function Home({ connection, plans, kv, news, server, write, onOpen, onNew
     setSeen((known) => (known.has(next) ? known : new Set([...known, next])))
     setTab(next)
   }
+
+  const undo = (id: string) => {
+    setArchived(null)
+    void plans.unarchive(id).then((result) => {
+      BDChrome.haptic(result.ok ? 'success' : 'warning')
+      if (!result.ok) setArchived((now) => now ?? { words: result.error, id })
+    })
+  }
+
+  useEffect(() => {
+    if (!archived) return
+    const timer = setTimeout(() => setArchived(null), UNDO_MS)
+    return () => clearTimeout(timer)
+  }, [archived])
 
   useEffect(() => {
     onBackTo(tab === 'overview' ? undefined : () => show('overview'))
@@ -95,7 +126,7 @@ export function Home({ connection, plans, kv, news, server, write, onOpen, onNew
   const content: Record<HomeTab, () => ReactNode> = {
     overview: () => (
       <OverviewShown.Provider value={focused && tab === 'overview'}>
-        <Overview connection={connection} plans={plans} server={server} onOpen={onOpen} onPlan={onPlan} onSignIn={onSignIn} onAllChats={() => show('chats')} />
+        <Overview connection={connection} plans={plans} server={server} onOpen={onOpen} onPlan={onPlan} onArchived={(title, id) => setArchived({ words: `Archived ${title}`, id })} onSignIn={onSignIn} onAllChats={() => show('chats')} />
       </OverviewShown.Provider>
     ),
     chats: () => <Chats connection={connection} server={server} write={write} onOpen={onOpen} />,
@@ -129,6 +160,7 @@ export function Home({ connection, plans, kv, news, server, write, onOpen, onNew
       </TopItems>
       <BottomFade />
       <View layout={{ position: 'absolute', left: safe.left + space.md, bottom: safe.bottom + space.md, alignItems: 'flex-start', gap: space.sm }}>
+        {archived && <UndoBar {...archived} width={scene.windows[0]!.screen.size.width - safe.left - safe.right - 2 * space.md} onUndo={undo} />}
         {updated && (
           <View layout={{ flexDirection: 'row', gap: space.sm }}>
             <Accessible label="Beast was updated, see what's new" role="button" ripple={color.ripple} style={{ cornerRadius: radius.pill }}>

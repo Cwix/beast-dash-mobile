@@ -5,7 +5,8 @@ import { TapGestureRecognizer, Text, View } from 'nitro-ui-renderer'
 import type { PlanSummary } from '../core/contract'
 import { PillButton, useRowFill } from './kit'
 import { weight } from './rows/tokens'
-import { color, radius, space, type } from './theme'
+import { cornersOf, Outline } from './Swipe'
+import { color, space, type } from './theme'
 
 export type PlanData = {
   title: string
@@ -43,27 +44,20 @@ export function planData(plan: PlanSummary, { open, first, last }: { open: (id: 
   }
 }
 
-export function PlanRow({ title, line, count, asks, first, last, open }: PlanData) {
+export function PlanRow({ title, line, count, asks, first, last, error, bare, open }: PlanData & { error?: string; bare?: boolean }) {
   const tap = useMemo(() => new TapGestureRecognizer(), [])
   const { fill, holds } = useRowFill()
   tap.onTap = () => open()
-  const corners = {
-    cornerRadius: first || last ? radius.card : 0,
-    maskedCorners: first === last ? undefined : first ? ['topLeft' as const, 'topRight' as const] : ['bottomLeft' as const, 'bottomRight' as const],
-  }
+  const corners = bare ? {} : cornersOf(first, last)
   return (
-    <View layout={{ paddingHorizontal: space.md }}>
-      <Accessible label={[title, line, `${count} tasks done`, asks ? 'a question waits' : null].filter(Boolean).join(', ')} role="button" ripple={color.ripple} style={corners}>
+    <View layout={{ paddingHorizontal: bare ? 0 : space.md }}>
+      <Accessible label={[title, error || line, `${count} tasks done`, asks ? 'a question waits' : null].filter(Boolean).join(', ')} role="button" ripple={color.ripple} style={corners}>
         <View gestureRecognizers={[tap, ...holds]} style={{ background: fill ?? color.surface, ...corners }} layout={{ overflow: 'hidden' }}>
-          <View
-            isUserInteractionEnabled={false}
-            style={{ borderColor: color.line, cornerRadius: radius.card }}
-            layout={{ position: 'absolute', left: 0, right: 0, top: first ? 0 : -radius.card, bottom: last ? 0 : -radius.card, borderWidth: 1 }}
-          />
+          {!bare && <Outline first={first} last={last} />}
           <View layout={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 14, paddingVertical: space.sm, gap: 2 }}>
             <Text {...type.body} color={color.text} numberOfLines={1} iosRenderer="core-text">{title}</Text>
             <View layout={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-              <Text {...type.sub} color={asks ? color.amber : color.dim} numberOfLines={1} iosRenderer="core-text" layout={{ flex: 1 }}>{line}</Text>
+              <Text {...type.sub} color={error ? color.red : asks ? color.amber : color.dim} numberOfLines={1} iosRenderer="core-text" layout={{ flex: 1 }}>{error || line}</Text>
               <RichText runs={[{ text: count, code: true }]} size={type.monoSm.fontSize} lineHeight={type.monoSm.lineHeight} color={color.dim} isUserInteractionEnabled={false} />
             </View>
           </View>
