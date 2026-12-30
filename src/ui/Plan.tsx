@@ -6,6 +6,7 @@ import type { Connection, PlanDetail, PlanPhase, PlanQuestion, PlanTask, PlanTas
 import { blocksOf } from '../core/markdown'
 import type { Plans } from '../core/plans'
 import { Icon, IconButton, PillButton, SectionLabel, TITLE_INSET, TopItems } from './kit'
+import { Bar } from './Meter'
 import { isFinished, Notice, planData, planTitle } from './Plans'
 import { BlockView } from './rows/Blocks'
 import { Press } from './rows/parts'
@@ -16,7 +17,6 @@ const MARK = 18
 
 const panel = { background: color.surface, borderColor: color.line, cornerRadius: radius.card }
 
-const SEGMENT: Record<PlanTaskStatus, string> = { todo: color.panel2, doing: color.cyan, done: color.green, blocked: color.amber, failed: color.red, skipped: color.panel2 }
 const TITLE: Record<PlanTaskStatus, string> = { todo: color.muted, doing: color.text, done: color.dim, blocked: color.text, failed: color.text, skipped: color.dim }
 
 type Actions = ComponentProps<typeof BlockView>['actions']
@@ -117,30 +117,20 @@ function QuestionRow({ id, plans, question, first, onOpen }: { id: string; plans
   )
 }
 
-function Segments({ plan }: { plan: PlanDetail }) {
-  const apart = plan.total <= 40
-  return (
-    <View layout={{ flex: 1, flexDirection: 'row', gap: apart ? 3 : 1 }}>
-      {plan.phases.flatMap((phase, i) => [
-        ...(apart && i > 0 ? [<View key={`gap${phase.n}`} layout={{ width: 2 }} />] : []),
-        ...phase.tasks.map((task) => <View key={task.id} style={{ background: SEGMENT[task.status], cornerRadius: radius.pill }} layout={{ flex: 1, height: 4 }} />),
-      ])}
-    </View>
-  )
-}
-
 function Head({ plan }: { plan: PlanDetail }) {
-  const { line, count } = planData(plan, { open: () => {}, first: true, last: true })
+  const { line, pct, count } = planData(plan, { open: () => {}, first: true, last: true })
   const phase = !isFinished(plan) && plan.phase?.name ? plan.phase.name : ''
   return (
     <Accessible label={[planTitle(plan), line, phase, `${count} tasks done`].filter(Boolean).join(', ')} role="header">
       <View layout={{ paddingHorizontal: space.xs, gap: space.sm }}>
         <Text {...type.title} color={color.text}>{planTitle(plan)}</Text>
         <View layout={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-          <Segments plan={plan} />
-          {mono(count, color.dim)}
+          <View layout={{ flex: 1 }}>
+            <Bar pct={pct} tint={color.green} />
+          </View>
+          {mono(`${pct}%`, color.text)}
         </View>
-        <Text {...type.sub} color={color.muted}>{[line, phase].filter(Boolean).join(' · ')}</Text>
+        <Text {...type.sub} color={color.muted}>{[`${plan.done} of ${plan.total} ${plan.total === 1 ? 'step' : 'steps'}`, line, phase].filter(Boolean).join(' · ')}</Text>
       </View>
     </Accessible>
   )

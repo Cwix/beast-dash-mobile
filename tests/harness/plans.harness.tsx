@@ -6,6 +6,7 @@ import type { Connection, PlanDetail, PlanSummary, PlanTaskStatus, Server } from
 import type { Plans } from '../../src/core/plans'
 import { ports } from '../../src/platform/ports'
 import { Icon } from '../../src/ui/kit'
+import { Bar } from '../../src/ui/Meter'
 import { Plan } from '../../src/ui/Plan'
 import { planData } from '../../src/ui/Plans'
 import { color } from '../../src/ui/theme'
@@ -72,12 +73,12 @@ describe('plans', () => {
     expect(waiting!.line).toContain('waiting on you')
   })
 
-  it('shows one segment for every step and every step state, without divider lines', async () => {
+  it('shows one bar, the percentage and every step state, without divider lines', async () => {
     const screen = createScreen()
     await render(<Tree ref={screen.ref}><Plan id={detail.id} connection={connection} plans={plans} actions={{} as never} onBack={nothing} onQuestions={nothing} /></Tree>)
     const views = () => screen.props(View)
-    const segments = () => views().filter((props) => props.layout?.flex === 1 && props.layout?.height === 4).map((props) => props.style.background)
-    expect(segments().sort()).toEqual([color.green, color.green, color.green, color.cyan, color.red, color.amber, color.panel2, color.panel2].sort())
+    expect(screen.props(Bar).map(({ pct, tint }) => [pct, tint])).toEqual([[38, color.green]])
+    expect(screen.text()).toContain('3 of 8 steps · Phase 2 of 2')
     await waitFor(() => expect(screen.has('T4, Step T4, doing')).toBe(true))
     for (const [id, status] of [['T3', 'done'], ['T5', 'failed'], ['T6', 'blocked'], ['T7', 'todo'], ['T8', 'skipped']]) expect(screen.has(`${id}, Step ${id}, ${status}`)).toBe(true)
     await screen.tap('Phase 1 · Index, 2 of 2 done')
