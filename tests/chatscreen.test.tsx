@@ -36,15 +36,17 @@ mock.module('app-bdchrome', () => ({
 }))
 mock.module('nitro-ui-renderer/hybrids', () => ({ ImageFactory: {}, ImageLoader: class {} }))
 mock.module('nitro-ui-renderer', () => ({
-  AnimationCurve: {}, GestureRecognizerState: { Began: 'began' }, Keyboard: { dismiss }, ListDataSource: class { items: unknown[] = []; replaceData(items: unknown[]) { this.items = items } },
+  AnimationCurve: {}, processColor: () => 0, GestureRecognizerState: { Began: 'began' }, Keyboard: { dismiss }, ListDataSource: class { items: unknown[] = []; replaceData(items: unknown[]) { this.items = items } },
   Image: 'Image', List: 'List', ScrollView: 'ScrollView', ScrollViewContent: 'ScrollViewContent', Text: 'Text', TextInput: 'TextInput', View: 'View',
   LongPressGestureRecognizer: Hold, TapGestureRecognizer: Tap,
   useKeyboardInset: () => 0, useSafeAreaInsets: () => ({ top: 59, right: 0, bottom: 34, left: 0 }), useViewSize: () => ({ ref: () => {}, size: { width: capsuleWidth, height: 60 } }),
 }))
 
+const { blocksOf } = await import('../src/core/markdown')
 const { ChatScreen } = await import('../src/ui/ChatScreen')
 const { Composer } = await import('../src/ui/Composer')
 const { TitleCapsule } = await import('../src/ui/kit')
+const { BlockView } = await import('../src/ui/rows/Blocks')
 const { End } = await import('../src/ui/rows/End')
 const { Tools } = await import('../src/ui/rows/Tools')
 const { ChatLive } = await import('../src/ui/chatChrome')
@@ -654,6 +656,14 @@ test('a narrow title leaves the project name out and keeps the link state', () =
   } finally {
     capsuleWidth = 390
   }
+})
+
+test('a copied table has the whole address and path, not the short label', () => {
+  const copied: string[] = []
+  const actions = { copy: (text: string) => void copied.push(text) } as unknown as ComponentProps<typeof BlockView>['actions']
+  const [table] = blocksOf('| PR | File |\n|---|---|\n| https://github.com/acme/shop/pull/12 | /work/shop/cart.ts:12 |')
+  mount(<BlockView id="t" block={table!} actions={actions} />).tap('Copy table')
+  expect(copied).toEqual(['PR\tFile\nhttps://github.com/acme/shop/pull/12\t/work/shop/cart.ts:12'])
 })
 
 describe('work rows', () => {
