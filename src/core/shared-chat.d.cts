@@ -28,6 +28,29 @@ declare namespace SHARED_CHAT {
     title: string;
     diff: T | null;
   }
+
+  interface Link {
+    kind: 'pull' | 'issue' | 'commit' | 'repo' | 'web';
+    label: string;
+    host: string;
+    icon: 'github' | 'gitlab' | 'site' | 'globe';
+    full: string;
+    repo: string | null;
+    number: number | null;
+  }
+
+  interface Size {
+    width: number;
+    height: number;
+  }
+
+  interface PictureGrid extends Size {
+    columns: number;
+    gap: number;
+    wideFirst: boolean;
+    shown: number;
+    more: number;
+  }
 }
 
 declare const SHARED_CHAT: {
@@ -44,6 +67,14 @@ declare const SHARED_CHAT: {
   fitShow(height: number): number;
   showOf(src: string): { id: string; heights: number[] } | null;
   showHeight(heights: number[], width: number): number;
+  trimLink(raw: string): string;
+  iconHost(host: string): string | null;
+  linkOf(url: string, text?: string): SHARED_CHAT.Link | null;
+  fileOf(href: string, text?: string): { path: string; line: number | null; label: string };
+  fileAddress(path: string, line?: number | null): string;
+  pictureText(text: string, resolve: (path: string) => string | null, shown?: Set<string>): { text: string; shown: Set<string> };
+  pictureTile(size: SHARED_CHAT.Size | null | undefined, available: number): SHARED_CHAT.Size & { picture: SHARED_CHAT.Size | null };
+  pictureGrid(count: number, available: number): SHARED_CHAT.PictureGrid;
 };
 
 export = SHARED_CHAT;
