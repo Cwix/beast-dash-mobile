@@ -85,7 +85,10 @@ describe('BDViewer', () => {
     navigation.navigate('Sheet')
     await new Promise((done) => setTimeout(done, 1000))
     navigation.goBack()
-    await viewer.sharePicture(picture('spring-cover.png').url, api.headers(), 'spring-cover.png')
+    const shared = viewer.sharePicture(picture('spring-cover.png').url, api.headers(), 'spring-cover.png')
+    await new Promise((done) => setTimeout(done, 3000))
+    viewer.close()
+    await shared
   }, 15000)
 
   it('plays a video and closes', async () => {
