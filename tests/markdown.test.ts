@@ -335,3 +335,10 @@ test('an address or a link text cannot pass for another site', () => {
   expect(run('[\u200bhttps://github.com/a](https://evil.tld/x)')).toMatchObject({ text: 'evil.tld/x', icon: 'globe' })
   expect(run('[the fix](https://github.com/acme/shop/pull/1)')).toMatchObject({ text: 'the fix', icon: 'github' })
 })
+
+test('a plan that waits for approval shows where a link with a false name leads', () => {
+  const shown = (source: string) => (blocksOf(source, true)[0] as Extract<Block, { kind: 'para' }>).runs.map(r => r.text).join('')
+  expect(shown('[https://github.com/login](https://evil.tld/x)')).toBe('[https://github.com/login](https://evil.tld/x)')
+  expect(shown('[github.com/login](https://evil.tld/x)')).toContain('evil.tld')
+  expect(shown('[the fix](https://github.com/acme/shop/pull/1)')).toBe('the fix')
+})

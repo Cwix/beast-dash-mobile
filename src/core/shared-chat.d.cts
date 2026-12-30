@@ -95,6 +95,7 @@ declare const SHARED_CHAT: {
   trimLink(raw: string): string;
   iconHost(host: string): string | null;
   linkOf(url: string, text?: string): SHARED_CHAT.Link | null;
+  misnamed(url: string, text: string): boolean;
   pullCard(pull: { repo: string; number: number; title: string; author: string | null; state: string } | null | undefined): SHARED_CHAT.PullCard | null;
   fileOf(href: string, text?: string): { path: string; line: number | null; label: string };
   fileAddress(path: string, line?: number | null): string;

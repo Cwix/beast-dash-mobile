@@ -277,7 +277,7 @@ class WholeTokenizer extends Tokenizer {
   override link(src: string): Tokens.Link | Tokens.Image | undefined {
     const token = super.link(src)
     if (token?.type === 'image') return { ...token, href: '', text: token.raw } as Tokens.Image
-    if (!token || (linkable(token.href) && !token.title)) return token
+    if (!token || (linkable(token.href) && !token.title && !SHARED_CHAT.misnamed(token.href, token.text))) return token
     return { ...token, tokens: [{ type: 'html', raw: token.raw, text: token.raw }] } as Tokens.Link
   }
 }
