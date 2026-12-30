@@ -236,8 +236,7 @@ describe('a chat that was removed', () => {
     expect(rows().map(row => row.type)).toEqual(['user', 'tools', 'ask', 'end'])
     jest.advanceTimersByTime(10_100)
     p.flush()
-    expect(rows().map(row => row.type)).toEqual(['user', 'tools', 'end'])
-    expect(rows()[1]!.data).toMatchObject({ live: false })
+    expect(rows().map(row => row.type)).toEqual(['user', 'fold', 'end'])
     expect(rows()[2]!.data).toMatchObject({ working: false })
   })
 

@@ -187,9 +187,9 @@ function Words({ icon, label, iconTint, tint }: { icon: IconName; label: string;
   )
 }
 
-function Line({ icon, label, meta, open, tint, iconTint = color.dim, sweeping, spoken, inset, found, onTap, onHold }: { icon: IconName; label: string; meta: string; open: boolean; tint: string; iconTint?: string; sweeping: boolean; spoken: string; inset?: number; found?: boolean; onTap: () => void; onHold: () => void }) {
+function Line({ icon, label, meta, open, sweeping, spoken, inset, found, onTap, onHold }: { icon: IconName; label: string; meta?: string; open: boolean; sweeping: boolean; spoken: string; inset?: number; found?: boolean; onTap: () => void; onHold: () => void }) {
   const { fill, holds } = useRowFill()
-  const words = <Words icon={icon} label={label} iconTint={iconTint} tint={tint} />
+  const words = <Words icon={icon} label={label} iconTint={color.dim} tint={color.muted} />
   return (
     <Accessible label={spoken} role="button" ripple={color.ripple} style={{ cornerRadius: radius.md }}>
       <View gestureRecognizers={holds} style={{ background: found ? color.found : fill, cornerRadius: radius.md }}>
@@ -219,7 +219,7 @@ function Tool({ step, actions, inset, found }: { step: ToolStep; actions: RowAct
   const busy = running(step)
   const { connected } = useContext(ChatLive)
   const changed = [step.add ? `+${step.add}` : '', step.del ? `−${step.del}` : ''].filter(Boolean).join(' ')
-  const meta = [changed, look.meta, step.error ? '✕' : ''].filter(Boolean).join(' · ')
+  const meta = [changed, look.meta, step.error ? 'failed' : ''].filter(Boolean).join(' · ')
   return (
     <View>
       <Line
@@ -227,8 +227,6 @@ function Tool({ step, actions, inset, found }: { step: ToolStep; actions: RowAct
         label={look.label}
         meta={meta}
         open={open}
-        tint={step.error ? color.red : color.muted}
-        iconTint={step.error ? color.red : color.dim}
         sweeping={busy && !step.error && connected}
         spoken={[look.label, changed, look.meta, step.error ? 'Failed' : busy ? 'Working' : ''].filter(Boolean).join(', ')}
         inset={inset}
@@ -293,10 +291,8 @@ export function Tools({ id, data, actions }: { id: string; data: ToolsRow; actio
     if (first.name === 'TodoWrite' && first.todos) return <Todos todos={first.todos} />
     return <Tool key={first.id} step={first} actions={actions} found={hit !== null} />
   }
-  const current = data.live && !shown ? data.steps.filter(running).pop() : undefined
-  const failed = data.steps.some(t => t.error)
+  const current = data.live && !shown ? data.steps.filter(running).pop() ?? data.steps.at(-1) : undefined
   const label = current ? toolLook(current).label : groupSummary(data.steps)
-  const count = `${data.steps.length} steps`
   const cats = data.steps.map(t => toolLook(t).cat)
   const cat = current ? toolLook(current).cat : catOrder.find(one => cats.includes(one)) ?? 'other'
   return (
@@ -304,12 +300,9 @@ export function Tools({ id, data, actions }: { id: string; data: ToolsRow; actio
       <Line
         icon={toolIcons[cat]}
         label={label}
-        meta={failed ? `${count} · ✕` : count}
         open={shown}
-        tint={failed ? color.red : color.muted}
-        iconTint={failed ? color.red : color.dim}
-        sweeping={!!current && connected}
-        spoken={[label, count, failed ? 'Failed' : '', data.live ? 'Working' : ''].filter(Boolean).join(', ')}
+        sweeping={!!current && running(current) && connected}
+        spoken={[label, `${data.steps.length} steps`, data.live ? 'Working' : ''].filter(Boolean).join(', ')}
         onTap={toggle}
         onHold={() => copy(actions, data.steps.map(t => t.cmd || toolLook(t).label).join('\n'))}
       />

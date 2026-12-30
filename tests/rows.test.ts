@@ -54,7 +54,7 @@ describe('rowsOf', () => {
     const turns = [claude([say('![x](/a.png)'), tool('t1', 'Read'), say('Again:\n/a.png\n\nand /a.png here')])]
     const rows = rowsOf(state({ turns }))
     expect(rows.filter(r => r.kind === 'image')).toHaveLength(1)
-    expect(kinds(rows)).toEqual(['image', 'tools', 'para', 'para', 'end'])
+    expect(kinds(rows)).toEqual(['fold', 'image', 'tools', 'para', 'para', 'end'])
   })
 
   test('keeps the key of a group of pictures while more of them stream in', () => {
@@ -192,7 +192,7 @@ describe('rowsOf', () => {
 
   test('gives the text a long press copies', () => {
     const rows = rowsOf(state({ turns: [user('hi'), claude([say('- a\n\n```\nb\nc\n```\n\n| x | y |\n|---|---|\n| 1 | 2 |'), tool('t1', 'Bash', { cmd: 'ls -l' })])] }))
-    expect(rows.map(copyTextOf)).toEqual(['hi', '• a', 'b\nc', 'x\ty\n1\t2', 'ls -l', ''])
+    expect(rows.map(copyTextOf)).toEqual(['hi', '', '• a', 'b\nc', 'x\ty\n1\t2', 'ls -l', ''])
   })
 
 })
@@ -263,18 +263,27 @@ describe('folded turn', () => {
     expect(ends(claude([say('Done.')], { answered: true, dur: 5000 }))).toEqual(['worked 5s'])
   })
 
-  test('folds nothing while the answer is written or without the server saying it is answered', () => {
-    const list = [say('Looking.'), tool('t1', 'Read'), say('Done.')]
-    expect(labels(rowsOf(state({ turns: [claude(list, { dur: 5000 })] })))).toEqual([])
-    const live = rowsOf(state({ live: { id: 'live', startedAt: 500_000, steps: list } as ChatState['live'] }))
-    expect(unfolded(live, () => false)).toEqual(live)
+  test('puts only the steps under the line without the server saying the turn is answered', () => {
+    const rows = rowsOf(state({ turns: [claude([say('Looking.'), tool('t1', 'Read', { error: true }), say('Done.')], { dur: 5000 })] }))
+    expect(labels(rows)).toEqual(['1 step'])
+    expect(texts(unfolded(rows, () => false))).toEqual(['fold', 'Looking.', 'Done.', 'worked 5s', ''])
+  })
+
+  test('keeps only the latest and the running steps in sight while the answer is written', () => {
+    const closed = (id: string, steps: Step[]) => texts(unfolded(rowsOf(state({ live: { id, startedAt: 500_000, steps } })), () => false))
+    const list = [say('Looking.'), tool('t1', 'Read')]
+    expect(closed('L8', list)).toEqual(['Looking.', 'Read', ''])
+    expect(closed('L8', [...list, say('Found it.')])).toEqual(['fold', 'Looking.', 'Found it.', ''])
+    expect(closed('L8', [...list, say('Found it.'), tool('t2', 'Grep', { done: false })])).toEqual(['fold', 'Looking.', 'Found it.', 'Grep', ''])
+    expect(closed('L9', [say('Looking.'), tool('t1', 'Read', { done: false }), say('Found it.')])).toEqual(['Looking.', 'Read', 'Found it.', ''])
   })
 
   test('keeps the keys of the live answer and tells which of its rows are folded away', () => {
     const s = state({ turns: [user('q')] })
     const live = rowsOf({ ...s, live: { id: 'L7', startedAt: 100_000, steps: [say('Looking.'), tool('t1', 'Read'), say('Done.')] } })
     const done = rowsOf({ ...s, turns: [...s.turns, claude([aside('Looking.'), tool('t1', 'Read'), say('Done.')], { ts: 99_000, answered: true, dur: 5000 })] })
-    expect(foldedAway(live, done).map(r => r.key)).toEqual(keys(live).slice(1, 3))
+    expect(foldedAway(unfolded(live, () => false), done).map(copyTextOf)).toEqual(['Looking.'])
+    expect(foldedAway(unfolded(done, () => true), done)).toEqual([])
     expect(foldedAway(unfolded(done, () => false), done)).toEqual([])
     expect(foldedAway([], done)).toEqual([])
   })

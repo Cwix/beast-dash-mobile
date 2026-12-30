@@ -8,6 +8,14 @@ export interface Release {
 
 export const RELEASES: [Release, ...Release[]] = [
   {
+    build: 26123011,
+    date: '30 December 2026',
+    items: [
+      { title: 'Quieter answers', text: 'While Claude works you see only the step it is on. The finished ones wait behind one line at the top of the answer; tap it to see them.' },
+      { title: 'No more false alarms', text: 'A step that did not work out is no longer red. Claude usually just tries another way, so it only says "failed" when you open the steps.' },
+    ],
+  },
+  {
     build: 26123010,
     date: '30 December 2026',
     items: [

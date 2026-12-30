@@ -70,7 +70,7 @@ function blockRow(key: string, data: Block): Row {
   return { key, kind: data.kind, hash, data } as Row
 }
 
-function stepRows(prefix: string, turnId: string, steps: Step[], fold?: string, live = false): Row[] {
+function stepRows(prefix: string, turnId: string, steps: Step[], fold: string, live = false): Row[] {
   const out: Row[] = []
   let text = ''
   let under: string | undefined
@@ -79,7 +79,11 @@ function stepRows(prefix: string, turnId: string, steps: Step[], fold?: string, 
   let run: ToolStep[] = []
   const shown = new Set<string>()
   const put = (r: Row, id: string | undefined) => out.push(id ? { ...r, under: id } : r)
-  const tools = (list: ToolStep[]) => put(row(`${prefix}:g:${list[0]!.id}`, 'tools', { turnId, steps: list, live: list.some(t => !t.done && !t.stale) }), list[0]!.name === 'AskUserQuestion' ? undefined : fold)
+  const tools = (list: ToolStep[]) => {
+    const latest = live && list.at(-1) === steps.at(-1) && !list.some(t => t.stale)
+    const busy = latest || list.some(t => !t.done && !t.stale)
+    put(row(`${prefix}:g:${list[0]!.id}`, 'tools', { turnId, steps: list, live: busy }), list[0]!.name === 'AskUserQuestion' || (live && busy) ? undefined : fold)
+  }
   const flushTools = () => {
     if (run.length) tools(run)
     run = []
@@ -131,6 +135,15 @@ function stepRows(prefix: string, turnId: string, steps: Step[], fold?: string, 
   return out
 }
 
+function answerRows(prefix: string, turnId: string, steps: Step[], worked: string | null, live = false): Row[] {
+  const ran = steps.filter((s): s is ToolStep => s.k === 'tool' && s.name !== 'AskUserQuestion')
+  const id = `s:${ran[0]?.id ?? turnId}`
+  const rows = stepRows(prefix, turnId, steps, id, live)
+  if (!rows.some(r => r.under)) return rows
+  const label = [worked, ran.length ? (ran.length === 1 ? '1 step' : `${ran.length} steps`) : null].filter(Boolean).join(' · ')
+  return [row(`${prefix}:fold`, 'fold', { turnId, id, label, open: false }), ...rows]
+}
+
 function turnRows(turn: Turn, prefix: string): Row[] {
   const ts = turn.ts ?? null
   const text = turn.text ?? ''
@@ -141,16 +154,9 @@ function turnRows(turn: Turn, prefix: string): Row[] {
     return [row(turn.id, 'event', { turnId: turn.id, text: turn.status === 'interrupted' ? 'interrupted' : SHARED_CHAT.eventText(text), out: '', ts, tone })]
   }
   if (turn.role !== 'assistant') return text ? [row(turn.id, 'para', { kind: 'para', runs: [{ text }] })] : []
-  const steps = turn.steps ?? []
-  const ran = steps.filter((s): s is ToolStep => s.k === 'tool' && s.name !== 'AskUserQuestion')
-  const fold = turn.answered && (ran.length || steps.some(s => s.k === 'text' && s.fold)) ? `s:${ran[0]?.id ?? turn.id}` : undefined
-  const rows = stepRows(prefix, turn.id, steps, fold)
-  if (fold) {
-    const ms = turn.dur || turn.took
-    const label = [ms ? `Worked for ${durationText(ms)}` : 'Worked', ran.length ? (ran.length === 1 ? '1 step' : `${ran.length} steps`) : null].filter(Boolean).join(' · ')
-    rows.unshift(row(`${prefix}:fold`, 'fold', { turnId: turn.id, id: fold, label, open: false }))
-  }
-  const took = turn.dur && !fold ? `worked ${durationText(turn.dur)}` : turn.stopped != null ? `you stopped it after ${durationText(turn.stopped)}` : null
+  const ms = turn.dur || turn.took
+  const rows = answerRows(prefix, turn.id, turn.steps ?? [], turn.answered ? (ms ? `Worked for ${durationText(ms)}` : 'Worked') : null)
+  const took = turn.dur && !(turn.answered && rows[0]?.kind === 'fold') ? `worked ${durationText(turn.dur)}` : turn.stopped != null ? `you stopped it after ${durationText(turn.stopped)}` : null
   if (took) rows.push(row(`${prefix}:end`, 'event', { turnId: turn.id, text: took, out: '', ts, tone: 'plain' }))
   return rows
 }
@@ -188,7 +194,7 @@ export function rowsOf(state: ChatState): Row[] {
     for (const r of cached.rows) out.push(r)
   }
   for (const item of state.outbox) if (item.mode === 'now') out.push(row(`o:${item.id}`, 'outbox', { from: 'outbox', item }))
-  if (live) out.push(...stepRows(answering.get(state.name)!.prefix, live.id, live.steps, undefined, true))
+  if (live) out.push(...answerRows(answering.get(state.name)!.prefix, live.id, live.steps, null, true))
   for (const ask of state.asks) out.push(row(`ask:${ask.rid}`, 'ask', { ask, enabled: state.link === 'live', refusable: state.connected }))
   for (const item of state.outbox) if (item.mode === 'queue') out.push(row(`o:${item.id}`, 'outbox', { from: 'outbox', item }))
   for (const item of state.queued) out.push(row(`q:${item.id}`, 'outbox', { from: 'queued', item }))
@@ -211,9 +217,8 @@ export const unfolded = (rows: Row[], isOpen: (id: string) => boolean): Row[] =>
   })
 
 export function foldedAway(shown: Row[], rows: Row[]): Row[] {
-  const folds = new Set(shown.flatMap(r => (r.kind === 'fold' ? [r.data.id] : [])))
-  const keys = new Set(shown.map(r => r.key))
-  return rows.filter(r => r.under && !folds.has(r.under) && keys.has(r.key))
+  const keys = new Set(shown.flatMap(r => (r.under || r.kind === 'tools' ? [] : [r.key])))
+  return rows.filter(r => r.under && keys.has(r.key))
 }
 
 const blocksIn = (r: Row): Block[] => {
