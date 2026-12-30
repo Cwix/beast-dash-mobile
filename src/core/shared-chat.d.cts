@@ -92,6 +92,7 @@ declare const SHARED_CHAT: {
   fitShow(height: number): number;
   showOf(src: string): { id: string; heights: number[] } | null;
   showHeight(heights: number[], width: number): number;
+  MAKE_PLAN: string;
   trimLink(raw: string): string;
   iconHost(host: string): string | null;
   linkOf(url: string, text?: string): SHARED_CHAT.Link | null;

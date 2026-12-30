@@ -1,5 +1,6 @@
+import { cloneElement } from 'react'
 import { describe, expect, fn, it, render, waitFor } from 'nitro-ui-harness'
-import type { OutboxItem, Server, Session, Turn } from '../../src/core/contract'
+import type { OutboxItem, PlanSummary, Server, Session, Turn } from '../../src/core/contract'
 import { ChatMenu } from '../../src/ui/ChatMenu'
 import { TitleCapsule } from '../../src/ui/kit'
 import { createScreen, Tree } from './screen'
@@ -56,6 +57,20 @@ describe('context', () => {
     expect(screen.text()).toContain('Wait until your last message has gone out')
     await expect(screen.tap('Compact', 500)).rejects.toThrow()
     await expect(screen.tap('Clear', 500)).rejects.toThrow()
+  })
+
+  it('makes a plan from a chat without one, and opens the plan of a chat that has one', async () => {
+    const screen = createScreen()
+    const onMakePlan = fn(() => {})
+    const onPlan = fn(() => {})
+    const view = await render(<Tree ref={screen.ref}>{cloneElement(menu('idle'), { onMakePlan })}</Tree>)
+    await screen.tap('Make a plan')
+    await screen.tap('Make the plan')
+    expect(onMakePlan).toHaveBeenCalledWith('')
+    await view.rerender(<Tree ref={screen.ref}>{cloneElement(menu('idle'), { onMakePlan, onPlan, plan: { done: 2, total: 5 } as PlanSummary, key: 'own' })}</Tree>)
+    expect(screen.text()).not.toContain('Make a plan')
+    await screen.tap('Plan, 2/5')
+    expect(onPlan).toHaveBeenCalledTimes(1)
   })
 
   it('closes an idle chat at once for New chat here', async () => {

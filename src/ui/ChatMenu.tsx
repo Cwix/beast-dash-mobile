@@ -4,7 +4,7 @@ import { RichText } from 'app-bdtext'
 import { ScrollView, ScrollViewContent, Text, View } from 'nitro-ui-renderer'
 import type { Api } from '../core/api'
 import { ctxText, sendSlash, slashOff } from '../core/context'
-import type { ChatState, Link, Ports, Project, Server, Session, Turn } from '../core/contract'
+import type { ChatState, Link, PlanSummary, Ports, Project, Server, Session, Turn } from '../core/contract'
 import { codexChoices, currentChoice, modelName, MODELS, switchModel, type ModelChoice } from '../core/model'
 import { dashboardUrl, killChat, lastAnswer, renameChat } from '../core/newchat'
 import type { Write, WriteResult } from '../core/outbox'
@@ -16,7 +16,7 @@ import { ReportAnswer } from './ReportAnswer'
 import { openLink } from './rows/actions'
 import { color, space, type } from './theme'
 
-export function ChatMenu({ server, session, projects = [], turns, link, savedAt = null, write, copy, report, demo, codex = false, api, ports, working, outbox, queued, onClose, onKilled, onHere, onFind }: {
+export function ChatMenu({ server, session, projects = [], turns, link, savedAt = null, write, copy, report, demo, codex = false, api, ports, working, outbox, queued, onClose, onKilled, onHere, onFind, plan, onPlan, onMakePlan }: {
   server: Server
   session: Session
   projects?: Project[]
@@ -37,6 +37,9 @@ export function ChatMenu({ server, session, projects = [], turns, link, savedAt 
   onKilled: () => void
   onHere: () => void
   onFind?: () => void
+  plan?: PlanSummary
+  onPlan?: () => void
+  onMakePlan?: (note: string) => void
 }) {
   const current = session.claude?.label ?? ''
   const label = useRef(current)
@@ -44,6 +47,8 @@ export function ChatMenu({ server, session, projects = [], turns, link, savedAt 
   const [reporting, setReporting] = useState<string | null>(null)
   const [picking, setPicking] = useState<'model' | 'effort' | null>(null)
   const [killing, setKilling] = useState(false)
+  const [planning, setPlanning] = useState(false)
+  const note = useRef('')
   const [clearing, setClearing] = useState(false)
   const [leaving, setLeaving] = useState<{ why: string | null } | null>(null)
   const [codexModels, setCodexModels] = useState<ModelChoice[] | null>(null)
@@ -104,6 +109,7 @@ export function ChatMenu({ server, session, projects = [], turns, link, savedAt 
     setRenaming(false)
     setPicking(null)
     setKilling(false)
+    setPlanning(false)
     setClearing(false)
     setLeaving(null)
   }
@@ -154,6 +160,21 @@ export function ChatMenu({ server, session, projects = [], turns, link, savedAt 
                   <PillButton title="Cancel" kind="secondary" disabled={busy} onPress={cancel} />
                 </View>
               </View>
+            </View>
+          ) : planning ? (
+            <View layout={{ gap: space.md }}>
+              <Text {...type.callout} color={color.muted} layout={{ paddingHorizontal: space.sm }}>
+                Claude drafts a plan in this chat and waits for your go before starting.
+              </Text>
+              <Field
+                placeholder="What is this plan for? (optional)"
+                multiline
+                onTextChanged={(text) => {
+                  note.current = text
+                }}
+              />
+              <PillButton title="Make the plan" kind="primary" onPress={() => onMakePlan?.(note.current)} />
+              <PillButton title="Cancel" kind="secondary" onPress={cancel} />
             </View>
           ) : picking ? (
             <View layout={{ gap: space.md }}>
@@ -222,6 +243,8 @@ export function ChatMenu({ server, session, projects = [], turns, link, savedAt 
               )}
               <Group>
                 {onFind && <GroupRow label="Find in chat" icon="search" onPress={onFind} />}
+                {plan && <GroupRow label="Plan" icon="plan" value={`${plan.done}/${plan.total}`} chevron onPress={onPlan} />}
+                {!plan && onMakePlan && <GroupRow label="Make a plan" icon="plan" chevron onPress={() => setPlanning(true)} />}
                 <GroupRow label="Rename" icon="pencil" chevron onPress={() => setRenaming(true)} />
                 <GroupRow
                   label="Copy last answer"
@@ -244,7 +267,7 @@ export function ChatMenu({ server, session, projects = [], turns, link, savedAt 
               </Group>
             </View>
           )}
-          {!picking && !killing && !clearing && !leaving && (
+          {!picking && !planning && !killing && !clearing && !leaving && (
             <View layout={{ marginTop: space.md }}>
               <PillButton title="Close" kind="secondary" onPress={onClose} />
             </View>

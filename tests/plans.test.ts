@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { Reply } from '../src/core/api';
 import type { Link, OutboxItem, PlanDetail, PlanEvent, PlanSummary, Session } from '../src/core/contract';
-import { ANSWER_HOLD_MS, MAX_ANSWER, QUEUE_HOLD_MS, answersMessage, createPlans } from '../src/core/plans';
+import { ANSWER_HOLD_MS, MAX_ANSWER, QUEUE_HOLD_MS, answersMessage, createPlans, makePlanMessage } from '../src/core/plans';
 
 const ID = 'shop/offline';
 const CHAT = 'claude-shop';
@@ -406,4 +406,9 @@ describe('answering', () => {
     expect(w.calls).toEqual(['plans']);
     expect(w.open()).toEqual(['q1', 'q2']);
   });
+});
+
+test('a new plan asks for a go, and carries the note on one line', () => {
+  expect(makePlanMessage(' \n ')).toEndWith('wait for my go before starting work.');
+  expect(makePlanMessage('Offline\n cart ')).toEndWith('before starting work. Note: Offline cart');
 });

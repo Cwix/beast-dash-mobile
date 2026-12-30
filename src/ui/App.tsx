@@ -24,7 +24,7 @@ import { createNewChat, disconnect, trackedKv } from '../core/newchat'
 import { createOutbox, createWrite, type Write } from '../core/outbox'
 import { fileSource, fullPath, isPicture, isVideo, pictureLoader, pictureUrl } from '../core/pictures'
 import { createNews, type News } from '../core/news'
-import { createPlans } from '../core/plans'
+import { createPlans, makePlanMessage, planOf } from '../core/plans'
 import type { PushController, PushStatus } from '../core/push'
 import { sendReport, type Report } from '../core/report'
 import { createSaves } from '../core/saves'
@@ -347,6 +347,8 @@ function MenuRoute({ store, server, device, onLeaveDemo, name }: Screen & { name
   const { turns, working, outbox, queued } = useSyncExternalStore(chat.subscribe, chat.state)
   const inset = useKeyboardInset()
   const session = sessions.find((s) => s.name === name) ?? { name }
+  const plans = useSyncExternalStore(store.plans.subscribe, store.plans.list)
+  const plan = planOf(plans, name)
   return (
     <View style={{ background: color.bg2 }} layout={{ flex: 1, paddingTop: space.md, paddingBottom: inset }}>
       <ChatMenu
@@ -370,6 +372,12 @@ function MenuRoute({ store, server, device, onLeaveDemo, name }: Screen & { name
         onKilled={() => {
           if (navigation.isFocused()) navigation.pop(2)
         }}
+        plan={plan}
+        onPlan={() => plan && navigation.replace('Plan', { id: plan.id })}
+        onMakePlan={plans && session.claude?.mode === 'chat' && session.claude.state !== 'ended' ? (note) => {
+          void store.outbox.send(name, makePlanMessage(note), working ? 'queue' : 'now')
+          navigation.goBack()
+        } : undefined}
         onHere={() => {
           if (!navigation.isFocused()) return
           const under = navigation.getState().routes.slice(0, -2).map(({ key, name: screen, params }) => ({ key, name: screen, params }))

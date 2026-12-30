@@ -1,5 +1,6 @@
 import type { Api, Reply } from './api';
 import type { Connection, OutboxItem, PlanDetail, PlanQuestion, PlanSummary, Ports, Session } from './contract';
+import SHARED_CHAT from './shared-chat.cjs';
 
 export const MAX_ANSWER = 2000;
 export const ANSWER_HOLD_MS = 120000;
@@ -43,6 +44,8 @@ const oneLine = (text: string) => text.replace(/\s+/g, ' ').replace(/[\u0000-\u0
 const isCommand = (text: string) => /^\s*(?:!|\/[\w:-]+(?:\s|$))/.test(text);
 
 export const planOf = (plans: PlanSummary[] | null, session: string): PlanSummary | undefined => plans?.find(plan => !plan.archived && plan.sessions.includes(session));
+
+export const makePlanMessage = (note: string): string => (oneLine(note) ? `${SHARED_CHAT.MAKE_PLAN} Note: ${oneLine(note)}` : SHARED_CHAT.MAKE_PLAN);
 
 export function answersMessage(topic: string, answers: { question: PlanQuestion; text: string }[], text: string): string {
   return [...answers.flatMap(one => [`> Plan ${topic}, ${one.question.id}: ${oneLine(one.question.q)}`, one.text]), RECORD, text.trim()].filter(Boolean).join('\n\n');
