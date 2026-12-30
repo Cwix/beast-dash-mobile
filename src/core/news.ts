@@ -8,6 +8,13 @@ export interface Release {
 
 export const RELEASES: [Release, ...Release[]] = [
   {
+    build: 26123007,
+    date: '30 December 2026',
+    items: [
+      { title: 'Restart into an update', text: 'A small version with nothing else new. It shows that the app takes an update from your dashboard and restarts into it from Settings, Updates.' },
+    ],
+  },
+  {
     build: 26123006,
     date: '30 December 2026',
     items: [
