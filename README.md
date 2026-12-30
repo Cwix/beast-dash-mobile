@@ -40,6 +40,8 @@ The import rules between these are in [CLAUDE.md](CLAUDE.md#module-boundary).
 | `scripts/android.sh shot <name>`, `scripts/ios.sh shot <name>` | screenshot into `~/Downloads` |
 | `bun run gate` | `check`, both harness runs, both release builds |
 
+A harness run compiles the app only when the native code changed. Otherwise it takes the app that an earlier run built, from any worktree, and loads the JavaScript of this one. Name the files to run only those: `scripts/android.sh harness harness/plans`.
+
 The harness runs leave out the `upload` test, which needs a person: add `harness upload` to the command to run it.
 
 ## Release

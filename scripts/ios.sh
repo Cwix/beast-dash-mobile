@@ -125,7 +125,28 @@ case "$1" in
     simulator
     remote "xcrun simctl privacy $UDID grant microphone com.milanblaz.beastdash"
     [ $# -gt 1 ] || set -- harness '^(?!.*/upload)'
-    remote "cd $DIR && bun run nitro-ui test --platform ios --device $UDID $(printf '%q ' "${@:2}")"
+    remote "bash -s -- $DIR $UDID" <<'JOB'
+set -euo pipefail
+cd "$HOME/$1"
+bun run nitro-ui prepare
+BUILDS="$HOME/Library/Caches/beast-dash-mobile/harness"
+BUILT="$BUILDS/ios-$(bun run nitro-ui fingerprint --platform ios | awk 'END { print $NF }')"
+APP=.nitro/build/Build/Products/Debug-iphonesimulator/NitroUI.app
+if [ -d "$BUILT" ]; then
+  echo "Same native code as an earlier build: only the JavaScript is new"
+  touch "$BUILT"
+  mkdir -p "$(dirname "$APP")"
+  rsync -a --delete "$BUILT/NitroUI.app/" "$APP/"
+else
+  bun run nitro-ui ios --build-only --device "$2"
+  rm -rf "$BUILT.new"
+  mkdir -p "$BUILT.new"
+  rsync -a "$APP" "$BUILT.new/"
+  mv "$BUILT.new" "$BUILT"
+  ls -dt "$BUILDS"/ios-* | tail -n +4 | while read -r old; do rm -rf "$old"; done
+fi
+JOB
+    remote "cd $DIR && bun run nitro-ui test --platform ios --device $UDID --skip-build $(printf '%q ' "${@:2}")"
     ;;
   release)
     sync

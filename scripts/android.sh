@@ -37,7 +37,23 @@ case "${1:-}" in
     # A release build has the upload key's signature, and the debug build cannot replace it.
     adb -s "$SERIAL" shell run-as "$APP_ID" true 2>/dev/null || adb -s "$SERIAL" uninstall "$APP_ID" >/dev/null || true
     [ $# -gt 1 ] || set -- harness '^(?!.*/upload)'
-    bun run nitro-ui test --platform android --device "$SERIAL" "${@:2}"
+    bun run nitro-ui prepare
+    BUILDS="$HOME/.cache/beast-dash-mobile/harness"
+    BUILT="$BUILDS/android-$(bun run nitro-ui fingerprint --platform android | awk 'END { print $NF }').apk"
+    if [ -f "$BUILT" ]; then
+      echo "Same native code as an earlier build: only the JavaScript is new"
+      touch "$BUILT"
+    else
+      bun run nitro-ui android --build-only --abi x86_64
+      mkdir -p "$BUILDS"
+      cp "$(bun -e 'console.log((await Bun.file(".nitro/android/apks/debug.json").json()).elements[0].outputFile)')" "$BUILT.new"
+      mv "$BUILT.new" "$BUILT"
+      ls -t "$BUILDS"/android-*.apk | tail -n +4 | xargs -r rm
+    fi
+    mkdir -p .nitro/android/apks
+    printf '{"applicationId":"%s","elements":[{"outputFile":"%s","filters":[]}]}' "$APP_ID" "$BUILT" > .nitro/android/apks/debug.json
+    adb -s "$SERIAL" install -r -d "$BUILT"
+    bun run nitro-ui test --platform android --device "$SERIAL" --skip-build "${@:2}"
     ;;
   release)
     bun run nitro-ui android --build-only --release
