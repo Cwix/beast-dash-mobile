@@ -53,6 +53,7 @@ ready() {
   git merge-base --is-ancestor origin/main HEAD || fail "main moved on GitHub: merge it first"
   [ "$(version_code)" -gt "$LAST" ] || fail "raise versionCode over $LAST and add its entry to RELEASES in src/core/news.ts"
   shared || fail "the shared code differs from $DASH: bun tools/shared.ts"
+  bun install --frozen-lockfile
 }
 
 case "${1:-status}" in
