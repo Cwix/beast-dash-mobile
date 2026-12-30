@@ -8,6 +8,16 @@ export interface Release {
 
 export const RELEASES: [Release, ...Release[]] = [
   {
+    build: 26123004,
+    date: '30 December 2026',
+    items: [
+      { title: 'Mission Control', text: 'The first screen has a new name and more room for your usage. Your plans are one row at the bottom, tap it to see them.' },
+      { title: 'When a limit runs out', text: 'Each Claude and Codex login has bars that show how far you get at this pace, and the day and time a limit runs out if it will not last.' },
+      { title: 'What you spent', text: 'A chart shows today, 7 days or 14 days in dollars at API prices, for each login. Tap a bar to see that day.' },
+      { title: 'Plans in the menu of a chat', text: 'Open the plan of the chat, or ask for a new one with "Make a plan".' },
+    ],
+  },
+  {
     build: 26123003,
     date: '30 December 2026',
     items: [
