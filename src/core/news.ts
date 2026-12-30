@@ -8,6 +8,16 @@ export interface Release {
 
 export const RELEASES: [Release, ...Release[]] = [
   {
+    build: 26123003,
+    date: '30 December 2026',
+    items: [
+      { title: 'New chat here', text: 'The menu of a chat can close it and start a new one in the same project with the same login. It asks first when the chat is still busy.' },
+      { title: 'The whole conversation', text: 'After a /clear, the messages before it load to the start of the conversation when you scroll up.' },
+      { title: 'Pull request links', text: 'A long press on a pull request link shows a card with its state, title and author.' },
+      { title: 'Small fixes', text: 'Side chat has one button, at the top of the chat. The time next to a finished turn is no longer cut on Android, and Share closes the picture menu.' },
+    ],
+  },
+  {
     build: 26123002,
     date: '30 December 2026',
     items: [
