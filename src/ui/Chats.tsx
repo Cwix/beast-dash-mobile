@@ -25,6 +25,8 @@ const PREVIEW_LENGTH = 160
 const BOTTOM_INSET = 150
 const KILL_WIDTH = 88
 const FLING_SECONDS = 0.1
+const LEAVE_MS = 350
+const DROP_MS = 5000
 const DOTS = [0, 1, 2]
 const DOT_CYCLE = 1200
 const DOT_DELAY = 160
@@ -76,11 +78,12 @@ export type ChatData = {
   last: boolean
   open: () => void
 }
-export type Kill = { busy: boolean; error: string }
+export type Kill = { busy: boolean; error: string; session?: Session; before?: string[]; gone?: boolean }
 type SwipeData = {
   name: string
   swiped: boolean
   busy: boolean
+  leaving: boolean
   error: string
   grab: () => void
   swipe: (open: boolean) => void
@@ -156,6 +159,27 @@ export function chatData(session: Session, projects: Project[], { link, savedAt,
   }
 }
 
+export const leavingChats = (sessions: Session[], kills: ReadonlyMap<string, Kill>): Session[] =>
+  [...kills.values()].flatMap(({ busy, session }) => (busy && session && !sessions.some(({ name }) => name === session.name) ? [session] : []))
+
+export function settledKills(sessions: Session[], kills: ReadonlyMap<string, Kill>): ReadonlyMap<string, Kill> {
+  const next = [...kills].flatMap(([name, kill]): [string, Kill][] => {
+    const here = sessions.some((session) => session.name === name)
+    if (here ? kill.gone : !kill.busy) return []
+    return [[name, here || kill.gone ? kill : { ...kill, gone: true }]]
+  })
+  return next.length === kills.size && next.every(([name, kill]) => kills.get(name) === kill) ? kills : new Map(next)
+}
+
+const withLeaving = (sessions: Session[], leaving: Session[], kills: ReadonlyMap<string, Kill>) => {
+  const before = ({ name }: Session) => kills.get(name)?.before ?? []
+  const all = [...sessions]
+  for (const session of [...leaving].sort((a, b) => before(a).length - before(b).length)) {
+    all.splice(all.findLastIndex(({ name }) => before(session).includes(name)) + 1, 0, session)
+  }
+  return all
+}
+
 export function chatItems({ sessions, projects, loaded, link, savedAt, now, swiped, kills, open, grab, swipe, kill, retry, browser }: {
   sessions: Session[]
   projects: Project[]
@@ -172,7 +196,8 @@ export function chatItems({ sessions, projects, loaded, link, savedAt, now, swip
   retry: () => void
   browser?: () => void
 }): ListItem<Items>[] {
-  const chats = listOrder(sessions, projects).map((session) => ({ session, org: projects.find((p) => p.id === session.project)?.org ?? '' }))
+  const leaving = leavingChats(sessions, kills)
+  const chats = listOrder(withLeaving(sessions, leaving, kills), projects).map((session) => ({ session, org: projects.find((p) => p.id === session.project)?.org ?? '' }))
   const items: ListItem<Items>[] = []
   const banner = bannerOf(link, retry, browser)
   items.push({ type: 'title', key: 'title', data: {} })
@@ -190,6 +215,7 @@ export function chatItems({ sessions, projects, loaded, link, savedAt, now, swip
         name: session.name,
         swiped: swiped === session.name,
         busy: ending?.busy ?? false,
+        leaving: leaving.includes(session),
         error: ending?.error ?? '',
         grab: () => grab(session.name),
         swipe: (to) => swipe(session.name, to),
@@ -295,7 +321,7 @@ function WaitDots({ tint }: { tint: string }) {
 }
 
 export function SwipeRow(data: ChatData & SwipeData) {
-  const { name, title, live, first, last, swiped, busy, grab, swipe, kill } = data
+  const { name, title, live, first, last, swiped, busy, leaving, grab, swipe, kill } = data
   const row = useRef<ViewRef>(null)
   const action = useRef<ViewRef>(null)
   const placed = useRef<string | null>(null)
@@ -312,8 +338,7 @@ export function SwipeRow(data: ChatData & SwipeData) {
     spring.current = null
     place(x)
   }
-  const settle = (open: boolean) => {
-    const x = open ? -KILL_WIDTH : 0
+  const settle = (x: number) => {
     goal.current = x
     if (BDChrome.reduceMotion() || !row.current) {
       jump(x)
@@ -325,7 +350,7 @@ export function SwipeRow(data: ChatData & SwipeData) {
   }
   pan.gestureRecognizerShouldBegin = (_, view) => {
     const { x, y } = pan.velocity(view)
-    return Math.abs(x) > Math.abs(y) && (swiped || (live && x < 0))
+    return Math.abs(x) > Math.abs(y) && !leaving && (swiped || (live && x < 0))
   }
   pan.onPan = ({ state }, view) => {
     if (state === GestureRecognizerState.Began) {
@@ -339,7 +364,7 @@ export function SwipeRow(data: ChatData & SwipeData) {
       return
     }
     const open = state === GestureRecognizerState.Ended ? staysOpen(offset, pan.velocity(view).x) : swiped
-    settle(open)
+    settle(open ? -KILL_WIDTH : 0)
     if (open === swiped) return
     if (open) BDChrome.haptic('light')
     swipe(open)
@@ -354,14 +379,17 @@ export function SwipeRow(data: ChatData & SwipeData) {
       return
     }
     // The list commits its rows with animations off, so a spring started here would end at once.
-    const timer = setTimeout(() => goal.current !== null && goal.current !== x && settle(swiped))
+    const timer = setTimeout(() => {
+      if (leaving) settle(-(row.current?.getFrameInWindow().width ?? 0) - KILL_WIDTH)
+      else if (goal.current !== null && goal.current !== x) settle(x)
+    })
     return () => clearTimeout(timer)
-  }, [name, swiped])
+  }, [name, swiped, leaving])
   return (
     <View gestureRecognizers={[pan]} layout={{ paddingHorizontal: space.md }}>
       <View style={{ background: color.surface, ...cornersOf(first, last) }} layout={{ overflow: 'hidden' }}>
         <View ref={action} layout={{ position: 'absolute', top: 0, right: 0, bottom: 0, width: KILL_WIDTH }}>
-          <Accessible label={`Kill ${title}`} role="button" hidden={!swiped} disabled={busy} ripple={color.ripple} layout={{ flex: 1 }}>
+          <Accessible label={`Kill ${title}`} role="button" hidden={!swiped} disabled={busy} layout={{ flex: 1 }}>
             <Press onTap={swiped && !busy ? kill : undefined} layout={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
               {busy ? <WaitDots tint={color.cyan} /> : <Text {...type.rowTitle} color={color.red} numberOfLines={1} iosRenderer="core-text">Kill</Text>}
               <View style={{ background: color.line }} layout={{ position: 'absolute', left: 0, top: space.md, bottom: space.md, width: 1 }} />
@@ -421,10 +449,14 @@ export function Chats({ connection, server, write, onOpen }: { connection: Conne
   const [swiped, setSwiped] = useState<string | null>(null)
   const [kills, setKills] = useState<ReadonlyMap<string, Kill>>(() => new Map())
   const now = useNow(5000)
+  const leaving = leavingChats(sessions, kills).map(({ name }) => name).join('\n')
+  const left = useRef('')
   const latest = useRef({ swiped, kills, link, onOpen })
   latest.current = { swiped, kills, link, onOpen }
 
   if (swiped && !sessions.some((session) => session.name === swiped)) setSwiped(null)
+  const settled = settledKills(sessions, kills)
+  if (settled !== kills) setKills(settled)
 
   const mark = (name: string, state: Kill | null) =>
     setKills((known) => new Map([...known].filter(([one]) => one !== name).concat(state ? [[name, state]] : [])))
@@ -444,15 +476,29 @@ export function Chats({ connection, server, write, onOpen }: { connection: Conne
   }
   const kill = (name: string) => {
     if (latest.current.kills.get(name)?.busy) return
-    mark(name, { busy: true, error: '' })
+    const at = sessions.findIndex((session) => session.name === name)
+    const ending = { busy: true, error: '', session: sessions[at], before: sessions.slice(0, at).map((session) => session.name) }
+    mark(name, ending)
     void killChat(write, latest.current.link, name).then((result) => {
       BDChrome.haptic(result.ok ? 'success' : 'warning')
-      mark(name, result.ok ? null : { busy: false, error: result.error })
+      if (result.ok) {
+        setTimeout(() => setKills((known) => (known.get(name) === ending ? new Map([...known].filter(([one]) => one !== name)) : known)), DROP_MS)
+        return
+      }
+      mark(name, { busy: false, error: result.error })
       setSwiped((known) => (known === name ? null : known))
     })
   }
 
+  useEffect(() => {
+    if (!leaving) return
+    const timer = setTimeout(() => setKills((known) => new Map([...known].filter(([name]) => !leaving.split('\n').includes(name)))), LEAVE_MS)
+    return () => clearTimeout(timer)
+  }, [leaving])
+
   useLayoutEffect(() => {
+    const closes = left.current !== '' && left.current !== leaving && !BDChrome.reduceMotion()
+    left.current = leaving
     source.replaceData(
       chatItems({
         sessions,
@@ -470,6 +516,7 @@ export function Chats({ connection, server, write, onOpen }: { connection: Conne
         retry: connection.retry,
         browser: server.url === DEMO_SERVER.url ? undefined : () => openLink(dashboardUrl(server)),
       }),
+      closes,
     )
   })
 

@@ -25,7 +25,7 @@ mock.module('nitro-ui-renderer', () => ({
   View: null,
 }))
 
-const { chatItems, dotLift, sameItem, staysOpen, swipeOffset } = await import('../src/ui/Chats')
+const { chatItems, dotLift, sameItem, settledKills, staysOpen, swipeOffset } = await import('../src/ui/Chats')
 
 const NOW = 1_000_000_000
 
@@ -105,6 +105,41 @@ describe('chat list items', () => {
     const before = build()
     const after = build({ sessions: [...sessions, chat('more', 'w')] })
     expect(sameItem(before[5]!, after[5]!)).toBe(false)
+  })
+
+  test('a killed chat that the server dropped leaves from its own place, and a chat that ended elsewhere is just gone', () => {
+    const at = sessions.findIndex((session) => session.name === 'ask')
+    const rest = sessions.filter((session) => session.name !== 'ask')
+    const keys = (items: ReturnType<typeof build>) => items.map((item) => item.key)
+    const kills = new Map([['ask', { busy: true, error: '', session: sessions[at], before: sessions.slice(0, at).map((session) => session.name) }]])
+    expect(rowOf(build({ kills }), 'ask')).toMatchObject({ busy: true, leaving: false })
+    const leaving = build({ sessions: rest, kills })
+    expect(keys(leaving)).toEqual(keys(build()))
+    expect(rowOf(leaving, 'ask')).toMatchObject({ busy: true, leaving: true })
+    expect(keys(build({ sessions: rest }))).not.toContain('ask')
+  })
+
+  test('chats killed together leave from their own places, whichever was killed first', () => {
+    const [a, b, c, d] = ['a', 'b', 'c', 'd'].map((name) => ({ ...sessions[0]!, name }))
+    const killA: [string, Kill] = ['a', { busy: true, error: '', session: a, before: [] }]
+    const killB: [string, Kill] = ['b', { busy: true, error: '', session: b, before: ['a'] }]
+    const names = (left: typeof sessions, kills: Parameters<typeof build>[0]) =>
+      build({ sessions: left, ...kills }).flatMap((item) => (item.type === 'chat' ? [item.key] : []))
+    expect(names([c!, d!], { kills: new Map([killB, killA]) })).toEqual(['a', 'b', 'c', 'd'])
+    expect(names([c!, d!], { kills: new Map([killB]) })).toEqual(['b', 'c', 'd'])
+  })
+
+  test('a chat that comes back under a killed name starts clean', () => {
+    const busy = new Map([['ask', { busy: true, error: '' }]])
+    const rest = sessions.filter((session) => session.name !== 'ask')
+    expect(settledKills(sessions, busy)).toBe(busy)
+    const gone = settledKills(rest, busy)
+    expect(gone.get('ask')).toMatchObject({ busy: true, gone: true })
+    expect(settledKills(rest, gone)).toBe(gone)
+    expect(settledKills(sessions, gone).size).toBe(0)
+    const failed = new Map([['ask', { busy: false, error: 'Not confirmed' }]])
+    expect(settledKills(sessions, failed)).toBe(failed)
+    expect(settledKills(rest, failed).size).toBe(0)
   })
 
   test('a waiting dot rises once in each round and rests in between', () => {
