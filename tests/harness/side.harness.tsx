@@ -1,5 +1,5 @@
 import { createRef, useLayoutEffect, useState } from 'react'
-import { createNavigationContainerRef, StackActions } from '@react-navigation/core'
+import { createNavigationContainerRef } from '@react-navigation/core'
 import { afterAll, beforeAll, describe, expect, it, render, waitFor } from 'nitro-ui-harness'
 import { Platform } from 'nitro-ui-core'
 import { createStackNavigator, NavigationContainer } from 'nitro-ui-navigation'
@@ -300,7 +300,7 @@ describe('side chat sheet', () => {
 })
 
 describe('side chat route', () => {
-  it('opens over the chat, closes back to it, and replaces the menu', async () => {
+  it('opens over the chat and closes back to it', async () => {
     await dismiss()
     stored.clear()
     const navigation = createNavigationContainerRef<Routes>()
@@ -312,16 +312,6 @@ describe('side chat route', () => {
     navigation.navigate('Side', { name: PARENT })
     await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('Side'))
     await wait(800)
-    navigation.goBack()
-    await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('Chat'))
-    await wait(800)
-    navigation.navigate('Menu', { name: PARENT })
-    await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('Menu'))
-    await wait(800)
-    await pose('menu')
-    navigation.dispatch(StackActions.replace('Side', { name: PARENT }))
-    await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('Side'))
-    await pose('route-after-menu')
     navigation.goBack()
     await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('Chat'))
   }, TIMEOUT)

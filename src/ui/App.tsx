@@ -370,7 +370,6 @@ function MenuRoute({ store, server, device, onLeaveDemo, name }: Screen & { name
         onKilled={() => {
           if (navigation.isFocused()) navigation.pop(2)
         }}
-        onSide={store.sides.allowed(name) ? () => navigation.replace('Side', { name }) : undefined}
         onFind={() => {
           store.finds.open(name)
           navigation.goBack()

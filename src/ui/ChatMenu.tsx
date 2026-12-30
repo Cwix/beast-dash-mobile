@@ -15,7 +15,7 @@ import { ReportAnswer } from './ReportAnswer'
 import { openLink } from './rows/actions'
 import { color, space, type } from './theme'
 
-export function ChatMenu({ server, session, projects = [], turns, link, savedAt = null, write, copy, report, demo, codex = false, api, ports, working, outbox, queued, onClose, onKilled, onSide, onFind }: {
+export function ChatMenu({ server, session, projects = [], turns, link, savedAt = null, write, copy, report, demo, codex = false, api, ports, working, outbox, queued, onClose, onKilled, onFind }: {
   server: Server
   session: Session
   projects?: Project[]
@@ -34,7 +34,6 @@ export function ChatMenu({ server, session, projects = [], turns, link, savedAt 
   queued: ChatState['queued']
   onClose: () => void
   onKilled: () => void
-  onSide?: () => void
   onFind?: () => void
 }) {
   const current = session.claude?.label ?? ''
@@ -203,7 +202,6 @@ export function ChatMenu({ server, session, projects = [], turns, link, savedAt 
               )}
               <Group>
                 {onFind && <GroupRow label="Find in chat" icon="search" onPress={onFind} />}
-                {onSide && <GroupRow label="Side chat" icon="side-chat" chevron onPress={onSide} />}
                 <GroupRow label="Rename" icon="pencil" chevron onPress={() => setRenaming(true)} />
                 <GroupRow
                   label="Copy last answer"
