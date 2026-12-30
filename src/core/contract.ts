@@ -556,6 +556,7 @@ export interface ChatStatus {
   since?: number | null;
   agents?: number;
   commands?: number;
+  servers?: number;
   queued?: number;
 }
 

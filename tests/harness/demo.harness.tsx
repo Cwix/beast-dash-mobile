@@ -156,6 +156,22 @@ describe('the demo without a server', () => {
     expect(requests).toEqual([])
   }, 90000)
 
+  it('closes a chat for New chat here and starts the new one in its project', async () => {
+    const { screen, navigation, requests, open } = await start()
+    await open('Scale recipes by servings', 'claude-recipe-box')
+    await screen.tap('Menu', 10000)
+    await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('Menu'), SLOW)
+    await new Promise((shown) => setTimeout(shown, 700))
+    await screen.tap('New chat here', 10000)
+    await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('NewChat'), SLOW)
+    expect(navigation.getRootState()?.routes.map(({ name }) => name)).toEqual(['Chats', 'NewChat'])
+    await screen.tap('Start in recipe-box', 10000)
+    await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('Chat'), SLOW)
+    expect(navigation.getCurrentRoute()?.params).not.toEqual({ name: 'claude-recipe-box' })
+    expect(screen.has('Scale recipes by servings')).toBe(false)
+    expect(requests).toEqual([])
+  }, 90000)
+
   it('goes back to the connect screen with Leave demo', async () => {
     const { screen, requests } = await start()
     if (!screen.has('Leave demo')) await screen.tap('Demo')

@@ -1,4 +1,4 @@
-import type { ClaudeInfo, ClaudeState, Project, Session } from '../core/contract'
+import type { ChatState, ClaudeInfo, ClaudeState, Project, Session } from '../core/contract'
 import { stateColor } from './rows/tokens'
 
 const fallbackKeys: Record<ClaudeState, string> = {
@@ -14,6 +14,9 @@ const fallbackKeys: Record<ClaudeState, string> = {
 }
 
 const counted = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
+
+const statusKey = ({ state, status, ask }: ClaudeInfo) =>
+  status?.key ?? (state === 'permission' && ask?.kind === 'question' ? 'question' : fallbackKeys[state]) ?? 'unknown'
 
 export function stateOf(claude: ClaudeInfo): { word: string; tint: string } {
   const { status } = claude
@@ -31,8 +34,27 @@ export function stateOf(claude: ClaudeInfo): { word: string; tint: string } {
     idle: ['Idle', stateColor.idle],
     ended: ['Ended', stateColor.idle],
   }
-  const [word, tint] = looks[status?.key ?? (claude.state === 'permission' && claude.ask?.kind === 'question' ? 'question' : fallbackKeys[claude.state]) ?? 'unknown'] ?? ['—', stateColor.idle]
+  const [word, tint] = looks[statusKey(claude)] ?? ['—', stateColor.idle]
   return { word, tint }
+}
+
+export function unfinished(claude: ClaudeInfo | null | undefined, { working, outbox, queued }: Pick<ChatState, 'working' | 'outbox' | 'queued'>): string | null {
+  if (!claude) return 'its state is not known'
+  const { status } = claude
+  const reasons: Record<string, string> = {
+    permission: 'it waits for your permission',
+    question: 'it waits for your answer',
+    limit: 'it waits for a usage limit',
+    working: 'it is working',
+    agents: `${counted(status?.agents ?? 1, 'agent')} working`,
+    command: `${counted(status?.commands ?? 1, 'command')} running`,
+    waiting: status?.queued ? 'a message is queued' : 'it is waiting',
+  }
+  const key = statusKey(claude)
+  if (!['done', 'idle', 'stopped', 'error', 'ended'].includes(key)) return reasons[key] ?? 'its state is not known'
+  if (working) return 'it is working'
+  if (outbox.length || queued.length) return 'a message has not gone out yet'
+  return status?.servers ? 'a server it started is running' : null
 }
 
 export function listOrder(sessions: Session[], projects: Project[]): Session[] {

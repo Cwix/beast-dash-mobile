@@ -73,7 +73,7 @@ export type Routes = {
   Chat: { name: string }
   Menu: { name: string }
   Side: { name: string }
-  NewChat: undefined
+  NewChat: { project: string | null; account?: string | null } | undefined
   Settings: undefined
   WhatsNew: undefined
   Downloads: { path: string }
@@ -370,6 +370,11 @@ function MenuRoute({ store, server, device, onLeaveDemo, name }: Screen & { name
         onKilled={() => {
           if (navigation.isFocused()) navigation.pop(2)
         }}
+        onHere={() => {
+          if (!navigation.isFocused()) return
+          const under = navigation.getState().routes.slice(0, -2).map(({ key, name: screen, params }) => ({ key, name: screen, params }))
+          navigation.reset({ index: under.length, routes: [...under, { name: 'NewChat', params: { project: session.project ?? null, account: session.claude?.account } }] })
+        }}
         onFind={() => {
           store.finds.open(name)
           navigation.goBack()
@@ -630,11 +635,11 @@ function SignInRoute({ store, device, account, chat }: Screen & Routes['SignIn']
   )
 }
 
-function NewChatRoute({ store }: Screen) {
+function NewChatRoute({ store, here }: Screen & { here: Routes['NewChat'] }) {
   const navigation = useNavigation<StackNavigationProp<Routes>>()
   return (
     <KeyboardInset keyboard={false}>
-      <NewChat connection={store.connection} creator={store.newChat} onOpen={(name) => navigation.replace('Chat', { name })} />
+      <NewChat connection={store.connection} creator={store.newChat} here={here} onOpen={(name) => navigation.replace('Chat', { name })} />
     </KeyboardInset>
   )
 }
@@ -873,7 +878,7 @@ function Root({ device, links, navigation, onDisconnected, onDemo, onLeaveDemo }
                 {({ route }) => <SideRoute key={route.params.name} {...screen} name={route.params.name} />}
               </Stack.Screen>
               <Stack.Screen name="NewChat">
-                {() => <NewChatRoute {...screen} />}
+                {({ route }) => <NewChatRoute {...screen} here={route.params} />}
               </Stack.Screen>
               <Stack.Screen name="Settings">
                 {() => (

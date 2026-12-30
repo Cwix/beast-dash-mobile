@@ -1,10 +1,10 @@
 import { describe, expect, mock, test } from 'bun:test'
-import type { ClaudeState, Project, Session } from '../src/core/contract'
+import type { ClaudeState, OutboxItem, Project, Session } from '../src/core/contract'
 
 mock.module('nitro-ui-core', () => ({ Platform: { OS: 'ios' } }))
 mock.module('app-bdchrome', () => ({ BDChrome: { osVersion: () => 26, fontScale: () => 1 } }))
 
-const { nextWaiting } = await import('../src/ui/next')
+const { nextWaiting, unfinished } = await import('../src/ui/next')
 
 const projects: Project[] = [
   { id: 'w', name: 'workshop-app', path: '/w', org: 'Workshop' },
@@ -48,5 +48,31 @@ describe('nextWaiting', () => {
 
   test('the only waiting chat has no next one', () => {
     expect(nextWaiting([chat('only', 'h', 'permission')], projects, 'only')).toEqual({ count: 0, name: null })
+  })
+})
+
+describe('unfinished', () => {
+  const quiet = { working: false, outbox: [], queued: [] }
+  const at = (key: string, extra = {}) => unfinished({ state: 'idle', status: { key, ...extra } }, quiet)
+
+  test('a chat at rest can close at once', () => {
+    expect(['done', 'idle', 'stopped', 'error', 'ended'].map((key) => at(key))).toEqual([null, null, null, null, null])
+    expect(unfinished({ state: 'needs-you' }, quiet)).toBe(null)
+  })
+
+  test('everything else says why it is not finished', () => {
+    expect(at('working')).toBe('it is working')
+    expect(at('agents', { agents: 2 })).toBe('2 agents working')
+    expect(at('command', { commands: 1 })).toBe('1 command running')
+    expect(at('waiting', { queued: 1 })).toBe('a message is queued')
+    expect(at('idle', { servers: 1 })).toBe('a server it started is running')
+    expect(['permission', 'question', 'limit', 'waiting', 'new-key'].map((key) => at(key))).not.toContain(null)
+    expect(unfinished(null, quiet)).toBe('its state is not known')
+  })
+
+  test('counts what only the phone knows yet', () => {
+    const item: OutboxItem = { id: '1', session: 's', text: 'Go on', mode: 'now', state: 'sending', at: 1, error: null }
+    expect(unfinished({ state: 'idle' }, { ...quiet, outbox: [item] })).toBe('a message has not gone out yet')
+    expect(unfinished({ state: 'idle' }, { ...quiet, working: true })).toBe('it is working')
   })
 })

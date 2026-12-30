@@ -32,7 +32,12 @@ const ProjectRow = memo(function ProjectRow({ project, name, selected, live, onP
   )
 })
 
-export function NewChat({ connection, creator, onOpen }: { connection: Connection; creator: Creator; onOpen: (name: string) => void }) {
+export function NewChat({ connection, creator, here, onOpen }: {
+  connection: Connection
+  creator: Creator
+  here?: { project: string | null; account?: string | null }
+  onOpen: (name: string) => void
+}) {
   const navigation = useNavigation()
   const safe = useSafeAreaInsets()
   const state = useSyncExternalStore(connection.subscribe, connection.state)
@@ -40,14 +45,14 @@ export function NewChat({ connection, creator, onOpen }: { connection: Connectio
   const savedAt = useSyncExternalStore(connection.subscribe, connection.savedAt)
   const inset = useKeyboardInset()
   const [query, setQuery] = useState('')
-  const [picked, setPicked] = useState<string | null | undefined>(undefined)
-  const [login, setLogin] = useState(creator.chosenLogin)
+  const [picked, setPicked] = useState<string | null | undefined>(here?.project)
+  const [login, setLogin] = useState(() => here?.account ?? creator.chosenLogin())
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const devRoot = state?.host.devRoot ?? ''
   const projects = projectsInOrder(state?.projects ?? [], state?.runtime.sessions ?? [], creator.recent())
-  const project: Project | null = picked === null ? null : projects.find((p) => p.id === picked) ?? projects[0] ?? null
+  const project: Project | null = picked === null ? null : state?.projects.find((p) => p.id === picked) ?? projects[0] ?? null
   const choice = state ? loginFor(state, project?.path ?? devRoot, login) : null
   const found = findProjects(projects, query, devRoot)
   const searching = query.trim() !== ''

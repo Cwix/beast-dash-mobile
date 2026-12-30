@@ -17,8 +17,8 @@ const turn: Turn = {
   ],
 }
 
-const menu = (state: 'idle' | 'working', write = fn(() => Promise.resolve({ kind: 'ok' as const, reply: { ok: true } })), codex = false, outbox: OutboxItem[] = []) => (
-  <ChatMenu server={server} session={session(state)} turns={[turn]} link="live" write={write} copy={() => {}} report={async () => {}} demo codex={codex} api={() => ({ codexModels: () => Promise.reject(new Error('no models')) })} ports={{ newId: () => 'id-1', now: Date.now }} working={state === 'working'} outbox={outbox} queued={[]} onClose={() => {}} onKilled={() => {}} />
+const menu = (state: 'idle' | 'working', write = fn(() => Promise.resolve({ kind: 'ok' as const, reply: { ok: true } })), codex = false, outbox: OutboxItem[] = [], onHere = () => {}) => (
+  <ChatMenu server={server} session={session(state)} turns={[turn]} link="live" write={write} copy={() => {}} report={async () => {}} demo codex={codex} api={() => ({ codexModels: () => Promise.reject(new Error('no models')) })} ports={{ newId: () => 'id-1', now: Date.now }} working={state === 'working'} outbox={outbox} queued={[]} onClose={() => {}} onKilled={() => {}} onHere={onHere} />
 )
 
 describe('context', () => {
@@ -56,6 +56,42 @@ describe('context', () => {
     expect(screen.text()).toContain('Wait until your last message has gone out')
     await expect(screen.tap('Compact', 500)).rejects.toThrow()
     await expect(screen.tap('Clear', 500)).rejects.toThrow()
+  })
+
+  it('closes an idle chat at once for New chat here', async () => {
+    const screen = createScreen()
+    const write = fn(() => Promise.resolve({ kind: 'ok' as const, reply: { ok: true } }))
+    const onHere = fn(() => {})
+    await render(<Tree ref={screen.ref}>{menu('idle', write, false, [], onHere)}</Tree>)
+    await screen.tap('New chat here')
+    await waitFor(() => expect(onHere).toHaveBeenCalledTimes(1))
+    expect(write).toHaveBeenCalledTimes(1)
+    expect(write).toHaveBeenCalledWith('stop', { session: 'claude-demo' })
+  })
+
+  it('asks before New chat here closes a chat that is working, and Cancel changes nothing', async () => {
+    const screen = createScreen()
+    const write = fn(() => Promise.resolve({ kind: 'ok' as const, reply: { ok: true } }))
+    const onHere = fn(() => {})
+    await render(<Tree ref={screen.ref}>{menu('working', write, false, [], onHere)}</Tree>)
+    await screen.tap('New chat here')
+    await waitFor(() => expect(screen.text()).toContain('It is not finished: it is working.'))
+    await screen.tap('Cancel')
+    await waitFor(() => expect(screen.has('New chat here')).toBe(true))
+    expect(write).not.toHaveBeenCalled()
+    await screen.tap('New chat here')
+    await screen.tap('Close and start new')
+    await waitFor(() => expect(onHere).toHaveBeenCalledTimes(1))
+    expect(write).toHaveBeenCalledTimes(1)
+  })
+
+  it('stays in the chat and says why when New chat here cannot close it', async () => {
+    const screen = createScreen()
+    const onHere = fn(() => {})
+    await render(<Tree ref={screen.ref}>{menu('idle', fn(() => Promise.resolve({ kind: 'refused' as const, error: 'Not now' })) as never, false, [], onHere)}</Tree>)
+    await screen.tap('New chat here')
+    await waitFor(() => expect(screen.text()).toContain('Not now'))
+    expect(onHere).not.toHaveBeenCalled()
   })
 
   it('offers no Compact for a Codex chat', async () => {
