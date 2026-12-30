@@ -399,6 +399,19 @@ describe('measurements, plans and side chats', () => {
     expect(await api.planAnswer(WAITING, 'q1', 'At seven')).toMatchObject({ ok: false, status: 409 });
   });
 
+  test('a plan is archived and comes back with its questions', async () => {
+    const { api } = world();
+    const ids = async () => dataOf(await api.plans()).plans.filter(plan => !plan.archived).map(plan => plan.id);
+    const before = await ids();
+    const { id } = dataOf(await api.planArchive(WAITING));
+    expect(await ids()).toEqual(before.filter(one => one !== WAITING));
+    expect(dataOf(await api.plans()).plans.find(plan => plan.id === id)).toMatchObject({ archived: expect.any(String), waiting: [{ id: 'q1' }] });
+    expect(await api.planArchive(WAITING)).toMatchObject({ ok: false, status: 404 });
+    expect(dataOf(await api.planRestore(id)).id).toBe(WAITING);
+    expect((await ids()).sort()).toEqual([...before].sort());
+    expect(dataOf(await api.plan(WAITING)).waiting).toHaveLength(1);
+  });
+
   test('a plan is answered through its chat', async () => {
     const { demo, api, advance } = world();
     const events = await open(demo, '/api/events');

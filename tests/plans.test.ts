@@ -26,6 +26,7 @@ function world({ sessions = [] as Session[], link = 'live' as Link, kept = new M
     answer: ok({ ok: true }) as Reply<{ ok: boolean }>,
     item: { state: 'sent', mode: 'now', error: null } as Pick<OutboxItem, 'state' | 'mode' | 'error'>,
     down: false,
+    move: (id: string): Reply<{ ok: boolean; id: string }> => ok({ ok: true, id: `moved ${id}` }),
   };
   const reply = async <T>(call: string, answer: () => Reply<T>): Promise<Reply<T>> => {
     calls.push(call);
@@ -40,6 +41,8 @@ function world({ sessions = [] as Session[], link = 'live' as Link, kept = new M
         return plan ? ok(plan as PlanDetail) : refused(404, 'no such plan');
       }),
       planAnswer: (id, q, text) => reply(`answer ${id} ${q} ${text}`, () => server.answer),
+      planArchive: id => reply(`archive ${id}`, () => server.move(id)),
+      planRestore: id => reply(`restore ${id}`, () => server.move(id)),
     },
     connection: {
       link: () => link,
@@ -94,6 +97,59 @@ function held() {
   const wait = new Promise<void>(resolve => (release = resolve));
   return { wait, release };
 }
+
+describe('archiving', () => {
+  test('puts a plan away, brings it back by its archived id, and loads the list after each', async () => {
+    const w = world();
+    await settle();
+    w.calls.length = 0;
+    w.server.plans = [];
+    expect(await w.plans.archive(ID)).toEqual({ ok: true, id: `moved ${ID}` });
+    await settle();
+    expect(w.plans.list()).toEqual([]);
+    w.server.plans = [planOf([CHAT])];
+    expect(await w.plans.unarchive('shop/_archive/2026-12-30-offline')).toMatchObject({ ok: true });
+    await settle();
+    expect(w.plans.list()).toHaveLength(1);
+    expect(w.calls).toEqual([`archive ${ID}`, 'plans', 'restore shop/_archive/2026-12-30-offline', 'plans']);
+  });
+
+  test('brings a plan back to the place it had, also after a restart, until the plan itself changes', async () => {
+    const w = world();
+    const at = (id: string, mtime: number) => ({ ...planOf([]), id, mtime });
+    const ids = (plans = w.plans) => plans.list()!.map(plan => plan.id);
+    w.server.plans = [at('a', 30), at('b', 20), at('c', 10)];
+    await settle();
+    w.server.move = () => ok({ ok: true, id: 'x/_archive/b' });
+    w.server.plans = [at('a', 30), at('c', 10)];
+    await w.plans.archive('b');
+    expect(ids()).toEqual(['a', 'c']);
+    w.server.plans = [at('b', 40), at('a', 30), at('c', 10)];
+    await w.plans.unarchive('x/_archive/b');
+    expect(ids()).toEqual(['a', 'b', 'c']);
+    const next = world({ kept: w.kept });
+    next.server.plans = w.server.plans;
+    await settle();
+    expect(ids(next.plans)).toEqual(['a', 'b', 'c']);
+    w.server.plans = [at('b', 50), at('a', 30), at('c', 10)];
+    w.event('b');
+    await settle();
+    expect(ids()).toEqual(['b', 'a', 'c']);
+  });
+
+  test('says why it did not work, keeps the plan, and asks nothing without a connection', async () => {
+    const w = world();
+    await settle();
+    w.server.move = () => refused(409, 'the plan has errors');
+    expect(await w.plans.archive(ID)).toEqual({ ok: false, error: 'the plan has errors' });
+    await settle();
+    expect(w.plans.list()).toHaveLength(1);
+    w.calls.length = 0;
+    w.setLink('stale');
+    expect(await w.plans.archive(ID)).toMatchObject({ ok: false });
+    expect(w.calls).toEqual([]);
+  });
+});
 
 describe('loading', () => {
   test('waits for the line and loads once each time it comes back', async () => {

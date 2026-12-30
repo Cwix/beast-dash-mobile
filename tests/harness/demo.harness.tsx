@@ -1,13 +1,16 @@
 import { createNavigationContainerRef } from '@react-navigation/core'
 import { describe, expect, it, render, waitFor } from 'nitro-ui-harness'
+import { View } from 'nitro-ui-renderer'
 import type { Ports } from '../../src/core/contract'
 import type { PushStatus } from '../../src/core/push'
 import type { Report } from '../../src/core/report'
 import { App, type Device, type Routes } from '../../src/ui/App'
+import { SwipeRow } from '../../src/ui/Swipe'
 import { createScreen, Tree } from './screen'
 
 const off: PushStatus = { state: 'off', message: '' }
 const SLOW = { timeout: 30000 }
+const TALL = 1500
 
 const deviceWith = (requests: string[], reports: Report[]): Device => {
   const stored = new Map<string, string>()
@@ -73,12 +76,18 @@ const deviceWith = (requests: string[], reports: Report[]): Device => {
   }
 }
 
-const start = async () => {
+const start = async (height?: number) => {
   const requests: string[] = []
   const reports: Report[] = []
   const screen = createScreen()
   const navigation = createNavigationContainerRef<Routes>()
-  await render(<Tree ref={screen.ref}><App device={deviceWith(requests, reports)} navigation={navigation} useLinks={() => {}} /></Tree>)
+  await render(
+    <Tree ref={screen.ref}>
+      <View layout={height ? { position: 'absolute', left: 0, right: 0, bottom: 0, height } : { flex: 1 }}>
+        <App device={deviceWith(requests, reports)} navigation={navigation} useLinks={() => {}} />
+      </View>
+    </Tree>,
+  )
   await screen.tap('Try the demo')
   await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('Chats'), SLOW)
   await screen.tap('Chats')
@@ -101,6 +110,40 @@ describe('the demo without a server', () => {
     expect(early).not.toContain('other scripts can read the output')
     await waitFor(() => expect(screen.text()).toContain('other scripts can read the output'), SLOW)
     await waitFor(() => expect(screen.text()).toContain('worked '), SLOW)
+    expect(requests).toEqual([])
+  }, 90000)
+
+  it('ends a chat from the list after a swipe opened its row', async () => {
+    const { screen, navigation, requests } = await start()
+    const row = () => screen.props(SwipeRow).find((props) => props.title === 'Scale recipes by servings')
+    row()!.swipe(true)
+    await waitFor(() => expect(row()!.swiped).toBe(true))
+    await screen.tap('Kill Scale recipes by servings')
+    await waitFor(() => expect(row()).toBeUndefined(), SLOW)
+    expect(screen.has('Add a weekly forecast')).toBe(true)
+    expect(navigation.getCurrentRoute()?.name).toBe('Chats')
+    expect(requests).toEqual([])
+  }, 90000)
+
+  it('archives a plan from the overview after a swipe, and Undo brings it back', async () => {
+    const { screen, requests } = await start(TALL)
+    await screen.tap('Overview')
+    const title = 'Reminders by email'
+    const plans = () => screen.props(SwipeRow).filter((props) => props.action === 'Archive')
+    const row = () => plans().find((props) => props.title === title)
+    const here = () => row() !== undefined
+    await waitFor(() => expect(plans()).toHaveLength(2), SLOW)
+    expect(plans().find((props) => props.last)?.title).toBe(title)
+    row()!.swipe(true)
+    await waitFor(() => expect(row()!.swiped).toBe(true))
+    await screen.tap(`Archive ${title}`)
+    await waitFor(() => expect(here()).toBe(false), SLOW)
+    await waitFor(() => expect(screen.text()).toContain(`Archived ${title}`))
+    expect(here()).toBe(false)
+    await screen.tap('Undo')
+    await waitFor(() => expect(here()).toBe(true), SLOW)
+    expect(plans().find((props) => props.last)?.title).toBe(title)
+    expect(screen.has('Undo')).toBe(false)
     expect(requests).toEqual([])
   }, 90000)
 

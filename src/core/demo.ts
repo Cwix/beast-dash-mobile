@@ -114,6 +114,7 @@ export function createDemo(base: DemoBase): Demo {
   const asides: Session[] = [];
   const sides: NonNullable<Runtime['sides']> = {};
   const plans = seedPlans(startedAt);
+  const archive = new Map<string, { plan: SeedPlan; at: number }>();
   const jobs: ScheduleJob[] = [];
   const dash = {
     host: { version: VERSION, hostname: 'demo', home: HOME, devRoot: DEV_ROOT, startedAt, accounts: ['personal'] },
@@ -607,7 +608,10 @@ export function createDemo(base: DemoBase): Demo {
     transcript: (name, query) => transcript(name, query),
     'transcript-past': (name, query) => past(name, query),
     'transcript-tool': (_, query) => toolDetail(query),
-    plans: () => [200, { plans: plans.map(summaryOf).sort((a, b) => b.mtime - a.mtime), requests: [] }],
+    plans: () => {
+      const archived = [...archive].map(([id, { plan, at }]) => ({ ...summaryOf(plan), id, archived: new Date(at).toISOString(), status: 'done', now: null }));
+      return [200, { plans: [...plans.map(summaryOf).sort((a, b) => b.mtime - a.mtime), ...archived], requests: [] }];
+    },
     plan: id => {
       const plan = plans.find(one => planId(one) === id);
       return plan ? [200, detailOf(plan)] : [404, { error: 'no such plan' }];
@@ -682,6 +686,24 @@ export function createDemo(base: DemoBase): Demo {
       if (!plan) return [404, { ok: false, error: 'no such plan' }];
       if (!String(body.text ?? '').trim()) return [400, { ok: false, error: 'answer must be 1-2000 characters' }];
       return answerPlan(plan, String(body.q)) ? [200, { ok: true, id: planId(plan) }] : [409, { ok: false, error: `no open question ${body.q}` }];
+    },
+    'plan-archive': body => {
+      const plan = plans.find(one => planId(one) === body.id);
+      if (!plan) return [404, { ok: false, error: 'no such plan' }];
+      const id = `${plan.project}/_archive/${new Date(base.now()).toISOString().slice(0, 10)}-${plan.topic}`;
+      plans.splice(plans.indexOf(plan), 1);
+      archive.set(id, { plan, at: base.now() });
+      for (const stream of watchers) stream.send('plan', { id: planId(plan), mtime: base.now(), removed: true });
+      return [200, { ok: true, id }];
+    },
+    'plan-restore': body => {
+      const plan = archive.get(String(body.id))?.plan;
+      if (!plan) return [404, { ok: false, error: 'no such plan' }];
+      archive.delete(String(body.id));
+      plan.mtime = base.now();
+      plans.push(plan);
+      for (const stream of watchers) stream.send('plan', { id: planId(plan), mtime: plan.mtime, removed: false });
+      return [200, { ok: true, id: planId(plan) }];
     },
     watching: body => {
       const room = body.active === true ? rooms.get(String(body.session)) : undefined;

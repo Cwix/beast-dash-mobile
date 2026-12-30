@@ -150,6 +150,8 @@ export function createStore({ ports: base, media, icons: renderer }: Device) {
       plans: () => apiNow().plans(),
       plan: (id) => apiNow().plan(id),
       planAnswer: (id, q, text) => apiNow().planAnswer(id, q, text),
+      planArchive: (id) => apiNow().planArchive(id),
+      planRestore: (id) => apiNow().planRestore(id),
     },
     connection,
     ports: scoped,
@@ -583,6 +585,7 @@ function ChatsRoute({ store, server, onLeaveDemo, news, updates }: Screen & { ne
       news={news}
       updates={updates}
       server={server}
+      write={store.write}
       onOpen={(name) => navigation.navigate('Chat', { name })}
       onNewChat={() => navigation.navigate('NewChat')}
       onDownloads={() => navigation.navigate('Downloads', { path: '' })}

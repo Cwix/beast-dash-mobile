@@ -8,15 +8,17 @@ export const QUEUE_HOLD_MS = 1800000;
 
 const LIST = '';
 const DRAFTS_KEY = 'plans.answers';
+const PLACES_KEY = 'plans.places';
 const RECORD = 'Record each answer above with plan answer <qN> "<that answer>" --plan <its plan>, then carry on with the plan.';
 const NOT_LIVE = 'No connection to the server';
 const NOT_CONFIRMED = 'Not confirmed. Look in the chat before you send it again.';
 const NOT_RECORDED = 'Sent, but the plan still waits for this answer. Look in the chat before you send it again.';
 
 export type PlanAnswered = { ok: true } | { ok: false; error: string };
+export type PlanMoved = { ok: true; id: string } | { ok: false; error: string };
 
 export interface PlansDeps {
-  api: Pick<Api, 'plans' | 'plan' | 'planAnswer'>;
+  api: Pick<Api, 'plans' | 'plan' | 'planAnswer' | 'planArchive' | 'planRestore'>;
   connection: Pick<Connection, 'link' | 'sessions' | 'subscribe' | 'onPlan' | 'retry'>;
   ports: Pick<Ports, 'now' | 'after' | 'kv'>;
 }
@@ -33,6 +35,8 @@ export interface Plans {
   answered(id: string): number;
   save(id: string): Promise<PlanAnswered>;
   send(session: string, text: string, deliver: (message: string) => Promise<OutboxItem>): Promise<OutboxItem>;
+  archive(id: string): Promise<PlanMoved>;
+  unarchive(archivedId: string): Promise<PlanMoved>;
   discard(id: string): void;
   draft(id: string, qid: string): string;
   setDraft(id: string, qid: string, text: string): void;
@@ -60,6 +64,8 @@ export function createPlans({ api, connection, ports }: PlansDeps): Plans {
   const taken = new Map<string, { id: string; qid: string; until: number; sent: boolean }>();
   const drafts = new Map<string, string>();
   const failures = new Map<string, string>();
+  const archived = new Map<string, { id: string; mtime: number }>();
+  const places = new Map<string, { was: number; now: number | null }>();
   let loaded: PlanSummary[] | null = null;
   let details = new Map<string, PlanDetail>();
   let shown: { list: PlanSummary[] | null; details: Map<string, PlanDetail> } = { list: null, details };
@@ -75,7 +81,29 @@ export function createPlans({ api, connection, ports }: PlansDeps): Plans {
     if (drafts.size) ports.kv.set(DRAFTS_KEY, JSON.stringify([...drafts]));
     else ports.kv.remove(DRAFTS_KEY);
   };
+  const keepPlaces = () => {
+    if (places.size) ports.kv.set(PLACES_KEY, JSON.stringify([...places]));
+    else ports.kv.remove(PLACES_KEY);
+  };
+  const inPlace = (plans: PlanSummary[]) => {
+    if (!places.size) return plans;
+    const at = ({ id, mtime }: PlanSummary) => places.get(id)?.was ?? mtime;
+    return [...plans].sort((a, b) => Number(Boolean(a.archived)) - Number(Boolean(b.archived)) || at(b) - at(a));
+  };
+  const settlePlaces = (plans: PlanSummary[]) => {
+    for (const { id, mtime } of plans) {
+      const place = places.get(id);
+      if (place && place.now !== null && place.now !== mtime) places.delete(id);
+    }
+    keepPlaces();
+  };
   const restore = () => {
+    places.clear();
+    try {
+      for (const [id, place] of JSON.parse(ports.kv.get(PLACES_KEY) ?? '[]') as [string, { was: number; now: number | null }][]) places.set(id, place);
+    } catch {
+      ports.kv.remove(PLACES_KEY);
+    }
     drafts.clear();
     try {
       for (const [key, text] of JSON.parse(ports.kv.get(DRAFTS_KEY) ?? '[]') as [string, string][]) drafts.set(key, text);
@@ -85,7 +113,7 @@ export function createPlans({ api, connection, ports }: PlansDeps): Plans {
   };
   const changed = () => {
     shown = {
-      list: loaded && loaded.map(unanswered),
+      list: loaded && inPlace(loaded).map(unanswered),
       details: new Map([...details].map(([id, plan]) => [id, unanswered(plan)])),
     };
     for (const fn of [...listeners]) fn();
@@ -134,6 +162,7 @@ export function createPlans({ api, connection, ports }: PlansDeps): Plans {
           take(key, reply, data => {
             loaded = data.plans;
             data.plans.forEach(settle);
+            settlePlaces(data.plans);
           });
         }
       } else {
@@ -246,6 +275,38 @@ export function createPlans({ api, connection, ports }: PlansDeps): Plans {
     }
   };
 
+  const move = async (call: (id: string) => Promise<Reply<{ id: string }>>, id: string): Promise<PlanMoved> => {
+    if (connection.link() !== 'live') return { ok: false, error: NOT_LIVE };
+    const own = details;
+    const reply = await call(id);
+    if (own === details) {
+      if (!reply.ok && reply.failure === 'unpaired') connection.retry();
+      await load(LIST);
+    }
+    return reply.ok ? { ok: true, id: reply.data.id } : { ok: false, error: reply.error };
+  };
+
+  const archive = async (id: string): Promise<PlanMoved> => {
+    const mtime = places.get(id)?.was ?? known(id)?.mtime;
+    const own = details;
+    const result = await move(api.planArchive, id);
+    if (own === details && result.ok && mtime !== undefined) archived.set(result.id, { id, mtime });
+    return result;
+  };
+
+  const unarchive = async (archivedId: string): Promise<PlanMoved> => {
+    const from = archived.get(archivedId);
+    const own = details;
+    if (from) places.set(from.id, { was: from.mtime, now: null });
+    const result = await move(api.planRestore, archivedId);
+    if (!from || own !== details) return result;
+    const plan = loaded?.find(one => one.id === from.id);
+    if (result.ok && plan) places.set(from.id, { was: from.mtime, now: plan.mtime });
+    else places.delete(from.id);
+    keepPlaces();
+    return result;
+  };
+
   restore();
   connection.subscribe(onLink);
   connection.onPlan(({ id }) => void load(LIST, ...(opened.has(id) ? [id] : [])));
@@ -281,6 +342,8 @@ export function createPlans({ api, connection, ports }: PlansDeps): Plans {
     },
     save,
     send,
+    archive,
+    unarchive,
     discard(id) {
       const plan = known(id);
       for (const { key } of plan ? typed(plan) : []) drafts.delete(key);
@@ -304,6 +367,7 @@ export function createPlans({ api, connection, ports }: PlansDeps): Plans {
       errors.clear();
       answers.clear();
       taken.clear();
+      archived.clear();
       restore();
       failures.clear();
       changed();

@@ -5,21 +5,26 @@ import { List, ListDataSource, TapGestureRecognizer, Text, useSafeAreaInsets, Vi
 import { commandOf } from '../core/ask'
 import type { ClaudeInfo, Connection, Link, PendingRequest, Project, Server, Session } from '../core/contract'
 import { DEMO_SERVER } from '../core/demo'
-import { dashboardUrl } from '../core/newchat'
+import { dashboardUrl, killChat } from '../core/newchat'
 import { iconOf } from '../core/icons'
+import type { Write } from '../core/outbox'
 import { isBlocked, linkWords } from './chatChrome'
-import { Avatar, Banner, SectionLabel, Tag, TITLE_INSET, useNow, useRowFill } from './kit'
+import { Avatar, Banner, Icon, SectionLabel, Tag, TITLE_INSET, useNow, useRowFill } from './kit'
 import { listOrder, needsYou, stateOf } from './next'
 import { openLink } from './rows/actions'
 import { techGlyph, textScale, weight } from './rows/tokens'
+import { cornersOf, Outline, swipeData, SwipeRow, useSwipes, withLeaving, type Removals, type SwipeActions, type SwipeData } from './Swipe'
 import { color, radius, space, type } from './theme'
 
 export { listOrder, stateOf } from './next'
 
 const NEW_CHAT = /^claude-chat-\d{6}-\d{4}/
 const NAME_LENGTH = 18
+const NOTICE = /^\s*(?:<task-notification>|\[Cross-session idle notice\])/
 const PREVIEW_LENGTH = 160
 const BOTTOM_INSET = 150
+
+const nameOf = (session: Session) => session.name
 
 export function ageText(since: number | null | undefined, now: number): string {
   if (!since) return ''
@@ -63,7 +68,7 @@ type Items = {
   title: Record<string, never>
   empty: { loaded: boolean }
   org: { name: string }
-  chat: ChatData
+  chat: ChatData & SwipeData
 }
 
 const askText = (ask: PendingRequest) => {
@@ -76,11 +81,27 @@ const askText = (ask: PendingRequest) => {
 const promptText = (prompt: string) => {
   const command = /<command-name>([^<]*)/.exec(prompt)?.[1]
   if (command) return `${command} ${/<command-args>([^<]*)/.exec(prompt)?.[1] ?? ''}`.trim()
-  return prompt.replace(/<\/?pasted_content[^>]*>/g, '').trim()
+  return prompt.replace(/<\/?pasted_content[^>]*(?:>|$)/g, '').trim()
+}
+
+const plainText = (markdown: string) =>
+  markdown
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/!?\[([^\]]*)\]\([^)]*\)?/g, '$1')
+    .replace(/(^|\n|[.:!?]\s)(?:\s*(?:>|[-*+]|\d+\.)(?=\s))+/g, '$1')
+    .replace(/(^|\s)#{1,6}(?=\s)/g, '$1')
+    .replace(/\*\*|__|`/g, '')
+    .replace(/\|/g, ' ')
+    .replace(/(^|\s):?-{3,}:?(?=\s|$)/g, '$1')
+    .trim()
+
+const askedText = (prompt: string) => {
+  const text = NOTICE.test(prompt) ? '' : promptText(prompt)
+  return text && `You: ${text}`
 }
 
 const previewOf = (claude: ClaudeInfo) =>
-  ((claude.ask && askText(claude.ask)) || claude.limitText || (claude.lastPrompt ? `You: ${promptText(claude.lastPrompt)}` : claude.lastMessage) || '')
+  ((claude.ask && askText(claude.ask)) || claude.limitText || askedText(claude.lastPrompt ?? '') || plainText(claude.lastMessage ?? ''))
     .slice(0, PREVIEW_LENGTH)
     .replace(/\s+/g, ' ')
 
@@ -112,18 +133,20 @@ export function chatData(session: Session, projects: Project[], { link, savedAt,
   }
 }
 
-export function chatItems({ sessions, projects, loaded, link, savedAt, now, open, retry, browser }: {
+export function chatItems({ sessions, projects, loaded, link, savedAt, now, swiped, removals, open, grab, swipe, remove, retry, browser }: {
   sessions: Session[]
   projects: Project[]
   loaded: boolean
   link: Link
   savedAt: number | null
   now: number
+  swiped: string | null
+  removals: Removals<Session>
   open: (name: string) => void
   retry: () => void
   browser?: () => void
-}): ListItem<Items>[] {
-  const chats = listOrder(sessions, projects).map((session) => ({ session, org: projects.find((p) => p.id === session.project)?.org ?? '' }))
+} & SwipeActions): ListItem<Items>[] {
+  const chats = listOrder(withLeaving(sessions, removals, nameOf), projects).map((session) => ({ session, org: projects.find((p) => p.id === session.project)?.org ?? '' }))
   const items: ListItem<Items>[] = []
   const banner = bannerOf(link, retry, browser)
   items.push({ type: 'title', key: 'title', data: {} })
@@ -135,7 +158,10 @@ export function chatItems({ sessions, projects, loaded, link, savedAt, now, open
     items.push({
       type: 'chat',
       key: session.name,
-      data: chatData(session, projects, { link, savedAt, now, open, first, last: chats[i + 1]?.org !== org }),
+      data: {
+        ...chatData(session, projects, { link, savedAt, now, open, first, last: chats[i + 1]?.org !== org }),
+        ...swipeData(session.name, { swiped, removals, leaving: !sessions.includes(session), grab, swipe, remove }),
+      },
     })
   })
   return items
@@ -150,34 +176,27 @@ export function sameItem(before: { data: object }, after: { data: object }): boo
   return Object.entries(before.data).every(([key, value]) => typeof value === 'function' || (typeof value === 'object' && value !== null) || next[key] === value)
 }
 
-export function ChatRow({ title, where, word, tint, preview, age, project, live, need, first, last, open }: ChatData) {
+export function ChatRow({ title, where, word, tint, preview, age, project, live, need, first, last, error, bare, open }: ChatData & { error?: string; bare?: boolean }) {
   const tap = useMemo(() => new TapGestureRecognizer(), [])
   const { fill, holds } = useRowFill()
   tap.onTap = () => open()
   const loud = live && need
-  const corners = {
-    cornerRadius: first || last ? radius.card : 0,
-    maskedCorners: first === last ? undefined : first ? ['topLeft' as const, 'topRight' as const] : ['bottomLeft' as const, 'bottomRight' as const],
-  }
+  const corners = bare ? {} : cornersOf(first, last)
   const name = where.length > NAME_LENGTH ? `${where.slice(0, NAME_LENGTH - 1)}…` : where
-  const second = [
+  const second = error ? [<Text key="error" {...type.sub} color={color.red} numberOfLines={1} iosRenderer="core-text" layout={{ flexGrow: 1, flexShrink: 1 }}>{error}</Text>] : [
     loud ? null : <Text key="word" {...type.sub} fontWeight={weight('semibold')} color={live ? tint : color.dim} numberOfLines={1} iosRenderer="core-text">{word}</Text>,
     name ? <RichText key="where" runs={[{ text: name, code: true }]} size={type.monoSm.fontSize} lineHeight={type.sub.lineHeight} color={live ? color.muted : color.dim} isUserInteractionEnabled={false} /> : null,
     preview ? <Text key="preview" {...type.sub} color={color.dim} numberOfLines={1} iosRenderer="core-text" layout={{ flexGrow: 1, flexShrink: 1 }}>{preview}</Text> : null,
   ].filter((part) => part !== null)
   return (
-    <View layout={{ paddingHorizontal: space.md }}>
+    <View layout={{ paddingHorizontal: bare ? 0 : space.md }}>
       <Accessible label={[title, word, where, age].filter(Boolean).join(', ')} role="button" ripple={color.ripple} style={corners}>
         <View
           gestureRecognizers={[tap, ...holds]}
           style={{ background: fill ?? color.surface, ...corners }}
           layout={{ minHeight: 66, flexDirection: 'row', alignItems: 'center', gap: space.md, paddingLeft: 14, overflow: 'hidden' }}
         >
-          <View
-            isUserInteractionEnabled={false}
-            style={{ borderColor: color.line, cornerRadius: radius.card }}
-            layout={{ position: 'absolute', left: 0, right: 0, top: first ? 0 : -radius.card, bottom: last ? 0 : -radius.card, borderWidth: 1 }}
-          />
+          {!bare && <Outline first={first} last={last} />}
           <Avatar project={project} size={36} state={{ word, tint }} live={live} />
           <View layout={{ flex: 1, alignSelf: 'stretch', justifyContent: 'center', gap: 3, paddingRight: 14, paddingVertical: space.sm }}>
             <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: type.rowTitle.lineHeight }}>
@@ -224,7 +243,11 @@ const renderers: ListRenderers<Items> = {
     </View>
   ),
   org: ({ item }) => <SectionLabel title={item.data.name} />,
-  chat: ({ item }) => <ChatRow {...item.data} />,
+  chat: ({ item }) => (
+    <SwipeRow {...item.data} action="Kill">
+      <ChatRow {...item.data} bare />
+    </SwipeRow>
+  ),
 }
 
 const createSource = () =>
@@ -232,7 +255,7 @@ const createSource = () =>
     isContentEqualByType: { banner: sameItem, title: sameItem, empty: sameItem, org: sameItem, chat: sameItem },
   })
 
-export function Chats({ connection, server, onOpen }: { connection: Connection; server: Server; onOpen: (name: string) => void }) {
+export function Chats({ connection, server, write, onOpen }: { connection: Connection; server: Server; write: Write; onOpen: (name: string) => void }) {
   const safe = useSafeAreaInsets()
   const state = useSyncExternalStore(connection.subscribe, connection.state)
   const sessions = useSyncExternalStore(connection.subscribe, connection.sessions)
@@ -240,6 +263,7 @@ export function Chats({ connection, server, onOpen }: { connection: Connection; 
   const savedAt = useSyncExternalStore(connection.subscribe, connection.savedAt)
   const [source] = useState(createSource)
   const now = useNow(5000)
+  const { closes, ...swipes } = useSwipes({ items: sessions, idOf: nameOf, onOpen, onRemove: ({ name }) => killChat(write, link, name) })
 
   useLayoutEffect(() => {
     source.replaceData(
@@ -250,10 +274,11 @@ export function Chats({ connection, server, onOpen }: { connection: Connection; 
         link,
         savedAt,
         now,
-        open: onOpen,
+        ...swipes,
         retry: connection.retry,
         browser: server.url === DEMO_SERVER.url ? undefined : () => openLink(dashboardUrl(server)),
       }),
+      closes(),
     )
   })
 

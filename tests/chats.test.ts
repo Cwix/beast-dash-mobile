@@ -1,5 +1,6 @@
 import { describe, expect, mock, test } from 'bun:test'
 import type { ClaudeInfo, Link, Project, Session } from '../src/core/contract'
+import type { Removal } from '../src/ui/Swipe'
 
 mock.module('nitro-ui-core', () => ({ Platform: { OS: 'ios' } }))
 mock.module('app-bdchrome', () => ({ Accessible: null, Spinner: null, BDChrome: { osVersion: () => 26, fontScale: () => 1, reduceTransparency: () => false } }))
@@ -12,6 +13,7 @@ mock.module('nitro-ui-renderer', () => ({
   Image: null,
   List: null,
   ListDataSource: null,
+  PanGestureRecognizer: null,
   LongPressGestureRecognizer: null,
   ScrollView: null,
   ScrollViewContent: null,
@@ -24,6 +26,8 @@ mock.module('nitro-ui-renderer', () => ({
 }))
 
 const { chatItems, sameItem } = await import('../src/ui/Chats')
+const { dotLift, settledRemovals, staysOpen, swipeOffset } = await import('../src/ui/Swipe')
+const nameOf = (session: Session) => session.name
 
 const NOW = 1_000_000_000
 
@@ -45,8 +49,8 @@ const sessions = [
   chat('done', 'h', { state: 'needs-you', lastMessage: 'All done.' }),
 ]
 
-const build = (over: { sessions?: Session[]; link?: Link; savedAt?: number | null; loaded?: boolean } = {}) =>
-  chatItems({ sessions, projects, loaded: true, link: 'live', savedAt: null, now: NOW, open: () => {}, retry: () => {}, browser: () => {}, ...over })
+const build = (over: { sessions?: Session[]; link?: Link; savedAt?: number | null; loaded?: boolean; swiped?: string; removals?: ReadonlyMap<string, Removal<Session>> } = {}) =>
+  chatItems({ sessions, projects, loaded: true, link: 'live', savedAt: null, now: NOW, swiped: null, removals: new Map(), open: () => {}, grab: () => {}, swipe: () => {}, remove: () => {}, retry: () => {}, browser: () => {}, ...over })
 
 const rowOf = (items: ReturnType<typeof build>, key: string) => {
   const found = items.find((item) => item.type === 'chat' && item.key === key)
@@ -73,6 +77,15 @@ describe('chat list items', () => {
     expect(preview('<command-name>/clear</command-name>\n<command-message>clear</command-message>\n<command-args></command-args>')).toBe('You: /clear')
     expect(preview('<command-message>model</command-message>\n<command-name>/model</command-name>\n<command-args>opus</command-args>')).toBe('You: /model opus')
     expect(preview('Look at <pasted_content id="1">this log</pasted_content>')).toBe('You: Look at this log')
+    expect(preview('Look at this <pasted_content id="1')).toBe('You: Look at this')
+  })
+
+  test('a notice from a background task is not your prompt: the last message shows, without its Markdown', () => {
+    const preview = (claude: Partial<ClaudeInfo>) => rowOf(build({ sessions: [chat('one', 'w', claude)] }), 'one').preview
+    const lastPrompt = '<task-notification> <task-id>bi0pjkexd</task-id> <tool-use-id>toolu_01'
+    expect(preview({ lastPrompt, lastMessage: '**Reply "go"** to start:\n\n1. Open `app.ts`\n- see [the plan](docs/plan.md)' })).toBe('Reply "go" to start: Open app.ts see the plan')
+    expect(preview({ lastPrompt: '[Cross-session idle notice] api is idle', lastMessage: 'Done.' })).toBe('Done.')
+    expect(preview({ lastPrompt })).toBe('')
   })
 
   test('only a chat with a permission or a question needs you', () => {
@@ -94,6 +107,59 @@ describe('chat list items', () => {
     const before = build()
     const after = build({ sessions: [...sessions, chat('more', 'w')] })
     expect(sameItem(before[5]!, after[5]!)).toBe(false)
+  })
+
+  test('a killed chat that the server dropped leaves from its own place, and a chat that ended elsewhere is just gone', () => {
+    const at = sessions.findIndex((session) => session.name === 'ask')
+    const rest = sessions.filter((session) => session.name !== 'ask')
+    const keys = (items: ReturnType<typeof build>) => items.map((item) => item.key)
+    const removals = new Map([['ask', { busy: true, error: '', item: sessions[at], before: sessions.slice(0, at).map((session) => session.name) }]])
+    expect(rowOf(build({ removals }), 'ask')).toMatchObject({ busy: true, leaving: false })
+    const leaving = build({ sessions: rest, removals })
+    expect(keys(leaving)).toEqual(keys(build()))
+    expect(rowOf(leaving, 'ask')).toMatchObject({ busy: true, leaving: true })
+    expect(keys(build({ sessions: rest }))).not.toContain('ask')
+  })
+
+  test('chats killed together leave from their own places, whichever was killed first', () => {
+    const [a, b, c, d] = ['a', 'b', 'c', 'd'].map((name) => ({ ...sessions[0]!, name }))
+    const killA: [string, Removal<Session>] = ['a', { busy: true, error: '', item: a, before: [] }]
+    const killB: [string, Removal<Session>] = ['b', { busy: true, error: '', item: b, before: ['a'] }]
+    const names = (left: typeof sessions, removals: Parameters<typeof build>[0]) =>
+      build({ sessions: left, ...removals }).flatMap((item) => (item.type === 'chat' ? [item.key] : []))
+    expect(names([c!, d!], { removals: new Map([killB, killA]) })).toEqual(['a', 'b', 'c', 'd'])
+    expect(names([c!, d!], { removals: new Map([killB]) })).toEqual(['b', 'c', 'd'])
+  })
+
+  test('a chat that comes back under a killed name starts clean', () => {
+    const busy = new Map([['ask', { busy: true, error: '' }]])
+    const rest = sessions.filter((session) => session.name !== 'ask')
+    expect(settledRemovals(sessions, busy, nameOf)).toBe(busy)
+    const gone = settledRemovals(rest, busy, nameOf)
+    expect(gone.get('ask')).toMatchObject({ busy: true, gone: true })
+    expect(settledRemovals(rest, gone, nameOf)).toBe(gone)
+    expect(settledRemovals(sessions, gone, nameOf).size).toBe(0)
+    const failed = new Map([['ask', { busy: false, error: 'Not confirmed' }]])
+    expect(settledRemovals(sessions, failed, nameOf)).toBe(failed)
+    expect(settledRemovals(rest, failed, nameOf).size).toBe(0)
+  })
+
+  test('a waiting dot rises once in each round and rests in between', () => {
+    expect([-50, 0, 360, 720, 1000, 1560].map((ms) => Math.round(dotLift(ms) * 100) / 100)).toEqual([0, 0, 1, 0, 0, 1])
+  })
+
+  test('a swipe opens only its row, and a failed kill leaves its error there', () => {
+    const before = build()
+    const open = build({ swiped: 'idle' })
+    const failed = build({ removals: new Map([['idle', { busy: false, error: 'Not live' }]]) })
+    expect(open.filter((item, i) => !sameItem(before[i]!, item)).map((item) => item.key)).toEqual(['idle'])
+    expect(rowOf(open, 'idle')).toMatchObject({ swiped: true, busy: false, error: '' })
+    expect(rowOf(failed, 'idle')).toMatchObject({ swiped: false, error: 'Not live' })
+  })
+
+  test('a row follows the finger to the left as far as the button, and stays open past the half or after a flick', () => {
+    expect([swipeOffset(0, 40), swipeOffset(0, -30), swipeOffset(0, -300), swipeOffset(-88, 30)]).toEqual([0, -30, -88, -58])
+    expect([staysOpen(-40, 0), staysOpen(-50, 0), staysOpen(-20, -600), staysOpen(-60, 600)]).toEqual([false, true, true, false])
   })
 
   test('an outdated link has a banner with the browser, an unpaired one only retries', () => {
