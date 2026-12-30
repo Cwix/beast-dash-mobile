@@ -104,6 +104,7 @@ case "$1" in
     TAG="build-$(version_code)"
     git -C "$ROOT" ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null || git -C "$ROOT" push origin "HEAD:refs/tags/$TAG"
     echo "$TAG: GitHub publishes the release in 15 minutes if nobody did before"
+    remote "cd $DIR && set -a && . scripts/local.conf && bun tools/testers.ts \"\$(/usr/libexec/PlistBuddy -c 'Print :ApplicationProperties:CFBundleVersion' build/signed/Beast.xcarchive/Info.plist)\" $(version_code)"
     ;;
   js)
     BASE="$(newest_base ios)"

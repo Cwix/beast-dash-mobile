@@ -48,12 +48,15 @@ The app is in testing only: TestFlight and Google Play testing.
 
 The version stays the same, so users learn about an update from **What's new**. Before an upload raise `versionCode` and
 add an entry with the same number at the top of `RELEASES` in `src/core/news.ts` (a test compares them), in words a user
-understands. Put the same text into "What to Test" of TestFlight and the release notes of Google Play.
+understands. Put the same text into the release notes of Google Play.
 
 | Platform | Steps |
 |---|---|
 | iOS | `scripts/ios.sh archive`, then `scripts/ios.sh upload`, which sends that archive to TestFlight |
 | Android | `scripts/android.sh bundle` makes the signed AAB; upload it in the Play Console |
+
+The iOS upload then waits until Apple has processed the build, fills in "What to Test" and gives the build to every
+TestFlight group, internal and external. If that part stops, run `tools/testers.ts` again on the Mac.
 
 The upload pushes the tag `build-<versionCode>`. When no GitHub release exists for it after 15 minutes, a workflow publishes
 one from `news.ts` and announces it in Slack.
