@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { Block, Run } from '../src/core/contract'
-import { blocksOf, isWebLink, shownRuns, stillTyped } from '../src/core/markdown'
+import { blocksOf, isWebLink, shownRuns, stillTyped, tilesIn } from '../src/core/markdown'
 
 const text = (runs: Run[]) => runs.map(r => r.text).join('')
 const kinds = (blocks: Block[]) => blocks.map(b => b.kind)
@@ -91,11 +91,12 @@ describe('blocksOf', () => {
       { text: ' and ' },
       { text: 'a.ts:7', raw: '/x/y/a.ts:7', link: '/x/y/a.ts:7', icon: 'file', code: true },
     ])
-    expect(runs('[the **docs** page](https://example.com)')).toEqual([
-      { text: 'the ', link: 'https://example.com', icon: 'site', host: 'example.com' },
-      { text: 'docs', bold: true, link: 'https://example.com' },
-      { text: ' page', link: 'https://example.com' },
+    expect(runs('[the **docs** page](https://docs.npmjs.com)')).toEqual([
+      { text: 'the ', link: 'https://docs.npmjs.com', icon: 'site', host: 'npmjs.com' },
+      { text: 'docs', bold: true, link: 'https://docs.npmjs.com' },
+      { text: ' page', link: 'https://docs.npmjs.com' },
     ])
+    expect(runs('[web](https://example.com)')).toEqual([{ text: 'web', link: 'https://example.com', icon: 'globe' }])
     expect(runs('[a](/x/a.png) [b](/x/b.mp4)').map(r => r.icon)).toEqual(['photo', undefined, 'play'])
   })
 
@@ -105,7 +106,7 @@ describe('blocksOf', () => {
       { text: '/x/y/a.ts:7', code: true },
       { text: 'notes' },
     ])
-    expect(shownRuns(written, () => false).at(-1)).toMatchObject({ text: 'web', link: 'https://example.com', icon: 'site' })
+    expect(shownRuns(written, () => false).at(-1)).toMatchObject({ text: 'web', link: 'https://example.com', icon: 'globe' })
     expect(shownRuns(written, () => true)[1]).toEqual({ text: 'a.ts:7', raw: '/x/y/a.ts:7', link: '/x/y/a.ts:7', icon: 'file' })
   })
 
@@ -166,17 +167,24 @@ describe('blocksOf', () => {
     ])
   })
 
+  test('shows a picture once when its path is written from ~ and in full', () => {
+    const source = '![shot](~/x/a.png)\n\nSaved as /home/demo/x/a.png.'
+    const tiles = (shown?: Set<string>) => blocksOf(source, false, shown).flatMap(tilesIn).map(b => b.src)
+    expect(tiles()).toEqual(['~/x/a.png'])
+    expect(tiles(new Set())).toEqual(['~/x/a.png'])
+    expect(blocksOf('![a](~/x/a.png)\n\n![a](/home/demo/x/a.png)', false, new Set()).flatMap(tilesIn)).toHaveLength(1)
+  })
+
   test('shows a video the same way as a picture', () => {
     expect(only('The recording is ~/Downloads/demo.mp4 and [the raw one](/tmp/raw.mov).', 'image')).toEqual([
-      { kind: 'image', src: '~/Downloads/demo.mp4', alt: 'demo.mp4' },
-      { kind: 'image', src: '/tmp/raw.mov', alt: 'raw.mov' },
+      { kind: 'image', src: '~/Downloads/demo.mp4', alt: 'demo.mp4', rest: [{ kind: 'image', src: '/tmp/raw.mov', alt: 'raw.mov' }] },
     ])
   })
 
   test('does not load a remote image by itself', () => {
     const source = '![logo](https://example.com/logo.png)'
     expect(only(source, 'image')).toEqual([])
-    expect(runs(source)).toEqual([{ text: 'logo', link: 'https://example.com/logo.png', icon: 'site', host: 'example.com' }])
+    expect(runs(source)).toEqual([{ text: 'logo', link: 'https://example.com/logo.png', icon: 'globe' }])
   })
 
   test('gives each list item its own block with depth, number and check', () => {
@@ -254,6 +262,46 @@ describe('blocksOf', () => {
     const banner = '*'.repeat(80)
     expect(blocksOf(`\`\`\`c\n/${banner}\nint a;\n\`\`\``)).toEqual([{ kind: 'code', lang: 'c', text: `/${banner}\nint a;` }])
     expect(blocksOf(`\`\`\`c\n/${banner}`)).toEqual([{ kind: 'code', lang: 'c', text: `/${banner}` }])
+  })
+
+  const message = (source: string) => blocksOf(source, false, new Set())
+  const picture = (src: string, alt = src.split('/').pop()!) => ({ kind: 'image' as const, src, alt })
+
+  test('makes one tile of every way of writing a picture', () => {
+    for (const written of ['![a.png](/tmp/a.png)', '[a.png](/tmp/a.png)', '/tmp/a.png', '`/tmp/a.png`', '- /tmp/a.png.']) expect(message(written)).toEqual([picture('/tmp/a.png')])
+    expect(message('/tmp/a b.png')).not.toContainEqual(picture('/tmp/a b.png'))
+    expect(message('![x](</tmp/a b.png>)')).toEqual([picture('/tmp/a b.png', 'x')])
+  })
+
+  test('groups pictures with only white space between them', () => {
+    expect(message('/tmp/a.png\n\n![After](/tmp/b.png)\n/tmp/c.mp4')).toEqual([{ ...picture('/tmp/a.png'), rest: [picture('/tmp/b.png', 'After'), picture('/tmp/c.mp4')] }])
+    expect(kinds(message('/tmp/a.png\n\nand\n\n/tmp/b.png'))).toEqual(['image', 'para', 'image'])
+    expect(message('> /tmp/a.png\n> /tmp/b.png')).toEqual([{ kind: 'quote', blocks: [{ ...picture('/tmp/a.png'), rest: [picture('/tmp/b.png')] }] }])
+  })
+
+  test('gives the same picture twice in one message one tile', () => {
+    expect(message('![x](/tmp/a.png)\n/tmp/a.png')).toEqual([picture('/tmp/a.png', 'x')])
+    expect(kinds(message('See /tmp/a.png here.\n\n![x](/tmp/a.png)\n\n> /tmp/a.png'))).toEqual(['para', 'image'])
+    expect(kinds(message('> /tmp/a.png\n\nSee /tmp/a.png here.'))).toEqual(['quote', 'para'])
+    const shown = new Set<string>()
+    blocksOf('See /tmp/a.png here.', false, shown)
+    expect(blocksOf('/tmp/a.png\n\nDone.', false, shown)).toEqual([{ kind: 'para', runs: [{ text: 'Done.' }] }])
+  })
+
+  test('shows the tile of a picture in a sentence or a table after it', () => {
+    expect(kinds(message('See /tmp/a.png now.'))).toEqual(['para', 'image'])
+    const [table, tile] = message('| Name | Picture |\n|---|---|\n| one | ![cover](/tmp/a.png) |') as [Extract<Block, { kind: 'table' }>, Block]
+    expect(table.rows[0]![1]).toMatchObject([{ text: 'cover', link: '/tmp/a.png' }])
+    expect(tile).toEqual(picture('/tmp/a.png'))
+  })
+
+  test('does not load half a picture path or a picture of another website', () => {
+    expect(kinds(message('Here is the chart:\n/tmp/chart.pn'))).toEqual(['para'])
+    expect(kinds(message('![logo](https://example.com/logo.png)'))).toEqual(['para'])
+  })
+
+  test('leaves a text that is shown whole as it is written', () => {
+    expect(blocksOf('/tmp/a.png\n/tmp/a.png', true, new Set())).toEqual(blocksOf('/tmp/a.png\n/tmp/a.png', true))
   })
 
   test('parses a 200 KB message into many blocks', () => {

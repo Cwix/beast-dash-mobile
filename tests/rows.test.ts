@@ -42,7 +42,25 @@ describe('rowsOf', () => {
 
   test('lists the pictures of a chat in order, each once and without videos', () => {
     const turns = [claude([say('![x](/a.png) and /clip.mp4'), tool('t1', 'Read'), say('> ![q](/b.jpg)')]), user('q'), claude([say('![x](/a.png) ![c](/c.webp)')])]
-    expect(picturesOf(state({ turns }))).toEqual(['/a.png', '/b.jpg', '/c.webp'])
+    expect(picturesOf(state({ turns })).map(p => p.path)).toEqual(['/a.png', '/b.jpg', '/c.webp'])
+  })
+
+  test('lists the pictures of user messages with their captions', () => {
+    const turns = [user('/shot.png\n![Before](/old.png)'), claude([say('![After](/new.png)')])]
+    expect(picturesOf(state({ turns }))).toEqual([{ path: '/shot.png', caption: undefined }, { path: '/old.png', caption: 'Before' }, { path: '/new.png', caption: 'After' }])
+  })
+
+  test('gives one tile row to a picture that a message names again after a step', () => {
+    const turns = [claude([say('![x](/a.png)'), tool('t1', 'Read'), say('Again:\n/a.png\n\nand /a.png here')])]
+    const rows = rowsOf(state({ turns }))
+    expect(rows.filter(r => r.kind === 'image')).toHaveLength(1)
+    expect(kinds(rows)).toEqual(['image', 'tools', 'para', 'para', 'end'])
+  })
+
+  test('keeps the key of a group of pictures while more of them stream in', () => {
+    const first = rowsOf(state({ turns: [claude([say('/a.png')])] }))
+    const both = rowsOf(state({ turns: [claude([say('/a.png\n/b.png')])] }))
+    expect(keys(both).filter(k => k.includes('img:')).map(k => k.replace(/^a\d+/, ''))).toEqual(keys(first).filter(k => k.includes('img:')).map(k => k.replace(/^a\d+/, '')))
   })
 
   test('has unique keys', () => {

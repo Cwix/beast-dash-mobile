@@ -22,7 +22,7 @@ import { isWebLink } from '../core/markdown'
 import { isCodex } from '../core/model'
 import { createNewChat, disconnect, trackedKv } from '../core/newchat'
 import { createOutbox, createWrite, type Write } from '../core/outbox'
-import { fileSource, isPicture, isVideo, pictureLoader, pictureUrl } from '../core/pictures'
+import { fileSource, fullPath, isPicture, isVideo, pictureLoader, pictureUrl } from '../core/pictures'
 import { createNews, type News } from '../core/news'
 import { createPlans } from '../core/plans'
 import type { PushController, PushStatus } from '../core/push'
@@ -48,6 +48,7 @@ import { KeyboardInset } from './KeyboardInset'
 import type { IconName } from './icons'
 import { IconsContext } from './kit'
 import { LinkMenu, type LinkAction } from './LinkMenu'
+import { useSave } from './SaveButton'
 import { NewChat } from './NewChat'
 import { Plan } from './Plan'
 import { Questions } from './Questions'
@@ -62,6 +63,7 @@ import { WhatsNew } from './WhatsNew'
 
 const APP_VERSION = '0.3.0'
 const POSTER_EDGE = 960
+const OPENING_MS = 600
 
 export type Routes = {
   Chats: undefined
@@ -74,7 +76,7 @@ export type Routes = {
   Downloads: { path: string }
   Pair: undefined
   File: FileTarget
-  Link: { link: string }
+  Link: { link: string; tile?: boolean }
   Plan: { id: string }
   Questions: { id: string; start?: string; chat?: string }
   SignIn: { account: string; chat?: string }
@@ -416,17 +418,95 @@ function LinkRoute({ store, server, device, onLeaveDemo, link }: Screen & { link
   return <LinkMenu address={file ? file.path : link} actions={actions} />
 }
 
-function mediaOf(store: Store, viewer: Viewer | undefined, open: (file: FileTarget) => void) {
+function PictureRoute({ store, server, device, onLeaveDemo, link }: Screen & { link: string }) {
+  const navigation = useNavigation<StackNavigationProp<Routes>>()
+  const files = useContext(FilesContext)
+  const save = useSave(link)
+  const [path] = useState(() => {
+    const home = store.connection.state()?.host.home
+    return link.startsWith('~/') && home ? home + link.slice(1) : link
+  })
+  const [busy, setBusy] = useState<string>()
+  const [problem, setProblem] = useState<string>()
+  const close = () => {
+    if (navigation.isFocused()) navigation.goBack()
+  }
+  const copy = (label: string, icon: IconName, text: string): LinkAction => ({
+    label,
+    icon,
+    onPress: () => {
+      BDChrome.haptic('light')
+      device.copy(text)
+      close()
+    },
+  })
+  const run = (label: string, icon: IconName, work: () => Promise<void>, failed: string): LinkAction => ({
+    label,
+    icon,
+    value: busy === label ? 'Working…' : undefined,
+    disabled: busy !== undefined,
+    onPress: () => {
+      BDChrome.haptic('light')
+      setBusy(label)
+      setProblem(undefined)
+      work().then(() => setBusy(undefined), () => {
+        setBusy(undefined)
+        setProblem(failed)
+      })
+    },
+  })
+  const saved = save.now?.state === 'saving' ? `${save.now.pct} %` : save.now?.state === 'saved' ? 'Saved' : undefined
+  const actions: LinkAction[] = [
+    ...(isVideo(path) ? [] : [run('Copy picture', 'photo', () => files.copyPicture(link).then(close), "Couldn't copy the picture")]),
+    ...(onLeaveDemo || path.startsWith('~') ? [] : [copy('Copy link', 'link', fileLink(server, { path }))]),
+    copy('Copy path', 'copy', path),
+    { label: 'Save', icon: 'download', value: saved, onPress: save.start },
+    run('Share', 'share', () => files.sharePicture(link), "Couldn't share it"),
+  ]
+  return <LinkMenu address={path} actions={actions} problem={save.now?.state === 'failed' ? "Couldn't save it" : problem} />
+}
+
+function mediaOf(store: Store, viewer: Viewer | undefined, open: (file: FileTarget) => void, linked: Server | undefined) {
   const lengths = new Map<string, number>()
   const source = (path: string) => fileSource(store.api(), store.connection, path)
+  const picture = async (path: string) => {
+    if (isVideo(path)) return source(path)
+    const api = store.api()
+    return { url: await pictureUrl(api, store.connection, path), headers: api.headers(), name: path.slice(path.lastIndexOf('/') + 1) }
+  }
+  let opening = false
+  const taken = () => {
+    if (opening) return true
+    opening = true
+    store.ports.after(OPENING_MS, () => {
+      opening = false
+    })
+    return false
+  }
   return {
     show: async (pictures, index) => {
+      if (taken()) return
       Keyboard.dismiss()
       const api = store.api()
-      const items = await Promise.all(pictures.map(async (picture) => ({ ...picture, url: await pictureUrl(api, store.connection, picture.path) })))
+      const items = await Promise.all(pictures.map(async (item) => ({
+        ...item,
+        url: await pictureUrl(api, store.connection, item.path),
+        link: linked && fileLink(linked, { path: await fullPath(store.connection, item.path) }),
+      })))
       viewer?.pictures(items, api.headers(), index)
     },
+    copyPicture: async (path) => {
+      if (!viewer) throw new Error('No viewer')
+      const { url, headers, name } = await picture(path)
+      await viewer.copyPicture(url, headers, name)
+    },
+    sharePicture: async (path) => {
+      if (!viewer) throw new Error('No viewer')
+      const { url, headers, name } = await picture(path)
+      await viewer.sharePicture(url, headers, name)
+    },
     play: (path) => {
+      if (taken()) return
       Keyboard.dismiss()
       source(path).then(({ url, headers, name }) => viewer?.video(url, headers, name), () => open({ path }))
     },
@@ -450,9 +530,9 @@ function mediaOf(store: Store, viewer: Viewer | undefined, open: (file: FileTarg
   } satisfies Partial<FileActions>
 }
 
-function Files({ store, viewer, open, menu, children }: { store: Store; viewer?: Viewer; open: (file: FileTarget) => void; menu: (link: string) => void; children: ReactNode }) {
+function Files({ store, viewer, linked, open, menu, children }: { store: Store; viewer?: Viewer; linked?: Server; open: (file: FileTarget) => void; menu: (link: string, tile?: boolean) => void; children: ReactNode }) {
   const roots = useSyncExternalStore(store.connection.subscribe, () => rootsKey(store.connection.state()))
-  const [media] = useState(() => mediaOf(store, viewer, open))
+  const [media] = useState(() => mediaOf(store, viewer, open, linked))
   const files = useMemo<FileActions>(() => ({
     ...media,
     reaches: (link) => filePath(link, store.connection.state()) !== null,
@@ -744,13 +824,14 @@ function Root({ device, links, navigation, onDisconnected, onDemo, onLeaveDemo }
         <Files
           store={store}
           viewer={device.viewer}
+          linked={onLeaveDemo ? undefined : server}
           open={(file) => {
             Keyboard.dismiss()
             container.navigate('File', file)
           }}
-          menu={(link) => {
+          menu={(link, tile) => {
             Keyboard.dismiss()
-            container.navigate('Link', { link })
+            container.navigate('Link', { link, tile })
           }}
         >
           <NavigationContainer
@@ -810,7 +891,7 @@ function Root({ device, links, navigation, onDisconnected, onDemo, onLeaveDemo }
                 {({ route }) => <FileRoute key={`${route.params.path}:${route.params.line}`} {...screen} {...route.params} />}
               </Stack.Screen>
               <Stack.Screen name="Link" options={{ presentation: 'modal', sheetAllowedDetents: [0.4, 1], sheetGrabberVisible: true, sheetCornerRadius: radius.sheet }}>
-                {({ route }) => <LinkRoute {...screen} link={route.params.link} />}
+                {({ route }) => (route.params.tile ? <PictureRoute {...screen} link={route.params.link} /> : <LinkRoute {...screen} link={route.params.link} />)}
               </Stack.Screen>
               <Stack.Screen name="SignIn" options={{ presentation: 'modal', sheetAllowedDetents: [0.8, 1], sheetGrabberVisible: true, sheetCornerRadius: radius.sheet }}>
                 {({ route }) => <SignInRoute key={route.params.account} {...screen} {...route.params} />}

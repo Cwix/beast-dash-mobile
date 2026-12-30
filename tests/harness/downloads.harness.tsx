@@ -23,6 +23,8 @@ const openAt = async (path: string, save: (path: string) => Promise<boolean> = a
     menu: nothing,
     show: (pictures, index) => opened.push(`picture ${pictures[index]!.path}`),
     play: (file) => opened.push(`video ${file}`),
+    copyPicture: () => Promise.reject(new Error('none')),
+    sharePicture: () => Promise.reject(new Error('none')),
     poster: () => Promise.reject(new Error('none')),
     seconds: () => undefined,
     page: () => Promise.reject(new Error('none')),

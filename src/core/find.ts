@@ -27,8 +27,8 @@ export function textsOf(b: Block, reaches = everywhere): string[] {
 }
 
 function readParts(row: Row, tools: boolean, reaches: Reaches): string[] {
-  if (row.kind === 'user') return blocksOf(row.data.text).flatMap(b => textsOf(b, reaches))
-  if (row.kind === 'outbox') return blocksOf(row.data.item.text).flatMap(b => textsOf(b, reaches))
+  if (row.kind === 'user') return blocksOf(row.data.text, false, new Set()).flatMap(b => textsOf(b, reaches))
+  if (row.kind === 'outbox') return blocksOf(row.data.item.text, false, new Set()).flatMap(b => textsOf(b, reaches))
   if (row.kind === 'event') return tools ? [row.data.text, row.data.out] : []
   if (row.kind === 'tools') {
     if (!tools) return []

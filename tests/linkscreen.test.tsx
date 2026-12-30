@@ -5,6 +5,7 @@ import { createNavigationContainerRef } from '@react-navigation/core'
 import { createElement, type ReactNode } from 'react'
 import { ASK_GAP_MS } from '../src/core/ask'
 import type { HttpRequest, Ports, Server } from '../src/core/contract'
+import { fileLink } from '../src/core/files'
 import type { PushStatus } from '../src/core/push'
 import type { PushScreen } from '../src/platform/push'
 import type { Device, Routes } from '../src/ui/App'
@@ -141,11 +142,12 @@ async function start(saved: Server | null, initialURLs: string[] = [], { apiMin 
     phase: { current: () => 'active', onChange: () => () => {} },
   }
   const media = { cancelUpload: mock(() => {}), discard: mock(() => {}) }
+  const copied: string[] = []
   const device = {
     ports,
     media,
     scan,
-    copy: () => {},
+    copy: (text: string) => void copied.push(text),
     push: {
       start: () => () => {}, setReady: () => {}, showChat: () => {}, enable: async () => off, disable: async () => off, status: () => off, subscribe: () => () => {},
       forget: async () => {
@@ -182,7 +184,7 @@ async function start(saved: Server | null, initialURLs: string[] = [], { apiMin 
   }
   const button = (label: string) => top().find(node => node.type === 'Accessible' && node.props.label === label && node.props.role === 'button')
   return {
-    box, kv, requests, pushed, answer, media, navigation,
+    box, kv, requests, pushed, answer, media, navigation, copied,
     push: () => screen,
     pairs: () => requests.filter(request => request.url.endsWith('/api/pair')).map(({ url, body }) => ({ url, code: JSON.parse(body as string).code })),
     touched: (origin: string) => requests.some(request => request.url.startsWith(origin)),
@@ -282,6 +284,49 @@ describe('a file of a chat', () => {
     p.navigation.goBack()
     await wait()
     expect(p.screens()).toEqual(['Chats'])
+  })
+})
+
+describe('the menu of a picture', () => {
+  const ACTIONS = ['Copy picture', 'Copy link', 'Copy path', 'Save', 'Share']
+  const held = async (link: string) => {
+    const p = await start(HOME)
+    p.navigation.navigate('Link', { link, tile: true })
+    await wait()
+    return p
+  }
+
+  test('offers all five for a picture and no Copy picture for a video', async () => {
+    const picture = await held('/home/demo/Downloads/a.png')
+    expect(ACTIONS.filter(picture.has)).toEqual(ACTIONS)
+    const video = await held('/home/demo/Downloads/a.mp4')
+    expect(ACTIONS.filter(video.has)).toEqual(ACTIONS.slice(1))
+  })
+
+  test('copies the path or the address of the file without the token, and closes', async () => {
+    const p = await held('/home/demo/Downloads/a.png')
+    await p.tap('Copy link')
+    expect(p.screens()).toEqual(['Chats'])
+    p.navigation.navigate('Link', { link: '/home/demo/Downloads/a.png', tile: true })
+    await wait()
+    await p.tap('Copy path')
+    expect(p.copied).toEqual([fileLink(HOME, { path: '/home/demo/Downloads/a.png' }), '/home/demo/Downloads/a.png'])
+    expect(p.copied[0]).not.toContain(HOME.token + '&')
+    expect(p.copied[0]).not.toContain('token')
+  })
+
+  test('has no address for a path under a home that is not known yet', async () => {
+    const p = await held('~/Downloads/a.png')
+    expect(p.has('Copy link')).toBe(false)
+  })
+
+  test('says when a picture could not be copied or shared', async () => {
+    const p = await held('/home/demo/Downloads/a.png')
+    await p.tap('Copy picture')
+    expect(p.says("Couldn't copy the picture")).toBe(true)
+    await p.tap('Share')
+    expect(p.says("Couldn't share it")).toBe(true)
+    expect(p.screens()).toEqual(['Chats', 'Link'])
   })
 })
 

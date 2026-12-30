@@ -170,7 +170,7 @@ export function ChatRow({ title, where, word, tint, preview, age, project, live,
       <Accessible label={[title, word, where, age].filter(Boolean).join(', ')} role="button" ripple={color.ripple} style={corners}>
         <View
           gestureRecognizers={[tap, ...holds]}
-          style={{ background: fill ?? (loud ? color.surface3 : color.surface), ...corners }}
+          style={{ background: fill ?? color.surface, ...corners }}
           layout={{ minHeight: 66, flexDirection: 'row', alignItems: 'center', gap: space.md, paddingLeft: 14, overflow: 'hidden' }}
         >
           <View
@@ -178,15 +178,6 @@ export function ChatRow({ title, where, word, tint, preview, age, project, live,
             style={{ borderColor: color.line, cornerRadius: radius.card }}
             layout={{ position: 'absolute', left: 0, right: 0, top: first ? 0 : -radius.card, bottom: last ? 0 : -radius.card, borderWidth: 1 }}
           />
-          {loud && (
-            <View
-              isUserInteractionEnabled={false}
-              style={{ cornerRadius: radius.card }}
-              layout={{ position: 'absolute', left: 0, right: 0, top: first ? 0 : -radius.card, bottom: last ? 0 : -radius.card, overflow: 'hidden' }}
-            >
-              <View style={{ background: tint }} layout={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 3 }} />
-            </View>
-          )}
           <Avatar project={project} size={36} state={{ word, tint }} live={live} />
           <View layout={{ flex: 1, alignSelf: 'stretch', justifyContent: 'center', gap: 3, paddingRight: 14, paddingVertical: space.sm }}>
             <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: type.rowTitle.lineHeight }}>

@@ -1,6 +1,6 @@
 <resources>
-  <color name="background">#08080A</color>
-  <color name="sheet">#13141A</color>
+  <color name="background">#09090A</color>
+  <color name="sheet">#161617</color>
   <color name="accent">#4F9DFF</color>
   <color name="selection">#664F9DFF</color>
 </resources>

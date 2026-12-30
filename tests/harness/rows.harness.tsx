@@ -3,14 +3,18 @@ import type { RichTextRun } from 'app-bdtext'
 import { describe, expect, it, render, waitFor } from 'nitro-ui-harness'
 import { View, type ViewRef } from 'nitro-ui-renderer'
 import { ImageFactory, type Image } from 'nitro-ui-renderer/hybrids'
-import type { Run } from '../../src/core/contract'
+import type { Link, Run, Session } from '../../src/core/contract'
 import { blocksOf } from '../../src/core/markdown'
 import { createImages } from '../../src/core/siteIcons'
+import { chatData, ChatRow } from '../../src/ui/Chats'
+import { Tag } from '../../src/ui/kit'
 import type { RowActions } from '../../src/ui/rows/actions'
 import { BlockView } from '../../src/ui/rows/Blocks'
 import { SiteIconsContext, useLinkIcons } from '../../src/ui/rows/linkIcons'
 import { User } from '../../src/ui/rows/Turns'
 import { Rich } from '../../src/ui/rows/parts'
+import { color } from '../../src/ui/theme'
+import { createScreen, Tree } from './screen'
 
 const COLUMN = 340
 const SHARE = 0.84
@@ -18,6 +22,7 @@ const INDENT = 16
 const MARKER = 22
 const QUOTE_GAP = 12
 const BAR = 2
+const GRID_GAP = 6
 const LONG = 'Fix the form on the page with the prices, then read the last three reports and write what changed in each of them'
 
 const actions: RowActions = {
@@ -114,7 +119,7 @@ describe('a link in a message that is already on screen', () => {
     const image = ImageFactory.createBlankImage(64, 64, false, { r: 0, g: 1, b: 0 })
     let arrive = () => {}
     const sites = createImages<Image>(() => new Promise((resolve) => { arrive = () => resolve(image) }))
-    const link: Run[] = [{ text: 'example', link: 'https://example.com', host: 'example.com', icon: 'site' }]
+    const link: Run[] = [{ text: 'npm', link: 'https://npmjs.com', host: 'npmjs.com', icon: 'site' }]
     let shown: RichTextRun[] = []
     function Seen() {
       shown = useLinkIcons(link)
@@ -136,6 +141,30 @@ describe('an answer', () => {
     expect(Math.abs(block.height - (COLUMN * 9) / 16)).toBeLessThan(2)
   })
 
+  it('a picture that arrives late takes its shape', async () => {
+    const bytes = ImageFactory.createBlankImage(600, 300, false, { r: 0, g: 1, b: 0 }).toEncodedImageData('png', 100).buffer
+    const loadImage = () => new Promise<ArrayBuffer>((resolve) => setTimeout(() => resolve(bytes), 1500))
+    const ref = createRef<ViewRef>()
+    const [block] = blocksOf('![late.png](/tmp/late.png)')
+    const { unmount } = await render(
+      <View layout={{ width: COLUMN, alignSelf: 'flex-start', alignItems: 'flex-start' }}>
+        <View ref={ref} layout={{ width: COLUMN }}><BlockView id="late" block={block!} actions={{ ...actions, loadImage }} /></View>
+      </View>,
+    )
+    expect(Math.abs(ref.current!.getFrame().height - (COLUMN * 9) / 16)).toBeLessThan(2)
+    await waitFor(() => expect(Math.abs(ref.current!.getFrame().height - COLUMN / 2)).toBeLessThan(2), { timeout: 8000 })
+    await unmount()
+  })
+
+  for (const [count, rows] of [[2, 1], [3, 2], [4, 2], [12, 5]] as const) {
+    it(`${count} pictures in a row make a grid`, async () => {
+      const text = Array.from({ length: count }, (_, i) => `![a](/tmp/grid-${count}-${i}.png)`).join('\n')
+      const cell = Math.round((Math.floor((COLUMN - GRID_GAP) / 2) * 3) / 4)
+      const block = await inAnswer(text)
+      expect(Math.abs(block.height - (rows * cell + (rows - 1) * GRID_GAP))).toBeLessThan(2)
+    })
+  }
+
   for (const [name, { text, before }] of Object.entries(items)) {
     it(`${name} takes the width that is left`, async () => {
       const block = await inAnswer(text.replace('Fix the form', LONG))
@@ -143,4 +172,33 @@ describe('an answer', () => {
       expect(Math.abs((await inAnswer(text)).height - (await words('Fix the form')).height)).toBeLessThan(2)
     })
   }
+})
+
+describe('a chat row', () => {
+  const states: [string, Link][] = [['idle', 'live'], ['working', 'live'], ['permission', 'live'], ['question', 'live'], ['error', 'live'], ['limit', 'live'], ['permission', 'offline']]
+  const rows = states.map(([key, link], i) =>
+    chatData({ name: `claude-${i}`, claude: { state: 'idle', status: { key }, lastPrompt: 'Run the tests' } } as unknown as Session, [], {
+      link,
+      savedAt: null,
+      now: 0,
+      open: () => {},
+      first: i === 0,
+      last: i === states.length - 1,
+    }),
+  )
+
+  it('has the same flat fill in every state, and a loud one keeps its tag without a left bar', async () => {
+    const screen = createScreen()
+    await render(
+      <Tree ref={screen.ref}>
+        <View layout={{ width: COLUMN }}>
+          {rows.map((row, i) => <ChatRow key={i} {...row} />)}
+        </View>
+      </Tree>,
+    )
+    const views = screen.props(View)
+    expect(views.filter((props) => props.layout?.minHeight === 66).map((props) => props.style.background)).toEqual(rows.map(() => color.surface))
+    expect(views.filter((props) => props.layout?.width === 3)).toHaveLength(0)
+    expect(screen.props(Tag).map((props) => props.word).sort()).toEqual(['Allow', 'Answer'])
+  })
 })

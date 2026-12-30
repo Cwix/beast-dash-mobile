@@ -1,5 +1,5 @@
 import { getDefaults, Lexer, Tokenizer, type Token, type Tokens } from 'marked'
-import type { Block, Run } from './contract'
+import type { Block, ImageBlock, Run } from './contract'
 import { isPicture, isVideo } from './pictures'
 import SHARED_CHAT from './shared-chat.cjs'
 
@@ -133,7 +133,7 @@ function flow(tokens: Token[], make: (runs: Run[]) => Block, out: Block[]): void
 const cell = (tokens: Token[]): Run[] => {
   const pieces: Piece[] = []
   inline(tokens, {}, pieces)
-  return pieces.flatMap(p => ('image' in p ? [{ text: p.image.alt || p.image.src }] : 'show' in p ? [{ text: p.show.title }] : linked(p)))
+  return pieces.flatMap(p => ('image' in p ? [{ text: p.image.alt || p.image.src, link: p.image.src }] : 'show' in p ? [{ text: p.show.title }] : linked(p)))
 }
 
 const nested = (depth: number): { depth?: number } => (depth ? { depth } : {})
@@ -306,7 +306,7 @@ function lookOf(link: string, text: string): Pick<Run, 'text' | 'icon' | 'host'>
     return { text: label, icon: isPicture(path) ? 'photo' : isVideo(path) ? 'play' : 'file' }
   }
   const web = SHARED_CHAT.linkOf(link, text)
-  return web && { text: web.label, icon: web.icon, ...(web.icon === 'site' ? { host: web.host } : {}) }
+  return web && { text: web.label, icon: web.icon, ...(web.icon === 'site' ? { host: SHARED_CHAT.iconHost(web.host)! } : {}) }
 }
 
 function labelled(runs: Run[]): Run[] {
@@ -369,13 +369,40 @@ function written(b: Block): Run[] {
   return []
 }
 
-export function blocksOf(text: string, whole = false): Block[] {
-  const blocks = sections(text.replace(/\r\n?/g, '\n').replace(/\0/g, '')).flatMap(section => (whole ? rich(section, true) : parse(section)))
-  const shown = new Set(blocks.flatMap(b => (b.kind === 'image' ? [b.src] : [])))
-  return blocks.flatMap(b => {
+export const tilesIn = (b: Block): ImageBlock[] => {
+  if (b.kind === 'quote') return b.blocks.flatMap(tilesIn)
+  return b.kind === 'image' ? [b, ...(b.rest ?? [])] : []
+}
+
+const joined = (first: ImageBlock, next: ImageBlock): ImageBlock => ({ ...first, rest: [...(first.rest ?? []), next] })
+
+function grouped(blocks: Block[]): Block[] {
+  const out: Block[] = []
+  for (const b of blocks) {
+    const last = out.at(-1)
+    if (b.kind === 'image' && last?.kind === 'image') out[out.length - 1] = joined(last, b)
+    else if (b.kind === 'quote' && last?.kind === 'quote' && b.depth === last.depth && b.blocks[0]!.kind === 'image' && last.blocks[0]!.kind === 'image') out[out.length - 1] = { ...last, blocks: [joined(last.blocks[0]!, b.blocks[0]!)] }
+    else out.push(b)
+  }
+  return out
+}
+
+const fromHome = (path: string): string => path.replace(/^\/(?:home|Users)\/[^/]+\//, '~/')
+
+export function blocksOf(text: string, whole = false, shown?: Set<string>): Block[] {
+  const clean = text.replace(/\r\n?/g, '\n').replace(/\0/g, '')
+  const tiled = new Set(shown)
+  const source = shown && !whole ? SHARED_CHAT.pictureText(clean, fromHome, shown).text : clean
+  const blocks = sections(source).flatMap(section => (whole ? rich(section, true) : parse(section)))
+  for (const { src } of blocks.flatMap(tilesIn)) {
+    tiled.add(fromHome(src))
+    shown?.add(fromHome(src))
+  }
+  return grouped(blocks.flatMap(b => {
     const named = written(b)
       .flatMap(r => (r.link && isWebLink(r.link) ? [] : r.link && isMediaPath(r.link) ? [r.link] : r.text.match(MEDIA_PATH) ?? []))
-      .filter(path => !shown.has(path) && shown.add(path))
+      .filter(path => !tiled.has(fromHome(path)) && tiled.add(fromHome(path)))
+    for (const path of named) shown?.add(fromHome(path))
     return [b, ...named.map((src): Block => ({ kind: 'image', src, alt: src.split('/').pop()! }))]
-  })
+  }))
 }

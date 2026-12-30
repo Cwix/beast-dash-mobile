@@ -1,6 +1,6 @@
 import type { BackgroundWork, Block, ChatState, Row, RowData, RowKind, RowOf, Run, Step, TaskKind, ToolStep, Turn, WorkTask } from './contract'
-import { blocksOf, stillTyped } from './markdown'
-import { isVideo } from './pictures'
+import { blocksOf, stillTyped, tilesIn } from './markdown'
+import { captionOf, isVideo } from './pictures'
 import SHARED_CHAT from './shared-chat.cjs'
 
 const LIVE_SLACK = 3000
@@ -77,6 +77,7 @@ function stepRows(prefix: string, turnId: string, steps: Step[], fold?: string, 
   let segment = 0
   let other = 0
   let run: ToolStep[] = []
+  const shown = new Set<string>()
   const put = (r: Row, id: string | undefined) => out.push(id ? { ...r, under: id } : r)
   const tools = (list: ToolStep[]) => put(row(`${prefix}:g:${list[0]!.id}`, 'tools', { turnId, steps: list, live: list.some(t => !t.done && !t.stale) }), list[0]!.name === 'AskUserQuestion' ? undefined : fold)
   const flushTools = () => {
@@ -87,7 +88,7 @@ function stepRows(prefix: string, turnId: string, steps: Step[], fold?: string, 
     if (!text.trim()) return
     let at = 0
     const media = new Map<string, number>()
-    const blocks = blocksOf(text)
+    const blocks = blocksOf(text, false, shown)
     if (typing && blocks.length) blocks.push(stillTyped(blocks.pop()!))
     for (const block of blocks) {
       if (block.kind !== 'image' && block.kind !== 'show') {
@@ -215,14 +216,19 @@ export function foldedAway(shown: Row[], rows: Row[]): Row[] {
   return rows.filter(r => r.under && !folds.has(r.under) && keys.has(r.key))
 }
 
-const picturesIn = (b: Block): string[] => {
-  if (b.kind === 'quote') return b.blocks.flatMap(picturesIn)
-  return b.kind === 'image' && !isVideo(b.src) ? [b.src] : []
+const blocksIn = (r: Row): Block[] => {
+  if (r.kind === 'user') return blocksOf(r.data.text, false, new Set())
+  if (r.kind === 'outbox') return blocksOf(r.data.item.text, false, new Set())
+  return r.kind === 'image' || r.kind === 'quote' ? [r.data] : []
 }
 
-export const picturesOf = (state: ChatState): string[] => [
-  ...new Set(rowsOf(state).flatMap(r => (r.kind === 'image' || r.kind === 'quote' ? picturesIn(r.data) : []))),
-]
+export function picturesOf(state: ChatState): { path: string; caption?: string }[] {
+  const found = new Map<string, string | undefined>()
+  for (const tile of rowsOf(state).flatMap(blocksIn).flatMap(tilesIn)) {
+    if (!isVideo(tile.src) && !found.has(tile.src)) found.set(tile.src, captionOf(tile))
+  }
+  return [...found].map(([path, caption]) => ({ path, caption }))
+}
 
 const halted =(steps: Step[]): Step[] => steps.map(step => (step.k === 'tool' && !step.done ? { ...step, stale: true } : step))
 
@@ -246,7 +252,7 @@ function blockText(b: Block): string {
   if (b.kind === 'quote') return b.blocks.map(blockText).join('\n')
   if (b.kind === 'code') return b.text
   if (b.kind === 'table') return [b.head, ...b.rows].map(r => r.map(runsText).join('\t')).join('\n')
-  if (b.kind === 'image') return b.src
+  if (b.kind === 'image') return tilesIn(b).map(tile => tile.src).join('\n')
   if (b.kind === 'show') return b.title
   return ''
 }

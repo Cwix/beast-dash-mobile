@@ -104,4 +104,17 @@ describe('pictures of a chat', () => {
     expect(refused).not.toBeInstanceOf(MissingPicture)
     expect(refused.message).toContain('400')
   })
+
+  test('a lost connection or a server error leaves a picture failed, never missing', async () => {
+    const answers = [
+      () => Promise.reject(new Error('Network request failed')),
+      () => Promise.resolve({ status: 500, headers: {}, text: async () => '', stream: () => (async function* () {})() }),
+      () => Promise.resolve({ status: 502, headers: {}, text: async () => '', stream: () => (async function* () {})() }),
+    ]
+    for (const http of answers) {
+      const error = await pictureLoader({ ...ports, http }, api, link(HOME).connection)('/tmp/shot.png').catch((failure) => failure)
+      expect(error).toBeInstanceOf(Error)
+      expect(error).not.toBeInstanceOf(MissingPicture)
+    }
+  })
 })

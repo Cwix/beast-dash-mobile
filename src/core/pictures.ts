@@ -1,5 +1,6 @@
 import type { Api } from './api'
 import type { Connection, HttpResponse, Ports } from './contract'
+import SHARED_CHAT from './shared-chat.cjs'
 
 export class MissingPicture extends Error {}
 
@@ -11,6 +12,13 @@ const VIDEO = /\.(mp4|mov|m4v|webm|mkv)$/i
 export const isPicture = (path: string): boolean => PICTURE.test(path)
 
 export const isVideo = (path: string): boolean => VIDEO.test(path)
+
+export const pictureTile = SHARED_CHAT.pictureTile
+
+export const pictureGrid = SHARED_CHAT.pictureGrid
+
+export const captionOf = ({ src, alt }: { src: string; alt: string }): string | undefined =>
+  alt && alt !== src.slice(src.lastIndexOf('/') + 1).replace(/[[\]\\]+/g, ' ') ? alt : undefined
 
 const homeOf = (connection: Connection): Promise<string> =>
   new Promise((resolve) => {
@@ -24,7 +32,7 @@ const homeOf = (connection: Connection): Promise<string> =>
     })
   })
 
-const fullPath = async (connection: Connection, path: string): Promise<string> =>
+export const fullPath = async (connection: Connection, path: string): Promise<string> =>
   path.startsWith('~/') ? (await homeOf(connection)) + path.slice(1) : path
 
 export const pictureUrl = async (api: Pick<Api, 'imageUrl'>, connection: Connection, path: string): Promise<string> =>
