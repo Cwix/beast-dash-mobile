@@ -246,7 +246,7 @@ describe('disconnect', () => {
     cache.saveState(server.url, { ...dash(), projects: [], runtime: { ts: 0, sessions: [] } } as unknown as DashState, 1);
     cache.saveChat(server.url, 'claude-atlas', { turns: ['chat text'] }, 1);
     const outbox = createOutbox({
-      ports: { now: () => 1, newId: () => 'id', kv },
+      ports: { now: () => 1, newId: () => 'id', after: () => () => {}, kv },
       write: async () => ({ kind: 'unconfirmed', error: 'Not confirmed' }),
       link: () => 'live',
     });

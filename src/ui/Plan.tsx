@@ -10,11 +10,14 @@ import { Bar } from './Meter'
 import { isFinished, Notice, planData, planTitle } from './Plans'
 import { BlockView } from './rows/Blocks'
 import { Press } from './rows/parts'
+import { weight } from './rows/tokens'
 import { color, radius, space, type } from './theme'
 
 const MARK = 18
 
 const panel = { background: color.surface, borderColor: color.line, cornerRadius: radius.card }
+
+const TITLE: Record<PlanTaskStatus, string> = { todo: color.muted, doing: color.text, done: color.dim, blocked: color.text, failed: color.text, skipped: color.dim }
 
 type Actions = ComponentProps<typeof BlockView>['actions']
 
@@ -42,19 +45,20 @@ function Mark({ status }: { status: PlanTaskStatus }) {
 }
 
 function Task({ task, open, actions, onToggle }: { task: PlanTask; open: boolean; actions: Actions; onToggle: () => void }) {
+  const doing = task.status === 'doing'
+  const side = doing ? space.md : space.lg
   return (
-    <View>
-      <View style={{ background: color.line }} layout={{ height: 1 }} />
+    <View style={{ background: doing ? color.surface3 : 'transparent', cornerRadius: doing ? radius.field : 0 }} layout={{ marginHorizontal: doing ? space.xs : 0, overflow: 'hidden' }}>
       <Accessible label={[task.id, task.title, task.status, task.model, open ? 'shown' : 'hidden'].filter(Boolean).join(', ')} role="button" ripple={color.ripple}>
-        <Press onTap={onToggle} layout={{ minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg, paddingVertical: space.sm }}>
+        <Press onTap={onToggle} layout={{ minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: side, paddingVertical: space.sm }}>
           <Mark status={task.status} />
           {mono(task.id, color.muted)}
-          <Text {...type.callout} color={task.status === 'done' || task.status === 'skipped' ? color.dim : color.text} layout={{ flex: 1 }}>{task.title}</Text>
+          <Text {...type.callout} fontWeight={weight(doing ? 'semibold' : 'regular')} color={TITLE[task.status]} layout={{ flex: 1 }}>{task.title}</Text>
           {task.model ? <Text {...type.caption} fontWeight="regular" color={color.dim} numberOfLines={1} iosRenderer="core-text">{task.model}</Text> : null}
         </Press>
       </Accessible>
       {open && (
-        <View layout={{ paddingHorizontal: space.lg, paddingBottom: space.md, gap: space.sm }}>
+        <View layout={{ paddingHorizontal: side, paddingBottom: space.md, gap: space.sm }}>
           {task.body.trim() ? (
             blocksOf(task.body).map((block, i) => <BlockView key={i} id={`plan:${task.id}:${i}`} block={block} actions={actions} tint={color.muted} />)
           ) : (
@@ -76,10 +80,13 @@ function Phase({ phase, open, tasks, actions, onToggle, onTask }: {
 }) {
   const title = [`Phase ${phase.n}`, phase.name].filter(Boolean).join(' · ')
   return (
-    <View style={panel} layout={{ borderWidth: 1, overflow: 'hidden' }}>
+    <View style={panel} layout={{ borderWidth: 1, paddingBottom: open ? space.xs : 0, overflow: 'hidden' }}>
       <Accessible label={`${title}, ${phase.done} of ${phase.total} done, ${open ? 'shown' : 'hidden'}`} role="button" ripple={color.ripple}>
         <Press onTap={onToggle} layout={{ minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.lg, paddingVertical: space.sm }}>
-          <Text {...type.rowTitle} color={color.text} layout={{ flex: 1 }}>{title}</Text>
+          <View layout={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+            <Text {...type.rowTitle} color={color.text} layout={{ flexShrink: 1 }}>{title}</Text>
+            {phase.total > 0 && phase.done >= phase.total && <Icon name="check" size={16} color={color.green} />}
+          </View>
           {mono(`${phase.done}/${phase.total}`, color.dim)}
           <Icon name={open ? 'chevron-down' : 'chevron-right'} size={16} color={color.dim} />
         </Press>
@@ -111,7 +118,7 @@ function QuestionRow({ id, plans, question, first, onOpen }: { id: string; plans
 }
 
 function Head({ plan }: { plan: PlanDetail }) {
-  const { line, pct, count, tint } = planData(plan, { open: () => {}, first: true, last: true })
+  const { line, pct, count } = planData(plan, { open: () => {}, first: true, last: true })
   const phase = !isFinished(plan) && plan.phase?.name ? plan.phase.name : ''
   return (
     <Accessible label={[planTitle(plan), line, phase, `${count} tasks done`].filter(Boolean).join(', ')} role="header">
@@ -119,11 +126,11 @@ function Head({ plan }: { plan: PlanDetail }) {
         <Text {...type.title} color={color.text}>{planTitle(plan)}</Text>
         <View layout={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
           <View layout={{ flex: 1 }}>
-            <Bar pct={pct} tint={tint} />
+            <Bar pct={pct} tint={color.green} />
           </View>
-          {mono(count, color.dim)}
+          {mono(`${pct}%`, color.text)}
         </View>
-        <Text {...type.sub} color={color.muted}>{[line, phase].filter(Boolean).join(' · ')}</Text>
+        <Text {...type.sub} color={color.muted}>{[`${plan.done} of ${plan.total} ${plan.total === 1 ? 'step' : 'steps'}`, line, phase].filter(Boolean).join(' · ')}</Text>
       </View>
     </Accessible>
   )

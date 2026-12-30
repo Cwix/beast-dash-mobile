@@ -23,6 +23,7 @@ function phone() {
   const clock = { now: T0 }
   const net = { link: 'live' as Link }
   const count = { ids: 0, unpaired: 0 }
+  const timers: { ms: number; fn: () => void }[] = []
   const kv = {
     get: (key: string) => store.get(key) ?? null,
     set: (key: string, value: string) => void store.set(key, value),
@@ -30,7 +31,7 @@ function phone() {
   }
   const start = () =>
     createOutbox({
-      ports: { now: () => clock.now, newId: () => `o${++count.ids}`, kv },
+      ports: { now: () => clock.now, newId: () => `o${++count.ids}`, after: (ms: number, fn: () => void) => { const timer = { ms, fn }; timers.push(timer); return () => void timers.splice(timers.indexOf(timer), 1) }, kv },
       write: async (path, body) => {
         writes.push({ path, body })
         const next = answers.shift()
@@ -40,7 +41,7 @@ function phone() {
       link: () => net.link,
       onUnpaired: () => void count.unpaired++,
     })
-  return { store, writes, answers, clock, net, count, start, box: start() }
+  return { store, writes, answers, clock, net, count, timers, start, box: start() }
 }
 
 const held = () => {
@@ -547,6 +548,47 @@ describe('stop', () => {
     expect(p.writes).toEqual([{ path: 'key', body: { session: S, key: 'esc' } }])
     expect(await p.box.stop(S)).toMatchObject({ ok: false, reason: 'unconfirmed' })
     expect(p.writes).toHaveLength(2)
+  })
+})
+
+describe('stopping a background task', () => {
+  const fire = (p: ReturnType<typeof phone>) => {
+    for (const timer of p.timers.splice(0)) timer.fn()
+  }
+
+  it('writes once for a double tap and says it is stopping for ten seconds', async () => {
+    const p = phone()
+    const answer = held()
+    p.answers.push(answer.promise)
+    const first = p.box.stopTask(S, 'b1')
+    const second = p.box.stopTask(S, 'b1')
+    expect(p.box.taskStops(S).get('b1')).toEqual({ state: 'stopping' })
+    answer.settle({ kind: 'ok', reply: { ok: true } })
+    expect(await Promise.all([first, second])).toEqual([{ ok: true }, { ok: true }])
+    expect(p.writes).toEqual([{ path: 'hl-task-stop', body: { session: S, id: 'b1' } }])
+    expect(p.timers.map(timer => timer.ms)).toEqual([10_000])
+    fire(p)
+    expect(p.box.taskStops(S).size).toBe(0)
+  })
+
+  it('says why it could not stop for five seconds and can be tried again', async () => {
+    const p = phone()
+    p.answers.push(BUSY, { kind: 'ok', reply: { ok: true } })
+    await p.box.stopTask(S, 'b1')
+    expect(p.box.taskStops(S).get('b1')).toEqual({ state: 'failed', error: 'busy' })
+    expect(p.timers.map(timer => timer.ms)).toEqual([5_000])
+    await p.box.stopTask(S, 'b1')
+    expect(p.box.taskStops(S).get('b1')).toEqual({ state: 'stopping' })
+    p.timers.shift()!.fn()
+    expect(p.box.taskStops(S).get('b1')).toEqual({ state: 'stopping' })
+  })
+
+  it('writes nothing while the connection is not live', async () => {
+    const p = phone()
+    p.net.link = 'offline'
+    expect(await p.box.stopTask(S, 'b1')).toMatchObject({ ok: false })
+    expect(p.writes).toEqual([])
+    expect(p.box.taskStops(S).get('b1')).toMatchObject({ state: 'failed' })
   })
 })
 

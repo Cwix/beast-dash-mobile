@@ -396,6 +396,13 @@ const WRITES = {
     pushState(true);
     return [200, { ok: true }];
   },
+  'hl-task-stop'(b) {
+    if (!files[b.session]) return [404, { error: 'not a chat session' }];
+    const snap = live[b.session];
+    snap.tasks = snap.tasks.filter(t => t.id !== b.id);
+    emit(b.session, { ev: 'tasks', tasks: snap.tasks });
+    return [200, { ok: true }];
+  },
   'chat-new'(b) {
     const at = state.projects.find(p => b.target?.kind === 'project' && p.id === b.target.id), { devRoot } = state.host;
     const cwd = at ? at.path : b.target?.kind === 'org' && state.projects.some(p => p.org === b.target.org) ? `${devRoot}/${b.target.org}` : b.target?.kind === 'root' ? devRoot : b.target ? null : b.cwd;

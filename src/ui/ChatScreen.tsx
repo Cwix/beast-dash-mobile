@@ -220,6 +220,7 @@ export function useRowRenderers({ name, page, ports, server, connection, chat, a
       editQueued: (item) => run(outbox.editQueued(name, item.id)),
       sendAgain: (item) => run(outbox.sendAgain(name, item.id)),
       discard: (item) => outbox.discard(name, item.id),
+      stopTask: (id) => void outbox.stopTask(name, id),
       renderAsk: (data) => <Ask data={data} asks={askActions} actions={actions} />,
     }
     return rowRenderers(actions)

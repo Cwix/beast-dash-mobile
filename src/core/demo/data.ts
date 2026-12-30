@@ -1,4 +1,4 @@
-import type { PendingRequest, Project, Question, ToolStep, Turn } from '../contract';
+import type { LiveTask, PendingRequest, Project,Question, ToolStep, Turn } from '../contract';
 
 export const HOME = '/home/demo';
 export const DEV_ROOT = `${HOME}/dev`;
@@ -25,6 +25,7 @@ export interface SeedRun {
   before: Beat[];
   then: Beat[];
   ask?: SeedAsk;
+  tasks?: LiveTask[];
 }
 
 export interface SeedChat {
@@ -168,6 +169,7 @@ export function seedChats(): SeedChat[] {
       asks: ['Make a command that shows today\'s weather.', 'Great. Now add a `week` command with a small table.'],
       run: {
         before: [],
+        tasks: [{ id: 'weather-watch', kind: 'shell', description: 'Run the tests in watch mode' }],
         then: [
           'I will start by looking at how the `today` command is built, so `week` behaves the same way.',
           read('weather-cli', 'src/commands/today.ts', 46),

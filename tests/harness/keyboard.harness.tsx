@@ -114,11 +114,11 @@ const mount = async (session: string) => {
 const paras = (prefix: string, count: number) =>
   Array.from({ length: count }, (_, index): Row => ({ key: `${prefix}${index}`, kind: 'para', hash: '1', data: { kind: 'para', runs: [{ text: prefix }] } }))
 
-const end: Row = { key: 'end', kind: 'end', hash: '1', data: { working: false, since: null, background: null } }
+const end: Row = { key: 'end', kind: 'end', hash: '1', data: { working: false, since: null, background: null, tasks: [], toolRunning: false } }
 
 const renderers = {
   para: ({ item }) => <View key={item.key} ref={hold(item.key)} layout={{ height: 60 }} />,
-  end: ({ item }) => <View ref={hold('end')}><End data={item.data} /></View>,
+  end: ({ item }) => <View ref={hold('end')}><End data={item.data} actions={{ stopTask: () => {} }} /></View>,
 } as Partial<ListRenderers<RowData>> as ListRenderers<RowData>
 
 const screen = { rows: [] as Row[], following: true, top: 0, bottom: 0, asked: 0, update: () => {} }

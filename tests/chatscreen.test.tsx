@@ -31,7 +31,7 @@ mock.module('nitro-ui-glass', () => ({ isLiquidGlassSupported: false, LiquidGlas
 mock.module('nitro-links', () => ({ Linking: {} }))
 mock.module('app-bdtext', () => ({ RichText: 'RichText' }))
 mock.module('app-bdchrome', () => ({
-  Accessible: 'Accessible', Shimmer: 'Shimmer', ShowPage: 'ShowPage', Spinner: 'Spinner', Wave: 'Wave',
+  Accessible: 'Accessible', Dots: 'Dots', Shimmer: 'Shimmer', ShowPage: 'ShowPage', Spinner: 'Spinner', Wave: 'Wave',
   BDChrome: { osVersion: () => 26, fontScale: () => 1, reduceMotion: () => false, reduceTransparency: () => false, haptic, caretToEnd: () => {}, acceptPaste, finishComposing: () => { field.composing = false } },
 }))
 mock.module('nitro-ui-renderer/hybrids', () => ({ ImageFactory: {}, ImageLoader: class {} }))
@@ -135,7 +135,7 @@ function phone({ state: first, waiting = 0, demo = false, draft = '', attached =
     return () => void listeners.delete(fn)
   }
   let state = {
-    name: S, link: 'live', connected: true, loaded: true, savedAt: null, error: null, sessionId: null, cwd: null, older: 'none', live: null, working: false, since: null, background: null, asks: [], queued: [], outbox: [],
+    name: S, link: 'live', connected: true, loaded: true, savedAt: null, error: null, sessionId: null, cwd: null, older: 'none', live: null, working: false, since: null, background: null, tasks: [], toolRunning: false, asks: [], queued: [], outbox: [],
     turns: [{ id: 't1', role: 'user', text: 'Hello', ts: 1 }],
     ...first,
   } as unknown as ChatState
@@ -659,17 +659,50 @@ test('a narrow title leaves the project name out and keeps the link state', () =
 describe('work rows', () => {
   const inChat = (row: ReactNode, live: { codex?: boolean; connected?: boolean } = {}) => mount(<ChatLive.Provider value={{ codex: false, connected: true, ...live }}>{row}</ChatLive.Provider>)
   const sweeps = (view: ReturnType<typeof mount>) => view.nodes().filter(node => node.type === 'Shimmer' && node.props.active)
-  const working = <End data={{ working: true, since: null, background: null }} />
+  const working = <End data={{ working: true, since: null, background: null, tasks: [], toolRunning: false }} actions={{ stopTask: () => {} }} />
   const tools = (done: boolean) => <Tools id="g" actions={{} as ComponentProps<typeof Tools>['actions']} data={{ turnId: 't', live: !done, steps: [{ k: 'tool', id: 'a', name: 'Bash', what: 'Run the tests', done }] }} />
 
-  test('the working row pulses the logo of the provider, and stops without a connection', () => {
-    for (const [codex, logo] of [[false, icons.claude], [true, icons.openai]] as const) {
-      const view = inChat(working, { codex })
-      expect(view.says('Working…')).toBe(true)
-      expect(sweeps(view).map(node => node.props.pulse)).toEqual([true])
-      expect(view.nodes().find(node => node.type === 'Image')!.props.image).toBe(logo)
-    }
-    expect(sweeps(inChat(working, { connected: false }))).toEqual([])
+  test('the working row has the Claude dots or the pulsing OpenAI logo, and both stop without a connection', () => {
+    const dots = (view: ReturnType<typeof mount>) => view.nodes().filter(node => node.type === 'Dots').map(node => [node.props.square, node.props.active])
+    const claude = inChat(working)
+    expect(claude.says('Working…')).toBe(true)
+    expect(dots(claude)).toEqual([[false, true]])
+    expect(sweeps(claude)).toEqual([])
+    expect(dots(inChat(<End data={{ working: true, since: null, background: null, tasks: [], toolRunning: true }} actions={{ stopTask: () => {} }} />, { connected: false }))).toEqual([[true, false]])
+    const codex = inChat(working, { codex: true })
+    expect(dots(codex)).toEqual([])
+    expect(sweeps(codex).map(node => node.props.pulse)).toEqual([true])
+    expect(codex.nodes().find(node => node.type === 'Image')!.props.image).toBe(icons.openai)
+    expect(sweeps(inChat(working, { codex: true, connected: false }))).toEqual([])
+  })
+
+  test('the working row opens its tasks and stops the ones it can', () => {
+    const stopped: string[] = []
+    const task = { id: 'b1', kind: 'shell', description: 'Run the tests '.repeat(40), progress: '12 of 30', startedAt: Date.now() - 5_000, stoppable: true, stop: null } as const
+    const row = (tasks: ComponentProps<typeof End>['data']['tasks']) => (
+      <ChatLive.Provider value={{ codex: false, connected: true }}>
+        <End data={{ working: true, since: null, background: null, tasks, toolRunning: false }} actions={{ stopTask: id => void stopped.push(id) }} />
+      </ChatLive.Provider>
+    )
+    const view = mount(row([task, { ...task, id: 'a1', kind: 'agent', description: 'Review', progress: null, stoppable: false }]))
+    const stop = `Stop command, ${task.description}`
+    expect(view.named(stop)).toBeUndefined()
+    view.tap('Working… · 1 agent and 1 command, collapsed')
+    expect(view.named('Working… · 1 agent and 1 command, expanded')).toBeDefined()
+    expect([view.says('12 of 30'), view.says('Review'), view.named('Stop agent, Review') === undefined]).toEqual([true, true, true])
+    view.tap(stop)
+    expect(stopped).toEqual(['b1'])
+    view.show(row([{ ...task, stop: { state: 'stopping' } }]))
+    view.tap(stop)
+    expect(stopped).toEqual(['b1'])
+    expect([view.says('Stopping…'), view.named(stop)!.props.disabled]).toEqual([true, true])
+    view.show(row([{ ...task, stop: { state: 'failed', error: 'busy' } }]))
+    expect(view.says('Could not stop: busy')).toBe(true)
+    view.show(row([]))
+    expect(view.says('Stop')).toBe(false)
+    expect(view.gestures('Working…')).toEqual([])
+    view.show(row([task]))
+    expect(view.named('Working… · 1 command, collapsed')).toBeDefined()
   })
 
   test('a running tool has a sweep over its words, a finished or unreachable one does not', () => {

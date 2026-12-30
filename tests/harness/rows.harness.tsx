@@ -3,14 +3,18 @@ import type { RichTextRun } from 'app-bdtext'
 import { describe, expect, it, render, waitFor } from 'nitro-ui-harness'
 import { View, type ViewRef } from 'nitro-ui-renderer'
 import { ImageFactory, type Image } from 'nitro-ui-renderer/hybrids'
-import type { Run } from '../../src/core/contract'
+import type { Link, Run, Session } from '../../src/core/contract'
 import { blocksOf } from '../../src/core/markdown'
 import { createImages } from '../../src/core/siteIcons'
+import { chatData, ChatRow } from '../../src/ui/Chats'
+import { Tag } from '../../src/ui/kit'
 import type { RowActions } from '../../src/ui/rows/actions'
 import { BlockView } from '../../src/ui/rows/Blocks'
 import { SiteIconsContext, useLinkIcons } from '../../src/ui/rows/linkIcons'
 import { User } from '../../src/ui/rows/Turns'
 import { Rich } from '../../src/ui/rows/parts'
+import { color } from '../../src/ui/theme'
+import { createScreen, Tree } from './screen'
 
 const COLUMN = 340
 const SHARE = 0.84
@@ -30,6 +34,7 @@ const actions: RowActions = {
   editQueued: () => {},
   sendAgain: () => {},
   discard: () => {},
+  stopTask: () => {},
   renderAsk: () => null,
 }
 
@@ -167,4 +172,33 @@ describe('an answer', () => {
       expect(Math.abs((await inAnswer(text)).height - (await words('Fix the form')).height)).toBeLessThan(2)
     })
   }
+})
+
+describe('a chat row', () => {
+  const states: [string, Link][] = [['idle', 'live'], ['working', 'live'], ['permission', 'live'], ['question', 'live'], ['error', 'live'], ['limit', 'live'], ['permission', 'offline']]
+  const rows = states.map(([key, link], i) =>
+    chatData({ name: `claude-${i}`, claude: { state: 'idle', status: { key }, lastPrompt: 'Run the tests' } } as unknown as Session, [], {
+      link,
+      savedAt: null,
+      now: 0,
+      open: () => {},
+      first: i === 0,
+      last: i === states.length - 1,
+    }),
+  )
+
+  it('has the same flat fill in every state, and a loud one keeps its tag without a left bar', async () => {
+    const screen = createScreen()
+    await render(
+      <Tree ref={screen.ref}>
+        <View layout={{ width: COLUMN }}>
+          {rows.map((row, i) => <ChatRow key={i} {...row} />)}
+        </View>
+      </Tree>,
+    )
+    const views = screen.props(View)
+    expect(views.filter((props) => props.layout?.minHeight === 66).map((props) => props.style.background)).toEqual(rows.map(() => color.surface))
+    expect(views.filter((props) => props.layout?.width === 3)).toHaveLength(0)
+    expect(screen.props(Tag).map((props) => props.word).sort()).toEqual(['Allow', 'Answer'])
+  })
 })

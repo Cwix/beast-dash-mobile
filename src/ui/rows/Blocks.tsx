@@ -181,11 +181,11 @@ function PlayMark({ seconds, room }: { seconds: number | undefined; room: number
   const mark = Math.min(PLAY, Math.round(room / 2))
   return (
     <View isUserInteractionEnabled={false} layout={cover}>
-      <View style={{ background: 'rgba(12,13,18,0.62)', borderColor: color.line2, cornerRadius: radius.pill }} layout={{ width: mark, height: mark, borderWidth: 1, alignItems: 'center', justifyContent: 'center' }}>
+      <View style={{ background: 'rgba(14,14,15,0.62)', borderColor: color.line2, cornerRadius: radius.pill }} layout={{ width: mark, height: mark, borderWidth: 1, alignItems: 'center', justifyContent: 'center' }}>
         <Icon name="play" size={Math.round(mark * 0.43)} color={color.text} />
       </View>
       {seconds ? (
-        <View style={{ background: 'rgba(12,13,18,0.72)', cornerRadius: radius.pill }} layout={{ position: 'absolute', right: space.sm, bottom: space.sm, paddingHorizontal: space.sm, paddingVertical: 2 }}>
+        <View style={{ background: 'rgba(14,14,15,0.72)', cornerRadius: radius.pill }} layout={{ position: 'absolute', right: space.sm, bottom: space.sm, paddingHorizontal: space.sm, paddingVertical: 2 }}>
           <Text {...type.caption} color={color.text} numberOfLines={1} iosRenderer="core-text">{clock(seconds)}</Text>
         </View>
       ) : null}
@@ -252,7 +252,7 @@ function Tile({ block, load, seen, box, place, more, onShow }: {
           </View>
         ) : null}
         {more ? (
-          <View isUserInteractionEnabled={false} style={{ background: 'rgba(12,13,18,0.62)' }} layout={cover}>
+          <View isUserInteractionEnabled={false} style={{ background: 'rgba(14,14,15,0.62)' }} layout={cover}>
             <Text {...type.headline} color={color.text} numberOfLines={1} iosRenderer="core-text">{`+${more}`}</Text>
           </View>
         ) : null}
