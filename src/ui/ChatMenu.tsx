@@ -6,7 +6,7 @@ import type { Api } from '../core/api'
 import { ctxText, sendSlash, slashOff } from '../core/context'
 import type { ChatState, Link, PlanSummary, Ports, Project, Server, Session, Turn } from '../core/contract'
 import { codexChoices, currentChoice, modelName, MODELS, switchModel, type ModelChoice } from '../core/model'
-import { dashboardUrl, killChat, lastAnswer, renameChat } from '../core/newchat'
+import { dashboardUrl, killChat, lastAnswer, newChatHere, renameChat, type Created } from '../core/newchat'
 import type { Write, WriteResult } from '../core/outbox'
 import type { Report } from '../core/report'
 import { chatName } from './Chats'
@@ -28,14 +28,14 @@ export function ChatMenu({ server, session, projects = [], turns, link, savedAt 
   report: (report: Report) => Promise<void>
   demo: boolean
   codex?: boolean
-  api: () => Pick<Api, 'codexModels'>
+  api: () => Pick<Api, 'codexModels' | 'chatNew'>
   ports: Pick<Ports, 'newId' | 'now'>
   working: ChatState['working']
   outbox: ChatState['outbox']
   queued: ChatState['queued']
   onClose: () => void
   onKilled: () => void
-  onHere: () => void
+  onHere: (name: string) => void
   onFind?: () => void
   plan?: PlanSummary
   onPlan?: () => void
@@ -76,7 +76,7 @@ export function ChatMenu({ server, session, projects = [], turns, link, savedAt 
     }
   }, [codex, account, picking, codexModels])
 
-  const run = (work: () => Promise<WriteResult>, done: () => void) => {
+  const run = <R extends WriteResult | Created>(work: () => Promise<R>, done: (result: Extract<R, { ok: true }>) => void) => {
     if (busy) return
     setBusy(true)
     setError(null)
@@ -84,14 +84,17 @@ export function ChatMenu({ server, session, projects = [], turns, link, savedAt 
       setBusy(false)
       if (result.ok) {
         BDChrome.haptic('success')
-        done()
+        done(result as Extract<R, { ok: true }>)
       } else setError(result.error)
     })
   }
   const save = () => run(() => renameChat(write, link, session.name, label.current), onClose)
   const kill = () => run(() => killChat(write, link, session.name), onKilled)
-  const startHere = () => run(() => killChat(write, link, session.name), onHere)
-  const newChatHere = () => {
+  const startHere = () => run(() => newChatHere(api(), link, session, (codex ? model : currentChoice(model, MODELS)?.id) ?? undefined), ({ name }) => {
+    void killChat(write, link, session.name)
+    onHere(name)
+  })
+  const leave = () => {
     if (busy) return
     const why = unfinished(session.claude, { working, outbox, queued })
     setLeaving({ why })
@@ -207,11 +210,11 @@ export function ChatMenu({ server, session, projects = [], turns, link, savedAt 
           ) : leaving ? (
             <View layout={{ gap: space.md }}>
               <Text {...type.callout} color={color.text} layout={{ paddingHorizontal: space.sm }}>
-                {`${leaving.why === null ? 'This chat closes and a new one starts in the same project.' : `Close this chat and start a new one? It is not finished: ${leaving.why}. That stops here.`} The conversation stays in the history on the server.`}
+                {`${leaving.why === null ? 'This chat closes and a new one starts in the same folder with the same model.' : `Close this chat and start a new one? It is not finished: ${leaving.why}. That stops here.`} The conversation stays in the history on the server.`}
               </Text>
               {error !== null && <Text {...type.sub} color={color.red} layout={{ paddingHorizontal: space.sm }}>{error}</Text>}
               <PillButton title="Cancel" kind="secondary" disabled={busy} onPress={cancel} />
-              <PillButton title="Close and start new" kind="danger" busy={busy && 'Closing…'} onPress={startHere} />
+              <PillButton title="Close and start new" kind="danger" busy={busy && 'Opening…'} onPress={startHere} />
             </View>
           ) : killing ? (
             <View layout={{ gap: space.md }}>
@@ -262,7 +265,7 @@ export function ChatMenu({ server, session, projects = [], turns, link, savedAt 
                 {!demo && <GroupRow label="Open in browser" icon="ext" onPress={() => openLink(dashboardUrl(server, session.name))} />}
               </Group>
               <Group>
-                {session.claude && <GroupRow label="New chat here" icon="plus" disabled={busy} onPress={newChatHere} />}
+                {session.claude && <GroupRow label="New chat here" icon="plus" disabled={busy} onPress={leave} />}
                 <GroupRow label="Kill session" icon="power" danger onPress={() => setKilling(true)} />
               </Group>
             </View>

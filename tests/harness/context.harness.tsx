@@ -7,7 +7,7 @@ import { createScreen, Tree } from './screen'
 
 const server = { url: 'http://demo', token: '', name: 'Demo' } as Server
 
-const session = (state: 'idle' | 'working') => ({ name: 'claude-demo', claude: { state, mode: 'chat', model: 'claude-opus-5-6', ctx: { used: 124_000, window: 200_000, compactAt: 167_000 } } }) as Session
+const session = (state: 'idle' | 'working') => ({ name: 'claude-demo', claude: { state, cwd: '/dev/shop', account: 'company', effort: 'low', mode: 'chat', model: 'claude-opus-5-6', ctx: { used: 124_000, window: 200_000, compactAt: 167_000 } } }) as Session
 
 const turn: Turn = {
   id: 'a1', role: 'assistant', ts: 1000, answered: true,
@@ -18,8 +18,8 @@ const turn: Turn = {
   ],
 }
 
-const menu = (state: 'idle' | 'working', write = fn(() => Promise.resolve({ kind: 'ok' as const, reply: { ok: true } })), codex = false, outbox: OutboxItem[] = [], onHere = () => {}) => (
-  <ChatMenu server={server} session={session(state)} turns={[turn]} link="live" write={write} copy={() => {}} report={async () => {}} demo codex={codex} api={() => ({ codexModels: () => Promise.reject(new Error('no models')) })} ports={{ newId: () => 'id-1', now: Date.now }} working={state === 'working'} outbox={outbox} queued={[]} onClose={() => {}} onKilled={() => {}} onHere={onHere} />
+const menu = (state: 'idle' | 'working', write = fn(() => Promise.resolve({ kind: 'ok' as const, reply: { ok: true } })), codex = false, outbox: OutboxItem[] = [], onHere: (name: string) => void = () => {}, chatNew = fn(async () => ({ ok: true, data: { ok: true, name: 'claude-new' } }))) => (
+  <ChatMenu server={server} session={session(state)} turns={[turn]} link="live" write={write} copy={() => {}} report={async () => {}} demo codex={codex} api={() => ({ codexModels: () => Promise.reject(new Error('no models')), chatNew: chatNew as never })} ports={{ newId: () => 'id-1', now: Date.now }} working={state === 'working'} outbox={outbox} queued={[]} onClose={() => {}} onKilled={() => {}} onHere={onHere} />
 )
 
 describe('context', () => {
@@ -73,13 +73,15 @@ describe('context', () => {
     expect(onPlan).toHaveBeenCalledTimes(1)
   })
 
-  it('closes an idle chat at once for New chat here', async () => {
+  it('opens the same kind of chat at once for New chat here and closes the idle one', async () => {
     const screen = createScreen()
     const write = fn(() => Promise.resolve({ kind: 'ok' as const, reply: { ok: true } }))
-    const onHere = fn(() => {})
-    await render(<Tree ref={screen.ref}>{menu('idle', write, false, [], onHere)}</Tree>)
+    const onHere = fn((_: string) => {})
+    const chatNew = fn(async () => ({ ok: true, data: { ok: true, name: 'claude-new' } }))
+    await render(<Tree ref={screen.ref}>{menu('idle', write, false, [], onHere, chatNew)}</Tree>)
     await screen.tap('New chat here')
-    await waitFor(() => expect(onHere).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(onHere).toHaveBeenCalledWith('claude-new'))
+    expect(chatNew).toHaveBeenCalledWith({ empty: true, cwd: '/dev/shop', account: 'company', model: 'opus', effort: 'low' })
     expect(write).toHaveBeenCalledTimes(1)
     expect(write).toHaveBeenCalledWith('stop', { session: 'claude-demo' })
   })
@@ -100,13 +102,15 @@ describe('context', () => {
     expect(write).toHaveBeenCalledTimes(1)
   })
 
-  it('stays in the chat and says why when New chat here cannot close it', async () => {
+  it('keeps the chat and says why when New chat here cannot open another', async () => {
     const screen = createScreen()
+    const write = fn(() => Promise.resolve({ kind: 'ok' as const, reply: { ok: true } }))
     const onHere = fn(() => {})
-    await render(<Tree ref={screen.ref}>{menu('idle', fn(() => Promise.resolve({ kind: 'refused' as const, error: 'Not now' })) as never, false, [], onHere)}</Tree>)
+    await render(<Tree ref={screen.ref}>{menu('idle', write, false, [], onHere, fn(async () => ({ ok: false, failure: 'refused', status: 400, error: 'Not now' })) as never)}</Tree>)
     await screen.tap('New chat here')
     await waitFor(() => expect(screen.text()).toContain('Not now'))
     expect(onHere).not.toHaveBeenCalled()
+    expect(write).not.toHaveBeenCalled()
   })
 
   it('offers no Compact for a Codex chat', async () => {

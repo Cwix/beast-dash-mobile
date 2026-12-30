@@ -549,7 +549,7 @@ export function createDemo(base: DemoBase): Demo {
 
   const createChat = (body: Body): Reply => {
     const target = body.target as ChatTarget | undefined;
-    const project = target?.kind === 'project' ? dash.projects.find(one => one.id === target.id) : undefined;
+    const project = dash.projects.find(one => (target?.kind === 'project' ? one.id === target.id : one.path === body.cwd));
     const cwd = typeof body.cwd === 'string' ? body.cwd : (project?.path ?? DEV_ROOT);
     const text = typeof body.text === 'string' ? body.text.trim() : '';
     const room = addRoom(nextId('chat').replace('demo', 'claude'), project?.id ?? null, cwd, text.slice(0, 60) || 'New chat', []);

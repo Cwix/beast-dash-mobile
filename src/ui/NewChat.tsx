@@ -32,10 +32,9 @@ const ProjectRow = memo(function ProjectRow({ project, name, selected, live, onP
   )
 })
 
-export function NewChat({ connection, creator, here, onOpen }: {
+export function NewChat({ connection, creator, onOpen }: {
   connection: Connection
   creator: Creator
-  here?: { project: string | null; account?: string | null }
   onOpen: (name: string) => void
 }) {
   const navigation = useNavigation()
@@ -45,8 +44,8 @@ export function NewChat({ connection, creator, here, onOpen }: {
   const savedAt = useSyncExternalStore(connection.subscribe, connection.savedAt)
   const inset = useKeyboardInset()
   const [query, setQuery] = useState('')
-  const [picked, setPicked] = useState<string | null | undefined>(here?.project)
-  const [login, setLogin] = useState(() => here?.account ?? creator.chosenLogin())
+  const [picked, setPicked] = useState<string | null | undefined>()
+  const [login, setLogin] = useState(() => creator.chosenLogin())
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 

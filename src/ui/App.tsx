@@ -76,7 +76,7 @@ export type Routes = {
   Chat: { name: string }
   Menu: { name: string }
   Side: { name: string }
-  NewChat: { project: string | null; account?: string | null } | undefined
+  NewChat: undefined
   Settings: undefined
   WhatsNew: undefined
   Updates: undefined
@@ -385,10 +385,12 @@ function MenuRoute({ store, server, device, onLeaveDemo, name }: Screen & { name
           void store.outbox.send(name, makePlanMessage(note), working ? 'queue' : 'now')
           navigation.goBack()
         } : undefined}
-        onHere={() => {
-          if (!navigation.isFocused()) return
-          const under = navigation.getState().routes.slice(0, -2).map(({ key, name: screen, params }) => ({ key, name: screen, params }))
-          navigation.reset({ index: under.length, routes: [...under, { name: 'NewChat', params: { project: session.project ?? null, account: session.claude?.account } }] })
+        onHere={(next) => {
+          const { routes } = navigation.getState()
+          const at = routes.findIndex(({ name: screen, params }) => screen === 'Chat' && (params as Routes['Chat']).name === name)
+          if (at < 0) return
+          const under = routes.slice(0, at).map(({ key, name: screen, params }) => ({ key, name: screen, params }))
+          navigation.reset({ index: under.length, routes: [...under, { name: 'Chat', params: { name: next } }] })
         }}
         onFind={() => {
           store.finds.open(name)
@@ -653,11 +655,11 @@ function SignInRoute({ store, device, account, chat }: Screen & Routes['SignIn']
   )
 }
 
-function NewChatRoute({ store, here }: Screen & { here: Routes['NewChat'] }) {
+function NewChatRoute({ store }: Screen) {
   const navigation = useNavigation<StackNavigationProp<Routes>>()
   return (
     <KeyboardInset keyboard={false}>
-      <NewChat connection={store.connection} creator={store.newChat} here={here} onOpen={(name) => navigation.replace('Chat', { name })} />
+      <NewChat connection={store.connection} creator={store.newChat} onOpen={(name) => navigation.replace('Chat', { name })} />
     </KeyboardInset>
   )
 }
@@ -908,7 +910,7 @@ function Root({ device, links, navigation, onDisconnected, onDemo, onLeaveDemo }
                 {({ route }) => <SideRoute key={route.params.name} {...screen} name={route.params.name} />}
               </Stack.Screen>
               <Stack.Screen name="NewChat">
-                {({ route }) => <NewChatRoute {...screen} here={route.params} />}
+                {() => <NewChatRoute {...screen} />}
               </Stack.Screen>
               <Stack.Screen name="Settings">
                 {() => (

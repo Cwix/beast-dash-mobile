@@ -220,6 +220,21 @@ export const renameChat = (write: Write, link: Link, session: string, label: str
 
 export const killChat = (write: Write, link: Link, session: string): Promise<WriteResult> => menuWrite(write, link, 'stop', { session });
 
+export async function newChatHere(api: Pick<Api, 'chatNew'>, link: Link, session: Session, model: string | undefined): Promise<Created> {
+  if (link !== 'live') return { ok: false, reason: 'not-live', error: NOT_LIVE };
+  const { account, effort, cwd } = session.claude ?? {};
+  const reply = await api.chatNew({
+    empty: true,
+    cwd: cwd ?? session.cwd ?? undefined,
+    account: account ?? undefined,
+    model,
+    effort: effort ?? undefined,
+  });
+  if (reply.ok && reply.data.name) return { ok: true, name: reply.data.name, unsent: false };
+  if (reply.ok || reply.failure === 'lost' || (reply.status ?? 0) >= 500) return { ok: false, reason: 'unconfirmed', error: NOT_CONFIRMED };
+  return { ok: false, reason: reply.failure === 'unpaired' ? 'unpaired' : 'refused', error: reply.error };
+}
+
 export function lastAnswer(turns: Turn[]): string | null {
   for (let i = turns.length - 1; i >= 0; i--) {
     const turn = turns[i];

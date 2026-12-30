@@ -218,19 +218,17 @@ describe('the demo without a server', () => {
     expect(requests).toEqual([])
   }, 90000)
 
-  it('closes a chat for New chat here and starts the new one in its project', async () => {
+  it('puts an empty chat in the place of the old one for New chat here', async () => {
     const { screen, navigation, requests, open } = await start()
     await open('Scale recipes by servings', 'claude-recipe-box')
     await screen.tap('Menu', 10000)
     await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('Menu'), SLOW)
     await new Promise((shown) => setTimeout(shown, 700))
     await screen.tap('New chat here', 10000)
-    await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('NewChat'), SLOW)
-    expect(navigation.getRootState()?.routes.map(({ name }) => name)).toEqual(['Chats', 'NewChat'])
-    await screen.tap('Start in recipe-box', 10000)
     await waitFor(() => expect(navigation.getCurrentRoute()?.name).toBe('Chat'), SLOW)
+    expect(navigation.getRootState()?.routes.map(({ name }) => name)).toEqual(['Chats', 'Chat'])
     expect(navigation.getCurrentRoute()?.params).not.toEqual({ name: 'claude-recipe-box' })
-    expect(screen.has('Scale recipes by servings')).toBe(false)
+    await waitFor(() => expect(screen.has('Scale recipes by servings')).toBe(false), SLOW)
     expect(requests).toEqual([])
   }, 90000)
 

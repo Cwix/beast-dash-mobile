@@ -10,6 +10,7 @@ import {
   lastAnswer,
   loginFor,
   loginName,
+  newChatHere,
   projectName,
   projectsInOrder,
   PUSH_OFF_MS,
@@ -104,6 +105,35 @@ describe('which login', () => {
     const state = dash({ accounts: [{ id: 'side', provider: 'codex' }], accountLabels: { company: 'Work' } });
     expect(loginName(state, 'side')).toBe('Side · Codex');
     expect(loginName(state, 'company')).toBe('Work');
+  });
+});
+
+describe('New chat here', () => {
+  const chat: Session = {
+    name: 'claude-atlas-1',
+    project: 'atlas',
+    cwd: '/home/u/dev/atlas',
+    claude: { state: 'idle', cwd: '/home/u/dev/atlas-fix', account: 'company', model: 'claude-opus-5-6', effort: 'low' },
+  };
+  const here = (answer: (req: HttpRequest) => Promise<HttpResponse>, link: Link = 'live') => {
+    const requests: HttpRequest[] = [];
+    const api = createApi({ http: req => (requests.push(req), answer(req)), after: () => () => {} }, server);
+    return { requests, made: newChatHere(api, link, chat, 'opus') };
+  };
+
+  test('asks for an empty chat in the same folder with the same login, model and effort', async () => {
+    const { requests, made } = here(created());
+    expect(await made).toEqual({ ok: true, name: 'claude-atlas', unsent: false });
+    expect(requests.map(request => request.url)).toEqual(['https://dash.example/api/chat-new']);
+    expect(JSON.parse(requests[0]?.body as string)).toEqual({ empty: true, cwd: '/home/u/dev/atlas-fix', account: 'company', model: 'opus', effort: 'low' });
+  });
+
+  test('says why when the server does not open it, and asks nothing without a connection', async () => {
+    expect(await here(async () => response(400, { ok: false, error: 'unknown target' })).made).toEqual({ ok: false, reason: 'refused', error: 'unknown target' });
+    expect(await here(async () => Promise.reject(new Error('lost'))).made).toMatchObject({ ok: false, reason: 'unconfirmed' });
+    const offline = here(created(), 'offline');
+    expect(await offline.made).toMatchObject({ ok: false, reason: 'not-live' });
+    expect(offline.requests).toEqual([]);
   });
 });
 
