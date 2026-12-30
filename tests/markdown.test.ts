@@ -320,3 +320,18 @@ describe('blocksOf', () => {
     expect(grown).toBeLessThan(200)
   })
 })
+
+test('an address or a link text cannot pass for another site', () => {
+  const run = (source: string) => {
+    const [first] = blocksOf(source) as Extract<Block, { kind: 'para' }>[]
+    return first!.runs[0]!
+  }
+  for (const source of ['https://github.com\\@evil.tld/acme', '[PR 12](https://github.com\\\\@evil.tld/acme)', 'https://user:pass@github.com\\@evil.tld/x']) {
+    expect(run(source).link).toBeUndefined()
+    expect(run(source).icon).toBeUndefined()
+  }
+  expect(run('https://github.com%5C@evil.tld/x')).toMatchObject({ text: 'evil.tld/x', icon: 'globe' })
+  expect(run('[github.com/acme/shop/pull/1](https://evil.tld/x)')).toMatchObject({ text: 'evil.tld/x', icon: 'globe' })
+  expect(run('[\u200bhttps://github.com/a](https://evil.tld/x)')).toMatchObject({ text: 'evil.tld/x', icon: 'globe' })
+  expect(run('[the fix](https://github.com/acme/shop/pull/1)')).toMatchObject({ text: 'the fix', icon: 'github' })
+})
