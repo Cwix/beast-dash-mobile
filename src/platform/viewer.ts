@@ -2,12 +2,12 @@ import { BDMedia } from 'app-bdmedia'
 import { BDViewer } from 'app-bdviewer'
 import type { View } from 'nitro-ui-renderer/hybrids'
 
-export type Shown = { path: string; view?: View }
+export type Shown = { path: string; view?: View; caption?: string }
 
 const media = new BDMedia()
 
 export const viewer = {
-  pictures: (items: (Shown & { url: string; link?: string; caption?: string })[], headers: Record<string, string>, index: number) =>
+  pictures: (items: (Shown & { url: string; link?: string })[],headers: Record<string, string>, index: number) =>
     BDViewer.showPictures(
       items.map(({ path, url, link, caption, view }) => ({ name: path.slice(path.lastIndexOf('/') + 1), url, link, caption, source: view })),
       headers,

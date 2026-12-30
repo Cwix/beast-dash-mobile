@@ -32,9 +32,11 @@ const textLines = new Map([type.body, type.headline, type.rowTitle, type.sub].ma
 export type Files = {
   reaches(link: string): boolean
   open(link: string): void
-  menu(link: string): void
+  menu(link: string, tile?: boolean): void
   show(pictures: Shown[], index: number): void
   play(path: string): void
+  copyPicture(path: string): Promise<void>
+  sharePicture(path: string): Promise<void>
   poster(path: string): Promise<ArrayBuffer>
   seconds(path: string): number | undefined
   page(id: string): Promise<string>
@@ -47,6 +49,8 @@ export const FilesContext = createContext<Files>({
   menu: () => {},
   show: () => {},
   play: () => {},
+  copyPicture: () => Promise.reject(new Error('No picture here')),
+  sharePicture: () => Promise.reject(new Error('No picture here')),
   poster: () => Promise.reject(new Error('No video here')),
   seconds: () => undefined,
   page: () => Promise.reject(new Error('No chart here')),

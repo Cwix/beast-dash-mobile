@@ -2,7 +2,7 @@ import { Accessible } from 'app-bdchrome'
 import { RichText } from 'app-bdtext'
 import { Text, View } from 'nitro-ui-renderer'
 import type { EventRow, FoldRow, UserRow } from '../../core/contract'
-import { blocksOf } from '../../core/markdown'
+import { blocksOf, tilesIn } from '../../core/markdown'
 import { Icon } from '../kit'
 import type { RowActions } from './actions'
 import { BlockView, copy, Machine, partAfter, RowButton } from './Blocks'
@@ -15,8 +15,8 @@ import { folds, useOpen } from './useOpen'
 const clock = (ts: number | null): string => (ts ? new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '')
 
 export function Bubble({ id, text, actions, fill = color.user, edge = color.userEdge, faded }: { id: string; text: string; actions: RowActions; fill?: string; edge?: string; faded?: boolean }) {
-  const blocks = blocksOf(text)
-  const width = blocks.some((b) => b.kind === 'image' || b.kind === 'show') ? { width: '84%' } as const : { maxWidth: '84%' } as const
+  const blocks = blocksOf(text, false, new Set())
+  const width = blocks.some((b) => tilesIn(b).length || b.kind === 'show') ?{ width: '84%' } as const : { maxWidth: '84%' } as const
   return (
     <Press onHold={() => copy(actions, text)} layout={{ alignSelf: 'flex-end', ...width, paddingHorizontal: 14, paddingVertical: 10, borderWidth: 1 }} style={{ background: fill, borderColor: edge, cornerRadius: radius.bubble }}>
       <View layout={{ gap: space.xs }} style={{ opacity: faded ? 0.75 : 1 }}>

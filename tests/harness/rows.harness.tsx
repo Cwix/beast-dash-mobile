@@ -18,6 +18,7 @@ const INDENT = 16
 const MARKER = 22
 const QUOTE_GAP = 12
 const BAR = 2
+const GRID_GAP = 6
 const LONG = 'Fix the form on the page with the prices, then read the last three reports and write what changed in each of them'
 
 const actions: RowActions = {
@@ -134,6 +135,30 @@ describe('an answer', () => {
     const block = await inAnswer('![a.png](/tmp/a.png)')
     expect(Math.abs(block.height - (COLUMN * 9) / 16)).toBeLessThan(2)
   })
+
+  it('a picture that arrives late takes its shape', async () => {
+    const bytes = ImageFactory.createBlankImage(600, 300, false, { r: 0, g: 1, b: 0 }).toEncodedImageData('png', 100).buffer
+    const loadImage = () => new Promise<ArrayBuffer>((resolve) => setTimeout(() => resolve(bytes), 1500))
+    const ref = createRef<ViewRef>()
+    const [block] = blocksOf('![late.png](/tmp/late.png)')
+    const { unmount } = await render(
+      <View layout={{ width: COLUMN, alignSelf: 'flex-start', alignItems: 'flex-start' }}>
+        <View ref={ref} layout={{ width: COLUMN }}><BlockView id="late" block={block!} actions={{ ...actions, loadImage }} /></View>
+      </View>,
+    )
+    expect(Math.abs(ref.current!.getFrame().height - (COLUMN * 9) / 16)).toBeLessThan(2)
+    await waitFor(() => expect(Math.abs(ref.current!.getFrame().height - COLUMN / 2)).toBeLessThan(2), { timeout: 8000 })
+    await unmount()
+  })
+
+  for (const [count, rows] of [[2, 1], [3, 2], [4, 2], [12, 5]] as const) {
+    it(`${count} pictures in a row make a grid`, async () => {
+      const text = Array.from({ length: count }, (_, i) => `![a](/tmp/grid-${count}-${i}.png)`).join('\n')
+      const cell = Math.round((Math.floor((COLUMN - GRID_GAP) / 2) * 3) / 4)
+      const block = await inAnswer(text)
+      expect(Math.abs(block.height - (rows * cell + (rows - 1) * GRID_GAP))).toBeLessThan(2)
+    })
+  }
 
   for (const [name, { text, before }] of Object.entries(items)) {
     it(`${name} takes the width that is left`, async () => {

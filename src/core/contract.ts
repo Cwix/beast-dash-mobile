@@ -280,6 +280,7 @@ export interface ImageBlock {
   src: string;
   alt: string;
   link?: string;
+  rest?: ImageBlock[];
 }
 
 export interface ShowBlock {
