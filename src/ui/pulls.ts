@@ -20,15 +20,10 @@ export function usePull(key: string | undefined): Pull | undefined {
   return useSyncExternalStore(pulls.subscribe, () => (key ? pulls.get(key) : undefined))
 }
 
-export function usePullStates(keys: string[], asked: string[]): Map<string, Pull['state']> {
+export function useAskPulls(keys: string[]) {
   const pulls = useContext(PullsContext)
-  const wanted = asked.join(' ')
-  const ready = useSyncExternalStore(pulls.subscribe, () => keys.map((key) => `${key}=${pulls.get(key)?.state ?? ''}`).join(' '))
+  const wanted = keys.join(' ')
   useEffect(() => {
     for (const key of wanted.split(' ')) if (key) pulls.ask(key)
   }, [pulls, wanted])
-  return new Map(ready.split(' ').flatMap((one) => {
-    const [key, state] = one.split('=') as [string, Pull['state'] | undefined]
-    return state ? [[key, state] as const] : []
-  }))
 }

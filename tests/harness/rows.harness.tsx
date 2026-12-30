@@ -1,7 +1,7 @@
 import { createRef, type ReactNode } from 'react'
 import type { RichTextRun } from 'app-bdtext'
 import { describe, expect, it, render, waitFor } from 'nitro-ui-harness'
-import { Text, View, type ViewRef } from 'nitro-ui-renderer'
+import { processColor, Text, View, type ViewRef } from 'nitro-ui-renderer'
 import { ImageFactory, type Image } from 'nitro-ui-renderer/hybrids'
 import type { EventRow, Link, Run, Session } from '../../src/core/contract'
 import { blocksOf } from '../../src/core/markdown'
@@ -139,7 +139,7 @@ describe('a link in a message that is already on screen', () => {
 })
 
 describe('a link to a pull request that is already on screen', () => {
-  it('gets the colour of its state when that arrives, and one still being written asks nothing', async () => {
+  it('asks for its card before the menu opens and keeps the link colour, and one still being written asks nothing', async () => {
     let arrive = () => {}
     const asked: number[] = []
     const pulls = createPulls(() => ({
@@ -159,12 +159,10 @@ describe('a link to a pull request that is already on screen', () => {
     }
     const { unmount } = await render(<PullsContext.Provider value={pulls}><Seen /></PullsContext.Provider>)
     await waitFor(() => expect(shown[0]?.icon?.image).toBeDefined())
-    const plain = shown[0]?.icon?.color
-    expect(plain).toBe(shown[1]?.icon?.color)
     await waitFor(() => expect(asked).toEqual([3]))
     arrive()
-    await waitFor(() => expect(shown[0]?.icon?.color).not.toBe(plain))
-    expect(shown[1]?.icon?.color).toBe(plain)
+    await waitFor(() => expect(pulls.get('a/b#3')?.state).toBe('merged'))
+    expect(shown[0]?.icon?.color).toBe(processColor(color.accent2) as number)
     await unmount()
   })
 })
