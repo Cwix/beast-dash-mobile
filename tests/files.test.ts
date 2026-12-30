@@ -3,7 +3,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { join } from 'node:path'
 import { createApi, type Api } from '../src/core/api'
 import type { DashState, Ports } from '../src/core/contract'
-import { chunksOf, filePath, loadFile, newestFirst, rootsKey } from '../src/core/files'
+import { chunksOf, fileLink, filePath, loadFile, newestFirst, rootsKey } from '../src/core/files'
 
 const ports = {
   async http({ url, ...init }) {
@@ -38,6 +38,12 @@ describe('paths a chat can open', () => {
     for (const raw of ['/tmp/a.txt', '~/a.txt', '/home/demo/dev/other/a.ts', '/home/demo/dev/shop.ts', '~/Downloads/../a.txt', '~/Downloads/..', '~/Downloads/readme', '~/Downloads/.env', 'Downloads/a.txt', '~/Downloads/a.txt\n', 'https://example.com/a.txt'])
       expect(filePath(raw, STATE)).toBeNull()
     expect(filePath('~/Downloads/a.txt', null)).toBeNull()
+  })
+
+  test('have an address on the paired dashboard, without the token', () => {
+    const server = { url: 'https://home.ts.net/', token: 'secret' }
+    expect(fileLink(server, filePath('~/dev/shop/a b.ts:12', STATE)!)).toBe('https://home.ts.net/?file=%2Fhome%2Fdemo%2Fdev%2Fshop%2Fa%20b.ts%3A12')
+    expect(fileLink(server, { path: '/x/a.md' })).toBe('https://home.ts.net/?file=%2Fx%2Fa.md')
   })
 
   test('change their key only when the roots change', () => {

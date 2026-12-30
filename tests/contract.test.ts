@@ -329,6 +329,7 @@ describe('the routes', () => {
       imageUrl: () => ports.http({ method: 'GET', url: api.imageUrl('a') }),
       showUrl: () => ports.http({ method: 'GET', url: api.showUrl('a') }),
       iconUrl: () => ports.http({ method: 'GET', url: api.iconUrl('/api/icon/a?v=1') }),
+      siteIconUrl: () => ports.http({ method: 'GET', url: api.siteIconUrl('a.com') }),
       headers: () => api.headers(),
     };
     for (const call of Object.values(every)) await call();

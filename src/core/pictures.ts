@@ -1,5 +1,5 @@
 import type { Api } from './api'
-import type { Connection, Ports } from './contract'
+import type { Connection, HttpResponse, Ports } from './contract'
 
 export class MissingPicture extends Error {}
 
@@ -36,11 +36,7 @@ export async function fileSource(api: Pick<Api, 'locate' | 'fileUrl' | 'headers'
   throw found.status === 404 ? new MissingPicture(found.error) : new Error(found.error)
 }
 
-export const pictureLoader = (ports: Ports, api: Api, connection: Connection) => async (path: string): Promise<ArrayBuffer> => {
-  const url = await pictureUrl(api, connection, path)
-  const response = await ports.http({ method: 'GET', url, headers: api.headers() })
-  if (response.status === 404) throw new MissingPicture(`No image at ${path}`)
-  if (response.status !== 200) throw new Error(`Image failed (HTTP ${response.status})`)
+export async function bytesOf(response: HttpResponse): Promise<ArrayBuffer> {
   const chunks: Uint8Array[] = []
   for await (const chunk of response.stream()) chunks.push(chunk)
   const bytes = new Uint8Array(chunks.reduce((total, chunk) => total + chunk.length, 0))
@@ -49,6 +45,14 @@ export const pictureLoader = (ports: Ports, api: Api, connection: Connection) =>
     return offset + chunk.length
   }, 0)
   return bytes.buffer
+}
+
+export const pictureLoader = (ports: Ports, api: Api, connection: Connection) => async (path: string): Promise<ArrayBuffer> => {
+  const url = await pictureUrl(api, connection, path)
+  const response = await ports.http({ method: 'GET', url, headers: api.headers() })
+  if (response.status === 404) throw new MissingPicture(`No image at ${path}`)
+  if (response.status !== 200) throw new Error(`Image failed (HTTP ${response.status})`)
+  return bytesOf(response)
 }
 
 const isTurned = (view: DataView, tiff: number, end: number): boolean => {

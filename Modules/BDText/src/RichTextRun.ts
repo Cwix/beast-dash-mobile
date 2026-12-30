@@ -1,3 +1,5 @@
+import type { RichTextIcon } from './RichTextIcon'
+
 export interface RichTextRun {
   text: string
   bold?: boolean
@@ -6,4 +8,5 @@ export interface RichTextRun {
   code?: boolean
   link?: string
   fill?: number
+  icon?: RichTextIcon
 }

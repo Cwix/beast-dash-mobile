@@ -11,6 +11,7 @@ import type { IconName } from '../icons'
 import { Icon } from '../kit'
 import type { RowActions } from './actions'
 import { useCurrentHit, useMarks } from './found'
+import { textRun } from './linkIcons'
 import { FilesContext, Mono, Panel, Press, Rich, Sideways, useLink } from './parts'
 import { Show } from './Show'
 import { color, MONO_ADVANCE, radius, space, textScale, TOUCH, type } from './tokens'
@@ -22,6 +23,7 @@ const INDENT = 16
 const MARKER = 22
 const CELL_MIN = 56
 const BOLD = 1.15
+const ICON = 1.75
 const CELL_MAX = 260
 const PICTURE_HEIGHT = 360
 const PICTURE_WIDTH = 480
@@ -38,7 +40,7 @@ export function copy(actions: Pick<RowActions, 'copy'>, text: string) {
 }
 
 export function Machine({ text, suffix = '', font = type.monoSm, tint = color.dim, part }: { text: string; suffix?: string; font?: { fontSize: number; lineHeight: number }; tint?: string; part?: number }) {
-  const marked = useMarks([{ text, code: true }], part)
+  const marked = useMarks([{ text, code: true }], part).map(textRun)
   const runs = suffix ? [...marked, { text: suffix, code: true }] : marked
   return <RichText runs={runs} size={font.fontSize} lineHeight={font.lineHeight} color={tint} isUserInteractionEnabled={false} />
 }
@@ -83,7 +85,7 @@ function Code({ id, block, actions, part, whole }: { id: string; block: CodeBloc
   )
 }
 
-const widthOf = (runs: Run[]) => runs.reduce((n, r) => n + r.text.length * (r.code ? type.monoIn.fontSize * MONO_ADVANCE : type.sub.fontSize * 0.55), 0) * textScale()
+const widthOf = (runs: Run[]) => runs.reduce((n, r) => n + r.text.length * (r.code ? type.monoIn.fontSize * MONO_ADVANCE : type.sub.fontSize * 0.55) + (r.icon ? type.sub.fontSize * ICON : 0), 0) * textScale()
 
 function Table({ id, block, actions, part, whole }: { id: string; block: TableBlock; actions: BlockActions; part?: number; whole?: boolean }) {
   const [all, toggle] = useOpen(id)
@@ -249,7 +251,7 @@ function Picture({ block, actions }: { block: ImageBlock; actions: BlockActions 
   )
 }
 
-export const partAfter = (part: number | undefined, before: Block[]) => (part === undefined ? undefined : part + before.flatMap(textsOf).length)
+export const partAfter = (part: number | undefined, before: Block[]) => (part === undefined ? undefined : part + before.flatMap(b => textsOf(b)).length)
 
 export function BlockView({ id, block, actions, tint, fontSize, part, whole }: { id: string; block: Block; actions: BlockActions; tint?: string; fontSize?: number; part?: number; whole?: boolean }) {
   if (block.kind === 'para') {

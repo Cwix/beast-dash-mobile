@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { Block, Run } from '../src/core/contract'
-import { blocksOf, isWebLink } from '../src/core/markdown'
+import { blocksOf, isWebLink, shownRuns, stillTyped } from '../src/core/markdown'
 
 const text = (runs: Run[]) => runs.map(r => r.text).join('')
 const kinds = (blocks: Block[]) => blocks.map(b => b.kind)
@@ -77,17 +77,51 @@ describe('blocksOf', () => {
   })
 
   test('draws the usual marks the same when a text must be shown whole', () => {
-    const source = '# Title\n\nOne **b** [web](https://example.com) `c` [log](/var/a.log).\n\n- a\n- [ ] b\n\n> quoted\n\n```ts\nconst a = 1\n```\n\n| x | y |\n|:--|--:|\n| 1 \\| 2 | **3** |\n\n---\n\nTwo.'
+    const source = '# Title\n\nOne **b** `c`.\n\n- a\n- [ ] b\n\n> quoted\n\n```ts\nconst a = 1\n```\n\n| x | y |\n|:--|--:|\n| 1 \\| 2 | **3** |\n\n---\n\nTwo.'
     expect(blocksOf(source, true)).toEqual(blocksOf(source))
+    expect(blocksOf('[web](https://github.com/a/b/pull/3) /x/a.md', true)).toEqual([
+      { kind: 'para', runs: [{ text: 'web', link: 'https://github.com/a/b/pull/3' }, { text: ' ' }, { text: '/x/a.md', link: '/x/a.md' }] },
+    ])
+  })
+
+  test('gives a link its short name and icon and keeps what was written', () => {
+    expect(runs('See https://github.com/a/b/pull/3 and `/x/y/a.ts:7`')).toEqual([
+      { text: 'See ' },
+      { text: 'b#3', raw: 'https://github.com/a/b/pull/3', link: 'https://github.com/a/b/pull/3', icon: 'github' },
+      { text: ' and ' },
+      { text: 'a.ts:7', raw: '/x/y/a.ts:7', link: '/x/y/a.ts:7', icon: 'file', code: true },
+    ])
+    expect(runs('[the **docs** page](https://example.com)')).toEqual([
+      { text: 'the ', link: 'https://example.com', icon: 'site', host: 'example.com' },
+      { text: 'docs', bold: true, link: 'https://example.com' },
+      { text: ' page', link: 'https://example.com' },
+    ])
+    expect(runs('[a](/x/a.png) [b](/x/b.mp4)').map(r => r.icon)).toEqual(['photo', undefined, 'play'])
+  })
+
+  test('shows a file that cannot be opened as it was written', () => {
+    const written = runs('see `/x/y/a.ts:7` or [notes](/x/n.md) or [web](https://example.com)')
+    expect(shownRuns(written, () => false).filter(r => r.text.length > 4)).toEqual([
+      { text: '/x/y/a.ts:7', code: true },
+      { text: 'notes' },
+    ])
+    expect(shownRuns(written, () => false).at(-1)).toMatchObject({ text: 'web', link: 'https://example.com', icon: 'site' })
+    expect(shownRuns(written, () => true)[1]).toEqual({ text: 'a.ts:7', raw: '/x/y/a.ts:7', link: '/x/y/a.ts:7', icon: 'file' })
+  })
+
+  test('marks only the last link of a text as still typed', () => {
+    const typing = (source: string) => (stillTyped(only(source, 'para')[0]!) as Extract<Block, { kind: 'para' }>).runs.filter(r => r.typing).map(r => r.link)
+    expect(typing('https://a.com and https://b.co')).toEqual(['https://b.co'])
+    expect(typing('https://a.com and more')).toEqual([])
   })
 
   test('links file paths written as a label, as code or bare', () => {
-    const links = (source: string) => runs(source).filter(r => r.link).map(r => [r.text, r.link])
+    const links = (source: string) => runs(source).filter(r => r.link).map(r => [r.raw ?? r.text, r.link])
     expect(links('[notes](~/x/notes.md) and [log](/var/a.log:12)')).toEqual([['notes', '~/x/notes.md'], ['log', '/var/a.log:12']])
     expect(links('[n](<~/x/moje bilješke.md:3>)')).toEqual([['n', '~/x/moje bilješke.md:3']])
     expect(links('see `~/x/a b/čeg.ts:12` now')).toEqual([['~/x/a b/čeg.ts:12', '~/x/a b/čeg.ts:12']])
     expect(links('`cat /x/a.ts /x/b.ts` `/x/run.sh --out a.json` `ls /tmp` `src/a.ts`')).toEqual([])
-    expect(runs('open /x/y/a.ts:7, then (~/b/c.md). Or "/d/e.json"!')).toEqual([
+    expect(runs('open /x/y/a.ts:7, then (~/b/c.md). Or "/d/e.json"!').map(({ raw, icon, ...run }) => ({ ...run, text: raw ?? run.text }))).toEqual([
       { text: 'open ' },
       { text: '/x/y/a.ts:7', link: '/x/y/a.ts:7' },
       { text: ', then (' },
@@ -106,7 +140,7 @@ describe('blocksOf', () => {
     expect(heading.runs[0].link).toBe('/x/a.md')
     expect(item.items[0].runs[1].link).toBe('/x/b.md')
     expect(quote.blocks[0].runs[0].link).toBe('/x/c.md')
-    expect(table.rows[0][0]).toEqual([{ text: '/x/d.md', link: '/x/d.md' }])
+    expect(table.rows[0][0]).toEqual([{ text: 'd.md', raw: '/x/d.md', link: '/x/d.md', icon: 'file' }])
   })
 
   test('shows a picture whose path became a link once', () => {
@@ -142,7 +176,7 @@ describe('blocksOf', () => {
   test('does not load a remote image by itself', () => {
     const source = '![logo](https://example.com/logo.png)'
     expect(only(source, 'image')).toEqual([])
-    expect(runs(source)).toEqual([{ text: 'logo', link: 'https://example.com/logo.png' }])
+    expect(runs(source)).toEqual([{ text: 'logo', link: 'https://example.com/logo.png', icon: 'site', host: 'example.com' }])
   })
 
   test('gives each list item its own block with depth, number and check', () => {

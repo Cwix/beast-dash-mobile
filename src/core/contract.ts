@@ -223,6 +223,10 @@ export interface Run {
   strike?: boolean;
   code?: boolean;
   link?: string;
+  raw?: string;
+  icon?: 'github' | 'gitlab' | 'globe' | 'site' | 'file' | 'photo' | 'play';
+  host?: string;
+  typing?: boolean;
 }
 
 export interface ListItem {

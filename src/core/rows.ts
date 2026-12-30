@@ -1,5 +1,5 @@
-import type { BackgroundWork, Block, ChatState, Row, RowData, RowKind, RowOf, Step, ToolStep, Turn } from './contract'
-import { blocksOf } from './markdown'
+import type { BackgroundWork, Block, ChatState, Row, RowData, RowKind, RowOf, Run, Step, ToolStep, Turn } from './contract'
+import { blocksOf, stillTyped } from './markdown'
 import { isVideo } from './pictures'
 import SHARED_CHAT from './shared-chat.cjs'
 
@@ -60,7 +60,7 @@ function blockRow(key: string, data: Block): Row {
   return { key, kind: data.kind, hash, data } as Row
 }
 
-function stepRows(prefix: string, turnId: string, steps: Step[], fold?: string): Row[] {
+function stepRows(prefix: string, turnId: string, steps: Step[], fold?: string, live = false): Row[] {
   const out: Row[] = []
   let text = ''
   let under: string | undefined
@@ -73,11 +73,13 @@ function stepRows(prefix: string, turnId: string, steps: Step[], fold?: string):
     if (run.length) tools(run)
     run = []
   }
-  const flushText = () => {
+  const flushText = (typing = false) => {
     if (!text.trim()) return
     let at = 0
     const media = new Map<string, number>()
-    for (const block of blocksOf(text)) {
+    const blocks = blocksOf(text)
+    if (typing && blocks.length) blocks.push(stillTyped(blocks.pop()!))
+    for (const block of blocks) {
       if (block.kind !== 'image' && block.kind !== 'show') {
         put(blockRow(`${prefix}:t${segment}:${at++}`, block), under)
         continue
@@ -114,7 +116,7 @@ function stepRows(prefix: string, turnId: string, steps: Step[], fold?: string):
     }
   }
   flushTools()
-  flushText()
+  flushText(live)
   return out
 }
 
@@ -175,7 +177,7 @@ export function rowsOf(state: ChatState): Row[] {
     for (const r of cached.rows) out.push(r)
   }
   for (const item of state.outbox) if (item.mode === 'now') out.push(row(`o:${item.id}`, 'outbox', { from: 'outbox', item }))
-  if (live) out.push(...stepRows(answering.get(state.name)!.prefix, live.id, live.steps))
+  if (live) out.push(...stepRows(answering.get(state.name)!.prefix, live.id, live.steps, undefined, true))
   for (const ask of state.asks) out.push(row(`ask:${ask.rid}`, 'ask', { ask, enabled: state.link === 'live', refusable: state.connected }))
   for (const item of state.outbox) if (item.mode === 'queue') out.push(row(`o:${item.id}`, 'outbox', { from: 'outbox', item }))
   for (const item of state.queued) out.push(row(`q:${item.id}`, 'outbox', { from: 'queued', item }))
@@ -224,7 +226,7 @@ export const removedRowsOf = (state: ChatState): Row[] =>
     background: null,
   })
 
-const runsText = (runs: { text: string }[]): string => runs.map(r => r.text).join('')
+const runsText = (runs: Run[]): string => runs.map(r => r.raw ?? r.text).join('')
 
 function blockText(b: Block): string {
   if (b.kind === 'para' || b.kind === 'heading') return runsText(b.runs)

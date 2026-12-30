@@ -27,23 +27,13 @@ const isFilePath = (p: string): boolean => isPath(p) && FILE.test(p)
 
 const linkable = (href: string): boolean => isWebLink(href) || isFilePath(href)
 
-function trimPath(path: string): string {
-  let end = path.length
-  let unopened = path.split(')').length - path.split('(').length
-  while (".,;:!?'*]".includes(path[end - 1]!) || (path[end - 1] === ')' && unopened > 0)) {
-    if (path[end - 1] === ')') unopened--
-    end--
-  }
-  return path.slice(0, end)
-}
-
 function linked(run: Run): Run[] {
   if (run.link) return [run]
   if (run.code) return isFilePath(run.text) && !/\s(?:~?\/|--)/.test(run.text) ? [{ ...run, link: run.text }] : [run]
   const out: Run[] = []
   let from = 0
   for (const match of run.text.matchAll(BARE_PATH)) {
-    const path = trimPath(match[0])
+    const path = SHARED_CHAT.trimLink(match[0])
     if (!FILE.test(path)) continue
     if (match.index > from) out.push({ ...run, text: run.text.slice(from, match.index) })
     out.push({ ...run, text: path, link: path })
@@ -302,10 +292,65 @@ function rich(section: string, whole = false): Block[] {
   }
 }
 
+function mapRuns(b: Block, change: (runs: Run[]) => Run[]): Block {
+  if (b.kind === 'para' || b.kind === 'heading') return { ...b, runs: change(b.runs) }
+  if (b.kind === 'list') return { ...b, items: b.items.map(i => ({ ...i, runs: change(i.runs) })) }
+  if (b.kind === 'quote') return { ...b, blocks: b.blocks.map(inner => mapRuns(inner, change)) }
+  if (b.kind === 'table') return { ...b, head: b.head.map(change), rows: b.rows.map(r => r.map(change)) }
+  return b
+}
+
+function lookOf(link: string, text: string): Pick<Run, 'text' | 'icon' | 'host'> | null {
+  if (isPath(link)) {
+    const { path, label } = SHARED_CHAT.fileOf(link, text)
+    return { text: label, icon: isPicture(path) ? 'photo' : isVideo(path) ? 'play' : 'file' }
+  }
+  const web = SHARED_CHAT.linkOf(link, text)
+  return web && { text: web.label, icon: web.icon, ...(web.icon === 'site' ? { host: web.host } : {}) }
+}
+
+function labelled(runs: Run[]): Run[] {
+  const out: Run[] = []
+  for (let i = 0; i < runs.length; ) {
+    const { link } = runs[i]!
+    let end = i + 1
+    while (link && runs[end]?.link === link) end++
+    const same = runs.slice(i, end)
+    i = end
+    if (!link) {
+      out.push(...same)
+      continue
+    }
+    const text = same.map(r => r.text).join('')
+    const look = lookOf(link, text)
+    if (!look) out.push(...same.map(({ link, ...run }) => run))
+    else if (look.text === text) out.push({ ...same[0]!, ...look, text: same[0]!.text }, ...same.slice(1))
+    else out.push({ ...same[0]!, ...look, raw: text })
+  }
+  return out
+}
+
+export const shownRuns = (runs: Run[], reaches: (link: string) => boolean): Run[] =>
+  runs.map(run => {
+    if (!run.link) return run
+    if (isWebLink(run.link) || reaches(run.link)) {
+      if (run.raw === undefined || !run.code) return run
+      const { code, ...plainer } = run
+      return plainer
+    }
+    const { link, icon, host, raw = run.text, ...rest } = run
+    return { ...rest, text: raw }
+  })
+
+export function stillTyped(b: Block): Block {
+  const last = written(b).at(-1)
+  return last?.link ? mapRuns(b, runs => runs.map(r => (r.link === last.link ? { ...r, typing: true } : r))) : b
+}
+
 function parse(section: string): Block[] {
   const hit = cache.get(section)
   if (hit) return hit
-  const out = rich(section)
+  const out = rich(section).map(b => mapRuns(b, labelled))
   cache.set(section, out)
   cached += section.length
   for (const key of cache.keys()) {

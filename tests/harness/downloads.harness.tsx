@@ -20,6 +20,7 @@ const openAt = async (path: string, save: (path: string) => Promise<boolean> = a
   const files: Files = {
     reaches: () => true,
     open: nothing,
+    menu: nothing,
     show: (pictures, index) => opened.push(`picture ${pictures[index]!.path}`),
     play: (file) => opened.push(`video ${file}`),
     poster: () => Promise.reject(new Error('none')),

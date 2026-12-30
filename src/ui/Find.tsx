@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { Accessible } from 'app-bdchrome'
 import { Text, useViewSize, View, type TextInputRef } from 'nitro-ui-renderer'
 import type { OlderState, Row } from '../core/contract'
 import { counterOf, FIND_TURNS, search, stepFind, type Find } from '../core/find'
 import { Field, RoundButton } from './kit'
 import type { Finding } from './rows/found'
-import { Press } from './rows/parts'
+import { FilesContext, Press } from './rows/parts'
 import { weight } from './rows/tokens'
 import { color, radius, space, TOUCH, type } from './theme'
 
@@ -26,6 +26,7 @@ export function useFind({ open, rows, older, turns, onOlder, onJump }: {
   const [height, setHeight] = useState(HEIGHT)
   const asked = useRef(-1)
   const jumps = find?.place?.n
+  const { reaches } = useContext(FilesContext)
 
   useEffect(() => {
     if (open) return
@@ -35,8 +36,8 @@ export function useFind({ open, rows, older, turns, onOlder, onJump }: {
   }, [open])
 
   useEffect(() => {
-    setFind((last) => (open ? search(last, rows, query, tools) : null))
-  }, [open, rows, query, tools])
+    setFind((last) => (open ? search(last, rows, query, tools, reaches) : null))
+  }, [open, rows, query, tools, reaches])
 
   useEffect(() => {
     if (jumps !== undefined) onJump()
@@ -65,7 +66,7 @@ export function useFind({ open, rows, older, turns, onOlder, onJump }: {
     setHeight,
     setQuery,
     toggleTools: () => setTools(!tools),
-    step: (by: 1 | -1) => setFind((last) => last && stepFind(search(last, rows, query, tools), rows, by)),
+    step: (by: 1 | -1) => setFind((last) => last && stepFind(search(last, rows, query, tools, reaches), rows, by, reaches)),
   }
 }
 

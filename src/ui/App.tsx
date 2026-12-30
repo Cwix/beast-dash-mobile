@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { BDChrome } from 'app-bdchrome'
 import { BDMedia } from 'app-bdmedia'
 import { createNavigationContainerRef, type InitialState, type NavigationContainerRefWithCurrent } from '@react-navigation/core'
 import { createStackNavigator, NavigationContainer, useNavigation, type StackNavigationProp } from 'nitro-ui-navigation'
@@ -13,10 +14,11 @@ import { createConnection } from '../core/connection'
 import type { Chat as ChatModel, Ports, Server, TranscriptPage } from '../core/contract'
 import { createDemo } from '../core/demo'
 import { createDictation, type Dictation, type Recorder } from '../core/dictation'
-import { filePath, rootsKey, type FileTarget } from '../core/files'
+import { fileLink, filePath, rootsKey, type FileTarget } from '../core/files'
 import { createFinds } from '../core/find'
 import { createIcons, NO_ICONS, type IconRenderer, type Icons } from '../core/icons'
 import { createPairLinks,moveSecrets, type PairLinks, type PendingLink } from '../core/link'
+import { isWebLink } from '../core/markdown'
 import { isCodex } from '../core/model'
 import { createNewChat, disconnect, trackedKv } from '../core/newchat'
 import { createOutbox, createWrite, type Write } from '../core/outbox'
@@ -28,6 +30,7 @@ import { sendReport, type Report } from '../core/report'
 import { createSaves } from '../core/saves'
 import { showLoader } from '../core/shows'
 import { createSides } from '../core/side'
+import { createImages, NO_IMAGES, siteIconLoader, type Images } from '../core/siteIcons'
 import { iconRenderer } from '../platform/icons'
 import { useLinks as usePhoneLinks } from '../platform/link'
 import { copyText, ports } from '../platform/ports'
@@ -41,10 +44,14 @@ import { Downloads } from './Downloads'
 import { FileScreen } from './FileScreen'
 import { Home } from './Home'
 import { KeyboardInset } from './KeyboardInset'
+import type { IconName } from './icons'
 import { IconsContext } from './kit'
+import { LinkMenu, type LinkAction } from './LinkMenu'
 import { NewChat } from './NewChat'
 import { Plan } from './Plan'
 import { Questions } from './Questions'
+import { openLink } from './rows/actions'
+import { SiteIconsContext } from './rows/linkIcons'
 import { FilesContext, type Files as FileActions } from './rows/parts'
 import { Settings } from './Settings'
 import { SideChat } from './SideChat'
@@ -65,6 +72,7 @@ export type Routes = {
   Downloads: { path: string }
   Pair: undefined
   File: FileTarget
+  Link: { link: string }
   Plan: { id: string }
   Questions: { id: string; start?: string; chat?: string }
 }
@@ -149,6 +157,7 @@ export function createStore({ ports: base, media, icons: renderer }: Device) {
   const attachments = new Map<string, Attachments>()
   const dictations = new Map<string, Dictation>()
   const icons: Icons<Image> = renderer ? createIcons(scoped, (on) => createApi(scoped, on), renderer) : NO_ICONS
+  const siteIcons: Images<Image> = renderer ? createImages(siteIconLoader(scoped, apiNow, renderer)) : NO_IMAGES
   connection.subscribe(() => {
     const state = connection.state()
     if (server && state) icons.sync(server, state.projects ?? [], connection.link() === 'live')
@@ -159,6 +168,7 @@ export function createStore({ ports: base, media, icons: renderer }: Device) {
     ports: scoped,
     connection,
     icons,
+    siteIcons,
     write,
     outbox,
     asks,
@@ -173,6 +183,7 @@ export function createStore({ ports: base, media, icons: renderer }: Device) {
       plans.clear()
       sides.clear()
       finds.close()
+      siteIcons.clear()
     },
     chatOf(name: string, on: Server) {
       const known = chats.get(name)
@@ -362,6 +373,32 @@ function FileRoute({ store, server, device, path, line }: Screen & FileTarget) {
   )
 }
 
+function LinkRoute({ store, server, device, onLeaveDemo, link }: Screen & { link: string }) {
+  const navigation = useNavigation<StackNavigationProp<Routes>>()
+  const files = useContext(FilesContext)
+  const [file] = useState(() => (isWebLink(link) ? null : filePath(link, store.connection.state())))
+  const after = useRef(() => {})
+  useEffect(() => () => void setTimeout(after.current), [])
+  const close = (then = () => {}) => {
+    after.current = then
+    navigation.goBack()
+  }
+  const copy = (label: string, icon: IconName, text: string): LinkAction => ({
+    label,
+    icon,
+    onPress: () => {
+      BDChrome.haptic('light')
+      device.copy(text)
+      close()
+    },
+  })
+  const open: LinkAction = { label: 'Open', icon: 'ext', onPress: () => close(file ? () => files.open(link) : () => openLink(link)) }
+  const actions = file
+    ? [open, copy('Copy path', 'copy', file.path), ...(onLeaveDemo ? [] : [copy('Copy link', 'link', fileLink(server, file))])]
+    : [open, copy('Copy link', 'link', link), { label: 'Share', icon: 'share' as const, onPress: () => close(() => device.viewer?.shareText(link)) }]
+  return <LinkMenu address={file ? file.path : link} actions={actions} />
+}
+
 function mediaOf(store: Store, viewer: Viewer | undefined, open: (file: FileTarget) => void) {
   const lengths = new Map<string, number>()
   const source = (path: string) => fileSource(store.api(), store.connection, path)
@@ -396,7 +433,7 @@ function mediaOf(store: Store, viewer: Viewer | undefined, open: (file: FileTarg
   } satisfies Partial<FileActions>
 }
 
-function Files({ store, viewer, open, children }: { store: Store; viewer?: Viewer; open: (file: FileTarget) => void; children: ReactNode }) {
+function Files({ store, viewer, open, menu, children }: { store: Store; viewer?: Viewer; open: (file: FileTarget) => void; menu: (link: string) => void; children: ReactNode }) {
   const roots = useSyncExternalStore(store.connection.subscribe, () => rootsKey(store.connection.state()))
   const [media] = useState(() => mediaOf(store, viewer, open))
   const files = useMemo<FileActions>(() => ({
@@ -409,7 +446,8 @@ function Files({ store, viewer, open, children }: { store: Store; viewer?: Viewe
       else if (isVideo(file.path)) media.play(file.path)
       else open(file)
     },
-  }), [roots, store, media])
+    menu,
+  }),[roots, store, media])
   return <FilesContext.Provider value={files}>{children}</FilesContext.Provider>
 }
 
@@ -668,73 +706,82 @@ function Root({ device, links, navigation, onDisconnected, onDemo, onLeaveDemo }
 
   return (
     <IconsContext.Provider value={store.icons}>
-      <Files
-        store={store}
-        viewer={device.viewer}
-        open={(file) => {
-          Keyboard.dismiss()
-          container.navigate('File', file)
-        }}
-      >
-        <NavigationContainer
-          key={`${server.deviceId}:${start ? 'push' : ''}`}
-          ref={container}
-          initialState={start}
-          onReady={() => {
-            setMounted(true)
-            asking.current = false
-            track()
+      <SiteIconsContext.Provider value={store.siteIcons}>
+        <Files
+          store={store}
+          viewer={device.viewer}
+          open={(file) => {
+            Keyboard.dismiss()
+            container.navigate('File', file)
           }}
-          onStateChange={track}
+          menu={(link) => {
+            Keyboard.dismiss()
+            container.navigate('Link', { link })
+          }}
         >
-          <Stack.Navigator screenOptions={{ headerShown: false }}>
-            <Stack.Screen name="Chats">
-              {() => <ChatsRoute {...screen} news={news} />}
-            </Stack.Screen>
-            <Stack.Screen name="Plan">
-              {({ route }) => <PlanRoute key={route.params.id} {...screen} id={route.params.id} />}
-            </Stack.Screen>
-            <Stack.Screen name="Questions">
-              {({ route }) => <QuestionsRoute key={route.params.id} {...screen} {...route.params} />}
-            </Stack.Screen>
-            <Stack.Screen name="Chat">
-              {({ route }) => <ChatRoute key={route.params.name} {...screen} name={route.params.name} />}
-            </Stack.Screen>
-            <Stack.Screen name="Menu" options={{ presentation: 'modal', sheetAllowedDetents: [0.8, 1], sheetGrabberVisible: true, sheetCornerRadius: radius.sheet }}>
-              {({ route }) => <MenuRoute {...screen} name={route.params.name} />}
-            </Stack.Screen>
-            <Stack.Screen name="Side" options={{ presentation: 'modal', sheetAllowedDetents: [0.6, 1], sheetGrabberVisible: true, sheetCornerRadius: radius.sheet }}>
-              {({ route }) => <SideRoute key={route.params.name} {...screen} name={route.params.name} />}
-            </Stack.Screen>
-            <Stack.Screen name="NewChat">
-              {() => <NewChatRoute {...screen} />}
-            </Stack.Screen>
-            <Stack.Screen name="Settings">
-              {() => (
-                <KeyboardInset keyboard={false}>
-                  <Settings server={server} connection={store.connection} kv={store.ports.kv} appVersion={APP_VERSION} push={device.push} disconnect={forget} onLeaveDemo={leaveDemo} />
-                </KeyboardInset>
-              )}
-            </Stack.Screen>
-            <Stack.Screen name="Downloads">
-              {({ route }) => <DownloadsRoute {...screen} path={route.params.path} />}
-            </Stack.Screen>
-            <Stack.Screen name="WhatsNew">
-              {() => (
-                <KeyboardInset keyboard={false}>
-                  <WhatsNew news={news} />
-                </KeyboardInset>
-              )}
-            </Stack.Screen>
-            <Stack.Screen name="Pair" options={{ presentation: 'modal', sheetAllowedDetents: [1], sheetGrabberVisible: true, sheetCornerRadius: radius.sheet }}>
-              {() => pairLink && <PairRoute key={pairLink.id} {...screen} links={links} link={pairLink} onPaired={move} />}
-            </Stack.Screen>
-            <Stack.Screen name="File" options={{ presentation: 'modal', sheetAllowedDetents: [1], sheetGrabberVisible: true, sheetCornerRadius: radius.sheet }}>
-              {({ route }) => <FileRoute key={`${route.params.path}:${route.params.line}`} {...screen} {...route.params} />}
-            </Stack.Screen>
-          </Stack.Navigator>
-        </NavigationContainer>
-      </Files>
+          <NavigationContainer
+            key={`${server.deviceId}:${start ? 'push' : ''}`}
+            ref={container}
+            initialState={start}
+            onReady={() => {
+              setMounted(true)
+              asking.current = false
+              track()
+            }}
+            onStateChange={track}
+          >
+            <Stack.Navigator screenOptions={{ headerShown: false }}>
+              <Stack.Screen name="Chats">
+                {() => <ChatsRoute {...screen} news={news} />}
+              </Stack.Screen>
+              <Stack.Screen name="Plan">
+                {({ route }) => <PlanRoute key={route.params.id} {...screen} id={route.params.id} />}
+              </Stack.Screen>
+              <Stack.Screen name="Questions">
+                {({ route }) => <QuestionsRoute key={route.params.id} {...screen} {...route.params} />}
+              </Stack.Screen>
+              <Stack.Screen name="Chat">
+                {({ route }) => <ChatRoute key={route.params.name} {...screen} name={route.params.name} />}
+              </Stack.Screen>
+              <Stack.Screen name="Menu" options={{ presentation: 'modal', sheetAllowedDetents: [0.8, 1], sheetGrabberVisible: true, sheetCornerRadius: radius.sheet }}>
+                {({ route }) => <MenuRoute {...screen} name={route.params.name} />}
+              </Stack.Screen>
+              <Stack.Screen name="Side" options={{ presentation: 'modal', sheetAllowedDetents: [0.6, 1], sheetGrabberVisible: true, sheetCornerRadius: radius.sheet }}>
+                {({ route }) => <SideRoute key={route.params.name} {...screen} name={route.params.name} />}
+              </Stack.Screen>
+              <Stack.Screen name="NewChat">
+                {() => <NewChatRoute {...screen} />}
+              </Stack.Screen>
+              <Stack.Screen name="Settings">
+                {() => (
+                  <KeyboardInset keyboard={false}>
+                    <Settings server={server} connection={store.connection} kv={store.ports.kv} appVersion={APP_VERSION} push={device.push} disconnect={forget} onLeaveDemo={leaveDemo} />
+                  </KeyboardInset>
+                )}
+              </Stack.Screen>
+              <Stack.Screen name="Downloads">
+                {({ route }) => <DownloadsRoute {...screen} path={route.params.path} />}
+              </Stack.Screen>
+              <Stack.Screen name="WhatsNew">
+                {() => (
+                  <KeyboardInset keyboard={false}>
+                    <WhatsNew news={news} />
+                  </KeyboardInset>
+                )}
+              </Stack.Screen>
+              <Stack.Screen name="Pair" options={{ presentation: 'modal', sheetAllowedDetents: [1], sheetGrabberVisible: true, sheetCornerRadius: radius.sheet }}>
+                {() => pairLink && <PairRoute key={pairLink.id} {...screen} links={links} link={pairLink} onPaired={move} />}
+              </Stack.Screen>
+              <Stack.Screen name="File" options={{ presentation: 'modal', sheetAllowedDetents: [1], sheetGrabberVisible: true, sheetCornerRadius: radius.sheet }}>
+                {({ route }) => <FileRoute key={`${route.params.path}:${route.params.line}`} {...screen} {...route.params} />}
+              </Stack.Screen>
+              <Stack.Screen name="Link" options={{ presentation: 'modal', sheetAllowedDetents: [0.4, 1], sheetGrabberVisible: true, sheetCornerRadius: radius.sheet }}>
+                {({ route }) => <LinkRoute {...screen} link={route.params.link} />}
+              </Stack.Screen>
+            </Stack.Navigator>
+          </NavigationContainer>
+        </Files>
+      </SiteIconsContext.Provider>
     </IconsContext.Provider>
   )
 }

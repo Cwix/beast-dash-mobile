@@ -40,23 +40,37 @@ final class RichTextView: UITextView, UITextViewDelegate {
 
   override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
     guard super.point(inside: point, with: event) else { return false }
-    return link(at: point) != nil
+    return writtenLink(at: point) != nil
   }
 
-  private func link(at point: CGPoint) -> Any? {
+  func writtenLink(at point: CGPoint) -> String? {
     guard textStorage.length > 0 else { return nil }
     let location = CGPoint(x: point.x - textContainerInset.left, y: point.y - textContainerInset.top)
     let glyph = layoutManager.glyphIndex(for: location, in: textContainer)
     let line = layoutManager.lineFragmentUsedRect(forGlyphAt: glyph, effectiveRange: nil)
     guard line.contains(location) else { return nil }
     let index = layoutManager.characterIndexForGlyph(at: glyph)
-    return textStorage.attribute(.link, at: index, effectiveRange: nil)
+    return textStorage.attribute(Self.written, at: index, effectiveRange: nil) as? String
+  }
+
+  override var accessibilityValue: String? {
+    get { super.accessibilityValue?.replacingOccurrences(of: "\u{FFFC}\u{2060}", with: "") }
+    set { super.accessibilityValue = newValue }
+  }
+
+  override var accessibilityAttributedValue: NSAttributedString? {
+    get {
+      guard let value = super.accessibilityAttributedValue else { return nil }
+      let spoken = NSMutableAttributedString(attributedString: value)
+      spoken.mutableString.replaceOccurrences(of: "\u{FFFC}\u{2060}", with: "", range: NSRange(location: 0, length: spoken.length))
+      return spoken
+    }
+    set { super.accessibilityAttributedValue = newValue }
   }
 
   @available(iOS 17.0, *)
   func textView(_ textView: UITextView, primaryActionFor textItem: UITextItem, defaultAction: UIAction) -> UIAction? {
-    guard case .link = textItem.content,
-          let link = textStorage.attribute(Self.written, at: textItem.range.location, effectiveRange: nil) as? String
+    guard let link = textStorage.attribute(Self.written, at: textItem.range.location, effectiveRange: nil) as? String
     else { return defaultAction }
     return UIAction { [weak self] _ in
       do {

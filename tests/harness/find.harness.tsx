@@ -7,6 +7,7 @@ import { search, stepFind, type Find, type Place } from '../../src/core/find'
 import { rowsOf, unfolded } from '../../src/core/rows'
 import { ChatList } from '../../src/ui/ChatList'
 import { rowRenderers, type RowActions } from '../../src/ui/rows'
+import { textRun } from '../../src/ui/rows/linkIcons'
 import { Fold } from '../../src/ui/rows/Turns'
 import { folds } from '../../src/ui/rows/useOpen'
 import { createScreen, Tree } from './screen'
@@ -38,7 +39,7 @@ function hold(key: string) {
 const renderers = {
   para: ({ item }) => (
     <View key={item.key} ref={hold(item.key)} layout={{ paddingHorizontal: 16, paddingVertical: 4 }}>
-      <RichText runs={item.data.runs} size={15} lineHeight={23} />
+      <RichText runs={item.data.runs.map(textRun)} size={15} lineHeight={23} />
     </View>
   ),
   end: () => <View layout={{ height: 24 }} />,

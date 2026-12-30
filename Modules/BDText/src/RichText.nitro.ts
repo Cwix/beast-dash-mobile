@@ -16,4 +16,6 @@ export declare class RichText extends View {
   codeSize: number | undefined
   linkColor: number | undefined
   onLink: ((link: string) => void) | undefined
+
+  linkAt(x: number, y: number): string | undefined
 }

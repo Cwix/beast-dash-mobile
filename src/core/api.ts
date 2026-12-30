@@ -50,6 +50,7 @@ export interface Api {
   imageUrl(path: string): string;
   showUrl(id: string): string;
   iconUrl(icon: string): string;
+  siteIconUrl(host: string): string;
   headers(): Record<string, string>;
 }
 
@@ -121,6 +122,7 @@ export function createApi(ports: Pick<Ports, 'http' | 'after'>, server: Pick<Ser
     imageUrl: path => address('locate-file', { p: path, image: 1 }),
     showUrl: id => address(`show/${encodeURIComponent(id)}`),
     iconUrl: icon => `${root}${icon}`,
+    siteIconUrl: host => address('site-icon', { host }),
     headers,
   };
 }

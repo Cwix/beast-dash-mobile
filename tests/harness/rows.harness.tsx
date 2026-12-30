@@ -1,10 +1,14 @@
 import { createRef, type ReactNode } from 'react'
-import { describe, expect, it, render } from 'nitro-ui-harness'
+import type { RichTextRun } from 'app-bdtext'
+import { describe, expect, it, render, waitFor } from 'nitro-ui-harness'
 import { View, type ViewRef } from 'nitro-ui-renderer'
+import { ImageFactory, type Image } from 'nitro-ui-renderer/hybrids'
 import type { Run } from '../../src/core/contract'
 import { blocksOf } from '../../src/core/markdown'
+import { createImages } from '../../src/core/siteIcons'
 import type { RowActions } from '../../src/ui/rows/actions'
 import { BlockView } from '../../src/ui/rows/Blocks'
+import { SiteIconsContext, useLinkIcons } from '../../src/ui/rows/linkIcons'
 import { User } from '../../src/ui/rows/Turns'
 import { Rich } from '../../src/ui/rows/parts'
 
@@ -94,12 +98,34 @@ describe('a user message', () => {
   it('a code line and a short table cell stay on one line at every text size', async () => {
     expect((await inAnswer('```\nconst total = 12 + 30 + 58\n```')).height).toBe((await inAnswer('```\na\n```')).height)
     expect((await inAnswer('| Name | Price |\n| --- | --- |\n| Peppermint | `12.50` |')).height).toBe((await inAnswer('| N | P |\n| --- | --- |\n| T | `1` |')).height)
+    expect((await inAnswer('| Site | Price |\n| --- | --- |\n| https://example.com | 12 |')).height).toBe((await inAnswer('| N | P |\n| --- | --- |\n| T | 1 |')).height)
   })
 
   it('a picture has room', async () => {
     const block = await message('![a.png](/tmp/a.png)')
     const room = COLUMN * SHARE - 30
     expect(Math.abs(block.height - 22 - (room * 9) / 16)).toBeLessThan(2)
+  })
+})
+
+describe('a link in a message that is already on screen', () => {
+  it('gets the icon of its site when that arrives', async () => {
+    const image = ImageFactory.createBlankImage(64, 64, false, { r: 0, g: 1, b: 0 })
+    let arrive = () => {}
+    const sites = createImages<Image>(() => new Promise((resolve) => { arrive = () => resolve(image) }))
+    const link: Run[] = [{ text: 'example', link: 'https://example.com', host: 'example.com', icon: 'site' }]
+    let shown: RichTextRun[] = []
+    function Seen() {
+      shown = useLinkIcons(link)
+      return null
+    }
+    const { unmount } = await render(<SiteIconsContext.Provider value={sites}><Seen /></SiteIconsContext.Provider>)
+    await waitFor(() => expect(shown[0]?.icon?.image).toBeDefined())
+    expect(shown[0]?.icon?.color).toBeDefined()
+    arrive()
+    await waitFor(() => expect(shown[0]?.icon?.color).toBeUndefined())
+    expect(shown[0]?.icon?.image).toBeDefined()
+    await unmount()
   })
 })
 

@@ -129,6 +129,19 @@ describe('find in chat', () => {
     expect(markRuns(runs, '', null)).toBe(runs)
   })
 
+  it('finds a link by the text that is on the screen', () => {
+    const row = user('l', 'see /x/deep/a.ts and https://github.com/a/b/pull/3')
+    expect(hitsOf([row], 'b#3', false)).toHaveLength(1)
+    expect(hitsOf([row], 'pull', false)).toHaveLength(0)
+    expect(hitsOf([row], 'deep', false)).toHaveLength(0)
+    expect(hitsOf([row], 'deep', false, () => false)).toHaveLength(1)
+  })
+
+  it('keeps one icon when a match cuts a link', () => {
+    const marked = markRuns([{ text: 'readme', link: 'https://a.com', icon: 'site', host: 'a.com' }], 'dm', null)
+    expect(marked.map(({ text, icon }) => [text, icon])).toEqual([['rea', 'site'], ['dm', undefined], ['e', undefined]])
+  })
+
   it('stays quick in a very long chat', () => {
     const rows = Array.from({ length: 20_000 }, (_, i) => para(`p${i}`, `line ${i} ${'some words of an answer '.repeat(8)}${i % 1000 === 0 ? 'needle' : ''}`))
     let find = search(null, rows, 'n', false)

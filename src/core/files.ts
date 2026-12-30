@@ -1,6 +1,7 @@
 import type { Api } from './api'
-import type { DashState, TreeEntry } from './contract'
+import type { DashState, Server, TreeEntry } from './contract'
 import { isPicture, isVideo } from './pictures'
+import SHARED_CHAT from './shared-chat.cjs'
 
 export type FileTarget = { path: string; line?: number }
 
@@ -37,6 +38,9 @@ export function filePath(raw: string, state: Roots): FileTarget | null {
   if (!rootsOf(state).some(root => path.startsWith(`${root}/`))) return null
   return line ? { path, line: Number(line) } : { path }
 }
+
+export const fileLink = (server: Pick<Server, 'url'>, { path, line }: FileTarget): string =>
+  server.url.replace(/\/+$/, '') + SHARED_CHAT.fileAddress(path, line)
 
 export const newestFirst = (entries: TreeEntry[]): TreeEntry[] =>
   entries.toSorted((a, b) => b.mtime - a.mtime || a.name.localeCompare(b.name))

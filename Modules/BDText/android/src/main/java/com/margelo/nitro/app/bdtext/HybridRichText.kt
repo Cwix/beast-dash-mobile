@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.text.SpannableStringBuilder
 import android.text.Spanned
+import android.text.TextPaint
 import android.text.method.LinkMovementMethod
 import android.text.style.BackgroundColorSpan
 import android.text.style.ClickableSpan
@@ -108,10 +109,16 @@ private constructor(
     val content = SpannableStringBuilder()
     for (run in runs) {
       val start = content.length
+      run.icon?.let {
+        content.append("\u00A0\u2060")
+        content.setSpan(RichTextIconSpan(it), start, start + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+      }
+      val words = content.length
       content.append(run.text)
       for (span in spans(run, codeScale)) {
-        content.setSpan(span, start, content.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        content.setSpan(span, words, content.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
       }
+      run.link?.let { content.setSpan(LinkSpan(it), start, content.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
     }
     lineHeight?.let {
       val pixels = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, it.toFloat(), textView.resources.displayMetrics)
@@ -139,12 +146,27 @@ private constructor(
       add(RelativeSizeSpan(codeScale))
       codeTextColor?.let { add(ForegroundColorSpan(it)) }
     }
-    run.link?.let { link ->
-      add(object : ClickableSpan() {
-        override fun onClick(widget: View) {
-          onLink?.callOnUI(link)
-        }
-      })
+  }
+
+  override fun linkAt(x: Double, y: Double): String? {
+    val layout = textView.layout ?: return null
+    val density = textView.resources.displayMetrics.density
+    val across = (x * density).toFloat() - textView.totalPaddingLeft
+    val down = (y * density).toInt() - textView.totalPaddingTop
+    if (down < 0 || down >= layout.height) return null
+    val line = layout.getLineForVertical(down)
+    if (across < layout.getLineLeft(line) || across > layout.getLineRight(line)) return null
+    val at = layout.getOffsetForHorizontal(line, across)
+    return (textView.text as? Spanned)?.getSpans(at, at, LinkSpan::class.java)?.firstOrNull()?.link
+  }
+
+  private inner class LinkSpan(val link: String) : ClickableSpan() {
+    override fun onClick(widget: View) {
+      onLink?.callOnUI(link)
+    }
+
+    override fun updateDrawState(paint: TextPaint) {
+      paint.color = paint.linkColor
     }
   }
 

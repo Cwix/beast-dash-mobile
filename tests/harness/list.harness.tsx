@@ -5,6 +5,7 @@ import { Keyboard, TextInput, useKeyboardInset, useSafeAreaInsets, View, type Li
 import type { Row, RowData } from '../../src/core/contract'
 import { ChatList } from '../../src/ui/ChatList'
 import { KeyboardInset } from '../../src/ui/KeyboardInset'
+import { textRun } from '../../src/ui/rows/linkIcons'
 
 type ViewRef = ViewDefinitionMap['View']['view']
 
@@ -42,7 +43,7 @@ const inputs: { card: TextInputRef | null; composer: TextInputRef | null } = { c
 const renderers = {
   para: ({ item }) => (
     <View key={item.key} ref={hold(item.key)} layout={{ paddingHorizontal: 16, paddingVertical: 4 }}>
-      <RichText runs={item.data.runs} size={15} lineHeight={23} />
+      <RichText runs={item.data.runs.map(textRun)} size={15} lineHeight={23} />
     </View>
   ),
   divider: () => (

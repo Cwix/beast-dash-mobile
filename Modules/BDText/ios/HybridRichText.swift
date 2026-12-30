@@ -79,26 +79,56 @@ final class HybridRichText: HybridRichTextSpec {
     let codeFontSize = codeSize ?? (isCodeBlock ? size : size * 0.9)
     let content = NSMutableAttributedString()
     for (index, run) in runs.enumerated() {
+      let runFont = font(for: run, codeSize: codeFontSize)
       var attributes: [NSAttributedString.Key: Any] = [
-        .font: font(for: run, codeSize: codeFontSize),
+        .font: runFont,
         .foregroundColor: run.code == true ? codeTextColor : textColor,
         .paragraphStyle: paragraph,
       ]
+      if let link = run.link {
+        attributes[.link] = URL(string: "bd-link:\(index)")
+        attributes[RichTextView.written] = link
+      }
+      if let icon = run.icon {
+        let mark = NSMutableAttributedString(attachment: try attachment(for: icon, beside: runFont))
+        mark.append(NSAttributedString(string: "\u{2060}"))
+        mark.addAttributes(attributes, range: NSRange(location: 0, length: mark.length))
+        content.append(mark)
+      }
       if let fill = run.fill {
         attributes[.backgroundColor] = try UIColor(rgba: fill)
       }
       if run.strike == true {
         attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
       }
-      if let link = run.link {
-        attributes[.link] = URL(string: "bd-link:\(index)")
-        attributes[RichTextView.written] = link
-      }
       content.append(NSAttributedString(string: run.text, attributes: attributes))
     }
     view.attributedText = content
     layoutNode.markDirty()
     needsTextUpdate = false
+  }
+
+  func linkAt(x: Double, y: Double) throws -> String? {
+    return view.writtenLink(at: CGPoint(x: x, y: y))
+  }
+
+  private func attachment(for icon: RichTextIcon, beside font: UIFont) throws -> NSTextAttachment {
+    let side = (size * 0.95).rounded()
+    let box = CGRect(x: 0, y: 0, width: side, height: side)
+    let canvas = CGSize(width: side + (size * 0.25).rounded(), height: side)
+    let image = (icon.image as? any NativeImage)?.uiImage
+    let tint = try icon.color.map(UIColor.init(rgba:))
+    let mark = NSTextAttachment()
+    mark.image = UIGraphicsImageRenderer(size: canvas).image { _ in
+      if let tint {
+        image?.withTintColor(tint, renderingMode: .alwaysOriginal).draw(in: box)
+      } else {
+        UIBezierPath(roundedRect: box, cornerRadius: side * 0.2).addClip()
+        image?.draw(in: box)
+      }
+    }
+    mark.bounds = CGRect(origin: CGPoint(x: 0, y: (font.capHeight - side) / 2), size: canvas)
+    return mark
   }
 
   private func font(for run: RichTextRun, codeSize: Double) -> UIFont {

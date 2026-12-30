@@ -7,6 +7,7 @@ import { Icon } from '../kit'
 import type { RowActions } from './actions'
 import { BlockView, copy, Machine, partAfter, RowButton } from './Blocks'
 import { useCurrentHit, useMarks } from './found'
+import { textRun } from './linkIcons'
 import { Mono, Panel, Press } from './parts'
 import { color, radius, space, textScale, TOUCH, type } from './tokens'
 import { folds, useOpen } from './useOpen'
@@ -54,7 +55,7 @@ export function Fold({ data }: { data: FoldRow }) {
 }
 
 function Words({ text }: { text: string }) {
-  const runs = useMarks([{ text }], 0)
+  const runs = useMarks([{ text }], 0).map(textRun)
   return <RichText runs={runs} size={type.sub.fontSize} lineHeight={type.sub.lineHeight} color={color.muted} isUserInteractionEnabled={false} />
 }
 

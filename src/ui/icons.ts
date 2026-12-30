@@ -24,8 +24,11 @@ import ext from '../assets/icons/ext.svg'
 import file from '../assets/icons/file.svg'
 import folder from '../assets/icons/folder.svg'
 import gauge from '../assets/icons/gauge.svg'
+import github from '../assets/icons/github.svg'
+import gitlab from '../assets/icons/gitlab.svg'
 import globe from '../assets/icons/globe.svg'
 import key from '../assets/icons/key.svg'
+import link from '../assets/icons/link.svg'
 import lock from '../assets/icons/lock.svg'
 import mic from '../assets/icons/mic.svg'
 import openai from '../assets/icons/openai.svg'
@@ -39,6 +42,7 @@ import power from '../assets/icons/power.svg'
 import read from '../assets/icons/read.svg'
 import refresh from '../assets/icons/refresh.svg'
 import search from '../assets/icons/search.svg'
+import share from '../assets/icons/share.svg'
 import shield from '../assets/icons/shield.svg'
 import sideChat from '../assets/icons/side-chat.svg'
 import sliders from '../assets/icons/sliders.svg'
@@ -98,6 +102,10 @@ export const icons = {
   'side-chat': sideChat,
   claude,
   openai,
+  github,
+  gitlab,
+  link,
+  share,
 }
 
 export type IconName = keyof typeof icons
