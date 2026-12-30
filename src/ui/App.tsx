@@ -557,6 +557,7 @@ function ChatsRoute({ store, server, onLeaveDemo, news }: Screen & { news: News 
       kv={store.ports.kv}
       news={news}
       server={server}
+      write={store.write}
       onOpen={(name) => navigation.navigate('Chat', { name })}
       onNewChat={() => navigation.navigate('NewChat')}
       onDownloads={() => navigation.navigate('Downloads', { path: '' })}

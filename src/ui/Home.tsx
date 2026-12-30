@@ -4,6 +4,7 @@ import { useIsFocused } from '@react-navigation/core'
 import { Text, useSafeAreaInsets, useWindowScene, View } from 'nitro-ui-renderer'
 import type { Connection, KeyValue, Server } from '../core/contract'
 import type { News } from '../core/news'
+import type { Write } from '../core/outbox'
 import type { Plans as PlanStore } from '../core/plans'
 import { Chats } from './Chats'
 import { BottomFade, DemoMark, Float, Icon, IconButton, LiveCapsule, NextCapsule, TopItems } from './kit'
@@ -48,12 +49,13 @@ function TabItem({ label, icon, selected, count, onPress }: { label: string; ico
   )
 }
 
-export function Home({ connection, plans, kv, news, server, onOpen, onNewChat, onDownloads, onSettings, onNews, onPlan, onSignIn, onBackTo, onLeaveDemo }: {
+export function Home({ connection, plans, kv, news, server, write, onOpen, onNewChat, onDownloads, onSettings, onNews, onPlan, onSignIn, onBackTo, onLeaveDemo }: {
   connection: Connection
   plans: PlanStore
   kv: KeyValue
   news: News
   server: Server
+  write: Write
   onOpen: (name: string) => void
   onNewChat: () => void
   onDownloads: () => void
@@ -96,7 +98,7 @@ export function Home({ connection, plans, kv, news, server, onOpen, onNewChat, o
         <Overview connection={connection} plans={plans} server={server} onOpen={onOpen} onPlan={onPlan} onSignIn={onSignIn} onAllChats={() => show('chats')} />
       </OverviewShown.Provider>
     ),
-    chats: () => <Chats connection={connection} server={server} onOpen={onOpen} />,
+    chats: () => <Chats connection={connection} server={server} write={write} onOpen={onOpen} />,
   }
 
   return (

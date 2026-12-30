@@ -4,6 +4,7 @@ import type { Ports } from '../../src/core/contract'
 import type { PushStatus } from '../../src/core/push'
 import type { Report } from '../../src/core/report'
 import { App, type Device, type Routes } from '../../src/ui/App'
+import { SwipeRow } from '../../src/ui/Chats'
 import { createScreen, Tree } from './screen'
 
 const off: PushStatus = { state: 'off', message: '' }
@@ -101,6 +102,18 @@ describe('the demo without a server', () => {
     expect(early).not.toContain('other scripts can read the output')
     await waitFor(() => expect(screen.text()).toContain('other scripts can read the output'), SLOW)
     await waitFor(() => expect(screen.text()).toContain('worked '), SLOW)
+    expect(requests).toEqual([])
+  }, 90000)
+
+  it('ends a chat from the list after a swipe opened its row', async () => {
+    const { screen, navigation, requests } = await start()
+    const row = () => screen.props(SwipeRow).find((props) => props.title === 'Scale recipes by servings')
+    row()!.swipe(true)
+    await waitFor(() => expect(row()!.swiped).toBe(true))
+    await screen.tap('Kill Scale recipes by servings')
+    await waitFor(() => expect(row()).toBeUndefined(), SLOW)
+    expect(screen.has('Add a weekly forecast')).toBe(true)
+    expect(navigation.getCurrentRoute()?.name).toBe('Chats')
     expect(requests).toEqual([])
   }, 90000)
 

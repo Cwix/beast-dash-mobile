@@ -1,18 +1,20 @@
-import { useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import { Accessible, Spinner } from 'app-bdchrome'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { Accessible, BDChrome, Spinner } from 'app-bdchrome'
 import { RichText } from 'app-bdtext'
-import { List, ListDataSource, TapGestureRecognizer, Text, useSafeAreaInsets, View, type ListItem, type ListRenderers } from 'nitro-ui-renderer'
+import { GestureRecognizerState, List, ListDataSource, PanGestureRecognizer, TapGestureRecognizer, Text, useSafeAreaInsets, View, type ListItem, type ListRenderers, type ViewRef, type ViewSpec } from 'nitro-ui-renderer'
 import { commandOf } from '../core/ask'
 import type { ClaudeInfo, Connection, Link, PendingRequest, Project, Server, Session } from '../core/contract'
 import { DEMO_SERVER } from '../core/demo'
-import { dashboardUrl } from '../core/newchat'
+import { dashboardUrl, killChat } from '../core/newchat'
 import { iconOf } from '../core/icons'
+import type { Write } from '../core/outbox'
 import { isBlocked, linkWords } from './chatChrome'
-import { Avatar, Banner, SectionLabel, Tag, TITLE_INSET, useNow, useRowFill } from './kit'
+import { Avatar, Banner, Icon, SectionLabel, Tag, TITLE_INSET, useNow, useRowFill } from './kit'
 import { listOrder, needsYou, stateOf } from './next'
 import { openLink } from './rows/actions'
+import { Press } from './rows/parts'
 import { techGlyph, textScale, weight } from './rows/tokens'
-import { color, radius, space, type } from './theme'
+import { color, motion, radius, space, type } from './theme'
 
 export { listOrder, stateOf } from './next'
 
@@ -21,6 +23,21 @@ const NAME_LENGTH = 18
 const NOTICE = /^\s*(?:<task-notification>|\[Cross-session idle notice\])/
 const PREVIEW_LENGTH = 160
 const BOTTOM_INSET = 150
+const KILL_WIDTH = 88
+const FLING_SECONDS = 0.1
+const DOTS = [0, 1, 2]
+const DOT_CYCLE = 1200
+const DOT_DELAY = 160
+const DOT_REST = 0.25
+
+export const swipeOffset = (from: number, dx: number): number => Math.max(-KILL_WIDTH, Math.min(0, from + dx))
+
+export const staysOpen = (offset: number, velocity: number): boolean => offset + velocity * FLING_SECONDS < -KILL_WIDTH / 2
+
+export function dotLift(ms: number): number {
+  const phase = (Math.max(0, ms) % DOT_CYCLE) / DOT_CYCLE
+  return phase < 0.6 ? Math.sin((Math.PI * phase) / 0.6) ** 2 : 0
+}
 
 export function ageText(since: number | null | undefined, now: number): string {
   if (!since) return ''
@@ -59,12 +76,22 @@ export type ChatData = {
   last: boolean
   open: () => void
 }
+export type Kill = { busy: boolean; error: string }
+type SwipeData = {
+  name: string
+  swiped: boolean
+  busy: boolean
+  error: string
+  grab: () => void
+  swipe: (open: boolean) => void
+  kill: () => void
+}
 type Items = {
   banner: { words: string; retry: () => void; browser?: () => void }
   title: Record<string, never>
   empty: { loaded: boolean }
   org: { name: string }
-  chat: ChatData
+  chat: ChatData & SwipeData
 }
 
 const askText = (ask: PendingRequest) => {
@@ -129,14 +156,19 @@ export function chatData(session: Session, projects: Project[], { link, savedAt,
   }
 }
 
-export function chatItems({ sessions, projects, loaded, link, savedAt, now, open, retry, browser }: {
+export function chatItems({ sessions, projects, loaded, link, savedAt, now, swiped, kills, open, grab, swipe, kill, retry, browser }: {
   sessions: Session[]
   projects: Project[]
   loaded: boolean
   link: Link
   savedAt: number | null
   now: number
+  swiped: string | null
+  kills: ReadonlyMap<string, Kill>
   open: (name: string) => void
+  grab: (name: string) => void
+  swipe: (name: string, open: boolean) => void
+  kill: (name: string) => void
   retry: () => void
   browser?: () => void
 }): ListItem<Items>[] {
@@ -148,11 +180,21 @@ export function chatItems({ sessions, projects, loaded, link, savedAt, now, open
   if (chats.length === 0) items.push({ type: 'empty', key: 'empty', data: { loaded } })
   chats.forEach(({ session, org }, i) => {
     const first = chats[i - 1]?.org !== org
+    const ending = kills.get(session.name)
     if (first) items.push({ type: 'org', key: `org:${org}`, data: { name: org || 'Other' } })
     items.push({
       type: 'chat',
       key: session.name,
-      data: chatData(session, projects, { link, savedAt, now, open, first, last: chats[i + 1]?.org !== org }),
+      data: {
+        ...chatData(session, projects, { link, savedAt, now, open, first, last: chats[i + 1]?.org !== org }),
+        name: session.name,
+        swiped: swiped === session.name,
+        busy: ending?.busy ?? false,
+        error: ending?.error ?? '',
+        grab: () => grab(session.name),
+        swipe: (to) => swipe(session.name, to),
+        kill: () => kill(session.name),
+      },
     })
   })
   return items
@@ -167,34 +209,42 @@ export function sameItem(before: { data: object }, after: { data: object }): boo
   return Object.entries(before.data).every(([key, value]) => typeof value === 'function' || (typeof value === 'object' && value !== null) || next[key] === value)
 }
 
-export function ChatRow({ title, where, word, tint, preview, age, project, live, need, first, last, open }: ChatData) {
+const cornersOf = (first: boolean, last: boolean) => ({
+  cornerRadius: first || last ? radius.card : 0,
+  maskedCorners: first === last ? undefined : first ? ['topLeft' as const, 'topRight' as const] : ['bottomLeft' as const, 'bottomRight' as const],
+})
+
+function Outline({ first, last }: { first: boolean; last: boolean }) {
+  return (
+    <View
+      isUserInteractionEnabled={false}
+      style={{ borderColor: color.line, cornerRadius: radius.card }}
+      layout={{ position: 'absolute', left: 0, right: 0, top: first ? 0 : -radius.card, bottom: last ? 0 : -radius.card, borderWidth: 1 }}
+    />
+  )
+}
+
+export function ChatRow({ title, where, word, tint, preview, age, project, live, need, first, last, error, bare, open }: ChatData & { error?: string; bare?: boolean }) {
   const tap = useMemo(() => new TapGestureRecognizer(), [])
   const { fill, holds } = useRowFill()
   tap.onTap = () => open()
   const loud = live && need
-  const corners = {
-    cornerRadius: first || last ? radius.card : 0,
-    maskedCorners: first === last ? undefined : first ? ['topLeft' as const, 'topRight' as const] : ['bottomLeft' as const, 'bottomRight' as const],
-  }
+  const corners = bare ? {} : cornersOf(first, last)
   const name = where.length > NAME_LENGTH ? `${where.slice(0, NAME_LENGTH - 1)}…` : where
-  const second = [
+  const second = error ? [<Text key="error" {...type.sub} color={color.red} numberOfLines={1} iosRenderer="core-text" layout={{ flexGrow: 1, flexShrink: 1 }}>{error}</Text>] : [
     loud ? null : <Text key="word" {...type.sub} fontWeight={weight('semibold')} color={live ? tint : color.dim} numberOfLines={1} iosRenderer="core-text">{word}</Text>,
     name ? <RichText key="where" runs={[{ text: name, code: true }]} size={type.monoSm.fontSize} lineHeight={type.sub.lineHeight} color={live ? color.muted : color.dim} isUserInteractionEnabled={false} /> : null,
     preview ? <Text key="preview" {...type.sub} color={color.dim} numberOfLines={1} iosRenderer="core-text" layout={{ flexGrow: 1, flexShrink: 1 }}>{preview}</Text> : null,
   ].filter((part) => part !== null)
   return (
-    <View layout={{ paddingHorizontal: space.md }}>
+    <View layout={{ paddingHorizontal: bare ? 0 : space.md }}>
       <Accessible label={[title, word, where, age].filter(Boolean).join(', ')} role="button" ripple={color.ripple} style={corners}>
         <View
           gestureRecognizers={[tap, ...holds]}
           style={{ background: fill ?? color.surface, ...corners }}
           layout={{ minHeight: 66, flexDirection: 'row', alignItems: 'center', gap: space.md, paddingLeft: 14, overflow: 'hidden' }}
         >
-          <View
-            isUserInteractionEnabled={false}
-            style={{ borderColor: color.line, cornerRadius: radius.card }}
-            layout={{ position: 'absolute', left: 0, right: 0, top: first ? 0 : -radius.card, bottom: last ? 0 : -radius.card, borderWidth: 1 }}
-          />
+          {!bare && <Outline first={first} last={last} />}
           <Avatar project={project} size={36} state={{ word, tint }} live={live} />
           <View layout={{ flex: 1, alignSelf: 'stretch', justifyContent: 'center', gap: 3, paddingRight: 14, paddingVertical: space.sm }}>
             <View layout={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: type.rowTitle.lineHeight }}>
@@ -212,6 +262,118 @@ export function ChatRow({ title, where, word, tint, preview, age, project, live,
           </View>
         </View>
       </Accessible>
+    </View>
+  )
+}
+
+function WaitDots({ tint }: { tint: string }) {
+  const dots = useRef<(ViewRef | null)[]>([])
+  const [still] = useState(() => BDChrome.reduceMotion())
+  useEffect(() => {
+    if (still) return
+    const began = Date.now()
+    let frame = 0
+    const step = () => {
+      dots.current.forEach((dot, i) => {
+        if (!dot) return
+        const lift = dotLift(Date.now() - began - i * DOT_DELAY)
+        dot.opacity = DOT_REST + (1 - DOT_REST) * lift
+        dot.setTranslation(0, -2 * lift, 0)
+      })
+      frame = requestAnimationFrame(step)
+    }
+    step()
+    return () => cancelAnimationFrame(frame)
+  }, [still])
+  return (
+    <View layout={{ flexDirection: 'row', gap: space.xs }}>
+      {DOTS.map((i) => (
+        <View key={i} ref={(dot) => { dots.current[i] = dot }} style={{ background: tint, cornerRadius: 2.5, opacity: still ? 1 : DOT_REST }} layout={{ width: 5, height: 5 }} />
+      ))}
+    </View>
+  )
+}
+
+export function SwipeRow(data: ChatData & SwipeData) {
+  const { name, title, live, first, last, swiped, busy, grab, swipe, kill } = data
+  const row = useRef<ViewRef>(null)
+  const action = useRef<ViewRef>(null)
+  const placed = useRef<string | null>(null)
+  const start = useRef(0)
+  const goal = useRef<number | null>(null)
+  const spring = useRef<ReturnType<ViewSpec['animateSpring']> | null>(null)
+  const pan = useMemo(() => new PanGestureRecognizer(), [])
+  const place = (x: number) => {
+    row.current?.setTranslation(x, 0, 0)
+    action.current?.setTranslation(KILL_WIDTH + x, 0, 0)
+  }
+  const jump = (x: number) => {
+    spring.current?.stopAnimation(true)
+    spring.current = null
+    place(x)
+  }
+  const settle = (open: boolean) => {
+    const x = open ? -KILL_WIDTH : 0
+    goal.current = x
+    if (BDChrome.reduceMotion() || !row.current) {
+      jump(x)
+      return
+    }
+    spring.current?.stopAnimation(true)
+    spring.current = row.current.animateSpring(motion.spring, 1, () => place(x))
+    spring.current.startAnimation()
+  }
+  pan.gestureRecognizerShouldBegin = (_, view) => {
+    const { x, y } = pan.velocity(view)
+    return Math.abs(x) > Math.abs(y) && (swiped || (live && x < 0))
+  }
+  pan.onPan = ({ state }, view) => {
+    if (state === GestureRecognizerState.Began) {
+      start.current = swiped ? -KILL_WIDTH : 0
+      grab()
+    }
+    const offset = swipeOffset(start.current, pan.translation(view).x)
+    if (state === GestureRecognizerState.Began || state === GestureRecognizerState.Changed) {
+      goal.current = null
+      jump(offset)
+      return
+    }
+    const open = state === GestureRecognizerState.Ended ? staysOpen(offset, pan.velocity(view).x) : swiped
+    settle(open)
+    if (open === swiped) return
+    if (open) BDChrome.haptic('light')
+    swipe(open)
+  }
+  useLayoutEffect(() => {
+    const x = swiped ? -KILL_WIDTH : 0
+    const same = placed.current === name
+    placed.current = name
+    if (!same) {
+      goal.current = x
+      jump(x)
+      return
+    }
+    // The list commits its rows with animations off, so a spring started here would end at once.
+    const timer = setTimeout(() => goal.current !== null && goal.current !== x && settle(swiped))
+    return () => clearTimeout(timer)
+  }, [name, swiped])
+  return (
+    <View gestureRecognizers={[pan]} layout={{ paddingHorizontal: space.md }}>
+      <View style={{ background: color.surface, ...cornersOf(first, last) }} layout={{ overflow: 'hidden' }}>
+        <View ref={action} layout={{ position: 'absolute', top: 0, right: 0, bottom: 0, width: KILL_WIDTH }}>
+          <Accessible label={`Kill ${title}`} role="button" hidden={!swiped} disabled={busy} ripple={color.ripple} layout={{ flex: 1 }}>
+            <Press onTap={swiped && !busy ? kill : undefined} layout={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+              {busy ? <WaitDots tint={color.cyan} /> : <Text {...type.rowTitle} color={color.red} numberOfLines={1} iosRenderer="core-text">Kill</Text>}
+              <View style={{ background: color.line }} layout={{ position: 'absolute', left: 0, top: space.md, bottom: space.md, width: 1 }} />
+              {!last && <View style={{ background: color.line }} layout={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 1 }} />}
+            </Press>
+          </Accessible>
+        </View>
+        <View ref={row}>
+          <ChatRow {...data} bare />
+        </View>
+        <Outline first={first} last={last} />
+      </View>
     </View>
   )
 }
@@ -241,7 +403,7 @@ const renderers: ListRenderers<Items> = {
     </View>
   ),
   org: ({ item }) => <SectionLabel title={item.data.name} />,
-  chat: ({ item }) => <ChatRow {...item.data} />,
+  chat: ({ item }) => <SwipeRow {...item.data} />,
 }
 
 const createSource = () =>
@@ -249,14 +411,46 @@ const createSource = () =>
     isContentEqualByType: { banner: sameItem, title: sameItem, empty: sameItem, org: sameItem, chat: sameItem },
   })
 
-export function Chats({ connection, server, onOpen }: { connection: Connection; server: Server; onOpen: (name: string) => void }) {
+export function Chats({ connection, server, write, onOpen }: { connection: Connection; server: Server; write: Write; onOpen: (name: string) => void }) {
   const safe = useSafeAreaInsets()
   const state = useSyncExternalStore(connection.subscribe, connection.state)
   const sessions = useSyncExternalStore(connection.subscribe, connection.sessions)
   const link = useSyncExternalStore(connection.subscribe, connection.link)
   const savedAt = useSyncExternalStore(connection.subscribe, connection.savedAt)
   const [source] = useState(createSource)
+  const [swiped, setSwiped] = useState<string | null>(null)
+  const [kills, setKills] = useState<ReadonlyMap<string, Kill>>(() => new Map())
   const now = useNow(5000)
+  const latest = useRef({ swiped, kills, link, onOpen })
+  latest.current = { swiped, kills, link, onOpen }
+
+  if (swiped && !sessions.some((session) => session.name === swiped)) setSwiped(null)
+
+  const mark = (name: string, state: Kill | null) =>
+    setKills((known) => new Map([...known].filter(([one]) => one !== name).concat(state ? [[name, state]] : [])))
+  const forget = (name: string) => {
+    if (latest.current.kills.get(name)?.error) mark(name, null)
+  }
+  const open = (name: string) => {
+    setSwiped(null)
+    if (latest.current.swiped) return
+    forget(name)
+    latest.current.onOpen(name)
+  }
+  const grab = (name: string) => setSwiped((known) => (known === name ? known : null))
+  const swipe = (name: string, to: boolean) => {
+    setSwiped((known) => (to ? name : known === name ? null : known))
+    if (to) forget(name)
+  }
+  const kill = (name: string) => {
+    if (latest.current.kills.get(name)?.busy) return
+    mark(name, { busy: true, error: '' })
+    void killChat(write, latest.current.link, name).then((result) => {
+      BDChrome.haptic(result.ok ? 'success' : 'warning')
+      mark(name, result.ok ? null : { busy: false, error: result.error })
+      setSwiped((known) => (known === name ? null : known))
+    })
+  }
 
   useLayoutEffect(() => {
     source.replaceData(
@@ -267,7 +461,12 @@ export function Chats({ connection, server, onOpen }: { connection: Connection; 
         link,
         savedAt,
         now,
-        open: onOpen,
+        swiped,
+        kills,
+        open,
+        grab,
+        swipe,
+        kill,
         retry: connection.retry,
         browser: server.url === DEMO_SERVER.url ? undefined : () => openLink(dashboardUrl(server)),
       }),

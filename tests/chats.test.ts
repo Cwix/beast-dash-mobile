@@ -1,5 +1,6 @@
 import { describe, expect, mock, test } from 'bun:test'
 import type { ClaudeInfo, Link, Project, Session } from '../src/core/contract'
+import type { Kill } from '../src/ui/Chats'
 
 mock.module('nitro-ui-core', () => ({ Platform: { OS: 'ios' } }))
 mock.module('app-bdchrome', () => ({ Accessible: null, Spinner: null, BDChrome: { osVersion: () => 26, fontScale: () => 1, reduceTransparency: () => false } }))
@@ -12,6 +13,7 @@ mock.module('nitro-ui-renderer', () => ({
   Image: null,
   List: null,
   ListDataSource: null,
+  PanGestureRecognizer: null,
   LongPressGestureRecognizer: null,
   ScrollView: null,
   ScrollViewContent: null,
@@ -23,7 +25,7 @@ mock.module('nitro-ui-renderer', () => ({
   View: null,
 }))
 
-const { chatItems, sameItem } = await import('../src/ui/Chats')
+const { chatItems, dotLift, sameItem, staysOpen, swipeOffset } = await import('../src/ui/Chats')
 
 const NOW = 1_000_000_000
 
@@ -45,8 +47,8 @@ const sessions = [
   chat('done', 'h', { state: 'needs-you', lastMessage: 'All done.' }),
 ]
 
-const build = (over: { sessions?: Session[]; link?: Link; savedAt?: number | null; loaded?: boolean } = {}) =>
-  chatItems({ sessions, projects, loaded: true, link: 'live', savedAt: null, now: NOW, open: () => {}, retry: () => {}, browser: () => {}, ...over })
+const build = (over: { sessions?: Session[]; link?: Link; savedAt?: number | null; loaded?: boolean; swiped?: string; kills?: ReadonlyMap<string, Kill> } = {}) =>
+  chatItems({ sessions, projects, loaded: true, link: 'live', savedAt: null, now: NOW, swiped: null, kills: new Map(), open: () => {}, grab: () => {}, swipe: () => {}, kill: () => {}, retry: () => {}, browser: () => {}, ...over })
 
 const rowOf = (items: ReturnType<typeof build>, key: string) => {
   const found = items.find((item) => item.type === 'chat' && item.key === key)
@@ -103,6 +105,24 @@ describe('chat list items', () => {
     const before = build()
     const after = build({ sessions: [...sessions, chat('more', 'w')] })
     expect(sameItem(before[5]!, after[5]!)).toBe(false)
+  })
+
+  test('a waiting dot rises once in each round and rests in between', () => {
+    expect([-50, 0, 360, 720, 1000, 1560].map((ms) => Math.round(dotLift(ms) * 100) / 100)).toEqual([0, 0, 1, 0, 0, 1])
+  })
+
+  test('a swipe opens only its row, and a failed kill leaves its error there', () => {
+    const before = build()
+    const open = build({ swiped: 'idle' })
+    const failed = build({ kills: new Map([['idle', { busy: false, error: 'Not live' }]]) })
+    expect(open.filter((item, i) => !sameItem(before[i]!, item)).map((item) => item.key)).toEqual(['idle'])
+    expect(rowOf(open, 'idle')).toMatchObject({ swiped: true, busy: false, error: '' })
+    expect(rowOf(failed, 'idle')).toMatchObject({ swiped: false, error: 'Not live' })
+  })
+
+  test('a row follows the finger to the left as far as the button, and stays open past the half or after a flick', () => {
+    expect([swipeOffset(0, 40), swipeOffset(0, -30), swipeOffset(0, -300), swipeOffset(-88, 30)]).toEqual([0, -30, -88, -58])
+    expect([staysOpen(-40, 0), staysOpen(-50, 0), staysOpen(-20, -600), staysOpen(-60, 600)]).toEqual([false, true, true, false])
   })
 
   test('an outdated link has a banner with the browser, an unpaired one only retries', () => {
