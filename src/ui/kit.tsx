@@ -38,7 +38,7 @@ const mix = (top: string, bottom: string, share: number) => {
   return `#${channels(top).map((value, i) => Math.round(value * share + under[i]! * (1 - share)).toString(16).padStart(2, '0')).join('')}`
 }
 
-const faded = (alpha: number) => `rgba(${channels(color.bg).join(',')},${alpha})`
+const faded = (alpha: number, of: string = color.bg) => `rgba(${channels(of).join(',')},${alpha})`
 
 const cornerOf = (shape: Shape) => (shape === 'composer' ? radius.composer : android ? radius.input : shape === 'dock' ? radius.sheet : TOUCH / 2)
 
@@ -127,11 +127,11 @@ export function Float({ shape, children, layout, onPress }: { shape: Shape; chil
   return (
     <View gestureRecognizers={gestures} style={{ cornerRadius, boxShadow: shadow(glass ? 0.35 : 0.45) }}>
       {!glass ? (
-        <View style={{ background: color.surface2, borderColor: color.edge, cornerRadius }} layout={{ ...content, borderWidth: 1 }}>{children}</View>
+        <View style={{ background: color.surface2, borderColor: color.line, cornerRadius }} layout={{ ...content, borderWidth: 1 }}>{children}</View>
       ) : composer ? (
         <View layout={content}>
-          <View style={{ background: faded(0.7), cornerRadius }} layout={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }} />
-          <LiquidGlassView tintColor={faded(0.7)} style={{ cornerRadius }} layout={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }} />
+          <View style={{ background: faded(0.45, color.surface), cornerRadius }} layout={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }} />
+          <LiquidGlassView tintColor={faded(0.35, color.surface)} style={{ cornerRadius }} layout={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }} />
           {children}
         </View>
       ) : (
